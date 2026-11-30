@@ -24,19 +24,21 @@
 // so this must be treated as a bonus, never as the indexing strategy.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { googleServiceAccount } from '@/lib/settings/values'
+import type { ServiceAccount } from '@/src/core/domain/settings/groups'
+
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const INDEXING_API_URL = 'https://indexing.googleapis.com/v3/urlNotifications:publish'
-const INDEXING_SCOPE = 'https://www.googleapis.com/auth/indexing'
+export const INDEXING_SCOPE = 'https://www.googleapis.com/auth/indexing'
 
 /** Refresh a minute early: a token that expires in flight reads as a 401. */
 const TOKEN_SAFETY_MARGIN_SECONDS = 60
 
-interface ServiceAccountCredentials {
-  client_email: string
-  private_key: string
-}
+type ServiceAccountCredentials = ServiceAccount
 
 interface CachedToken {
+  /** The service account it was issued to: an account replaced in « Paramètres » gets its own. */
+  account: string
   accessToken: string
   expiresAt: number
 }
@@ -61,8 +63,8 @@ export async function submitUrlToIndexingApi(
   pageUrl: string,
   type: 'URL_UPDATED' | 'URL_DELETED' = 'URL_UPDATED'
 ): Promise<IndexingSubmission> {
-  const credentials = readCredentials()
-  if (!credentials) return { success: false, error: 'GOOGLE_INDEXING_CREDENTIALS absent ou illisible' }
+  const credentials = await googleServiceAccount()
+  if (!credentials) return { success: false, error: 'compte de service Google absent ou illisible (Paramètres)' }
 
   try {
     const token = await getServiceAccountAccessToken(credentials, INDEXING_SCOPE)
@@ -90,14 +92,16 @@ export async function submitUrlToIndexingApi(
 
 /**
  * Exchanges a signed JWT for an access token, per the OAuth 2.0 JWT bearer flow.
- * Cached until shortly before expiry.
+ * Cached until shortly before expiry; `fresh` asks Google again (the « Vérifier »
+ * button of Paramètres, which tests the account, not the cache).
  */
 export async function getServiceAccountAccessToken(
   credentials: ServiceAccountCredentials,
-  scope: string
+  scope: string,
+  { fresh = false } = {},
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000)
-  if (cachedToken && cachedToken.expiresAt > now) return cachedToken.accessToken
+  if (!fresh && cachedToken?.account === credentials.client_email && cachedToken.expiresAt > now) return cachedToken.accessToken
 
   const assertion = await signServiceAccountJwt(credentials, scope, now)
 
@@ -125,6 +129,7 @@ export async function getServiceAccountAccessToken(
   if (!token) throw new Error('Google service account auth failed: aucun access_token retourne')
 
   cachedToken = {
+    account: credentials.client_email,
     accessToken: token,
     expiresAt: now + ((data as { expires_in?: number }).expires_in || 3600) - TOKEN_SAFETY_MARGIN_SECONDS,
   }
@@ -178,19 +183,6 @@ export function base64UrlEncode(input: string | Uint8Array): string {
 }
 
 // ─── Internals ───────────────────────────────────────────────────────────────
-
-function readCredentials(): ServiceAccountCredentials | null {
-  const raw = process.env.GOOGLE_INDEXING_CREDENTIALS
-  if (!raw) return null
-
-  try {
-    const parsed = JSON.parse(raw) as Partial<ServiceAccountCredentials>
-    if (!parsed.client_email || !parsed.private_key) return null
-    return { client_email: parsed.client_email, private_key: parsed.private_key }
-  } catch {
-    return null
-  }
-}
 
 async function importPrivateKey(privateKey: string): Promise<CryptoKey> {
   // Service account keys copied into an env var often keep their newlines

@@ -14,6 +14,7 @@
 // itself never leaves this module, not even masked.
 
 import { createServiceClient } from '@/lib/supabase'
+import { serpApiKey } from '@/lib/settings/values'
 import type { SerpUnavailableError } from './fetch'
 
 export type SerpFailureKind = SerpUnavailableError['kind']
@@ -27,7 +28,7 @@ export interface SerpAccount {
 }
 
 export interface SerpStatus {
-  /** SERPAPI_KEY is set in the process environment. */
+  /** A SerpApi key is in force (« Paramètres », else the server's SERPAPI_KEY). */
   configured: boolean
   /** What SerpApi says about the account — null without a key, or when it could not be asked. */
   account: SerpAccount | null
@@ -62,10 +63,11 @@ const ACCOUNT_TIMEOUT_MS = 8000
 /** The account endpoint is free, but the page may be reloaded often. */
 const ACCOUNT_CACHE_MS = 5 * 60_000
 
-let accountCache: { at: number; value: Pick<SerpStatus, 'account' | 'accountError'> } | null = null
+// Keyed by the key: a key replaced in « Paramètres » is not judged by the old one's account.
+let accountCache: { at: number; key: string; value: Pick<SerpStatus, 'account' | 'accountError'> } | null = null
 
 export async function getSerpStatus(): Promise<SerpStatus> {
-  const key = process.env.SERPAPI_KEY?.trim()
+  const key = await serpApiKey()
   const [accountPart, lastSnapshotAt] = await Promise.all([
     key ? readAccount(key) : Promise.resolve({ account: null, accountError: null }),
     readLastSnapshotAt(),
@@ -80,8 +82,9 @@ export async function getSerpStatus(): Promise<SerpStatus> {
   }
 }
 
-async function readAccount(key: string): Promise<Pick<SerpStatus, 'account' | 'accountError'>> {
-  if (accountCache && Date.now() - accountCache.at < ACCOUNT_CACHE_MS) return accountCache.value
+/** The account of `key`; `fresh` skips the cache (the « Vérifier » button of Paramètres). */
+export async function readAccount(key: string, { fresh = false } = {}): Promise<Pick<SerpStatus, 'account' | 'accountError'>> {
+  if (!fresh && accountCache?.key === key && Date.now() - accountCache.at < ACCOUNT_CACHE_MS) return accountCache.value
 
   let value: Pick<SerpStatus, 'account' | 'accountError'>
   try {
@@ -103,7 +106,7 @@ async function readAccount(key: string): Promise<Pick<SerpStatus, 'account' | 'a
     value = { account: null, accountError: `SerpApi injoignable : ${error instanceof Error ? error.message : String(error)}` }
   }
 
-  accountCache = { at: Date.now(), value }
+  accountCache = { at: Date.now(), key, value }
   return value
 }
 
@@ -141,12 +144,12 @@ export function describeSerpStatus(status: SerpStatus): { tone: 'good' | 'warnin
     return {
       tone: 'critical',
       text:
-        'SERPAPI_KEY absente du serveur : aucune page de résultats n’est lue, ni questions « Autres questions posées », ' +
-        'ni recherches associées, ni longueur des concurrents. Ajouter la clé dans /opt/seo-engine/.env puis redémarrer le conteneur.',
+        'Clé SerpApi absente : aucune page de résultats n’est lue, ni questions « Autres questions posées », ' +
+        'ni recherches associées, ni longueur des concurrents. La saisir dans Paramètres.',
     }
   }
   if (status.accountError) {
-    return { tone: 'critical', text: `${status.accountError} Vérifier la valeur de SERPAPI_KEY dans /opt/seo-engine/.env.` }
+    return { tone: 'critical', text: `${status.accountError} Vérifier la clé SerpApi dans Paramètres.` }
   }
   if (status.account?.searchesLeft === 0) {
     return {

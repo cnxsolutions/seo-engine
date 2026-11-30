@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { anthropicKey } from '@/lib/settings/values'
 
-let client: Anthropic | null = null
+let cached: { apiKey: string; client: Anthropic } | null = null
 
 /**
  * Default Anthropic model.
@@ -11,16 +12,12 @@ let client: Anthropic | null = null
  */
 export const DEFAULT_ANTHROPIC_MODEL = 'claude-haiku-4-5'
 
-export function getAnthropicClient() {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    throw new Error('ANTHROPIC_API_KEY manquante dans .env.local')
-  }
-
-  if (!client) {
-    client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
-  }
-
-  return client
+/** The client for the key in force, rebuilt when it changes — see getOpenAiClient. */
+export async function getAnthropicClient(): Promise<Anthropic> {
+  const apiKey = await anthropicKey()
+  if (!apiKey) throw new Error('Clé Anthropic absente : à saisir dans Paramètres.')
+  if (cached?.apiKey !== apiKey) cached = { apiKey, client: new Anthropic({ apiKey }) }
+  return cached.client
 }
 
 export async function generateWithAnthropic(opts: {
@@ -43,7 +40,7 @@ export async function generateWithAnthropic(opts: {
     temperature,
   } = opts
 
-  const response = await getAnthropicClient().messages.create({
+  const response = await (await getAnthropicClient()).messages.create({
     model,
     max_tokens: maxTokens,
     ...(temperature === undefined ? {} : { temperature }),

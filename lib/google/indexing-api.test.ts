@@ -11,6 +11,20 @@
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
+// The service account as the server's .env gives it, read at each call: the
+// settings store (lib/settings/store.ts) caches for a minute on `globalThis`,
+// which `vi.resetModules` does not reset, and has no database here.
+vi.mock('@/lib/settings/values', async () => {
+  const { serverValues } = await import('@/lib/settings/server-env')
+  const { parseServiceAccount } = await import('@/src/core/domain/settings/groups')
+  return {
+    googleServiceAccount: async () => {
+      const raw = serverValues('google_indexing').credentials
+      return raw ? parseServiceAccount(String(raw)) : null
+    },
+  }
+})
+
 let privateKeyPem = ''
 let publicKey: CryptoKey
 
@@ -162,7 +176,7 @@ describe('submitUrlToIndexingApi', () => {
 
     expect(await submitUrlToIndexingApi('https://example.fr/a')).toEqual({
       success: false,
-      error: 'GOOGLE_INDEXING_CREDENTIALS absent ou illisible',
+      error: 'compte de service Google absent ou illisible (Paramètres)',
     })
   })
 })

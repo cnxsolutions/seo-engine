@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Menu,
   MessageSquarePlus,
+  SlidersHorizontal,
   X,
   type LucideIcon,
 } from 'lucide-react'
@@ -62,6 +63,7 @@ const OVERVIEW: ToolLinkModel[] = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'Tableau de bord' },
   { href: '/demandes', icon: MessageSquarePlus, label: 'Demandes' },
   { href: '/sites', icon: Globe, label: 'Sites' },
+  { href: '/parametres', icon: SlidersHorizontal, label: 'Paramètres' },
 ]
 
 // ─── Site list ───────────────────────────────────────────────────────────────

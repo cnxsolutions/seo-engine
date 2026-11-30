@@ -9,7 +9,9 @@ Chantier demandé par CNX Solutions le 25/11/2026. Ce document est à valider av
    un cycle suivant ; refondre l'UI/UX de tout le projet selon la DA de CNX Solutions (site et films).
 2. **Le code**, pour tout ce qui existe déjà : `origin/main` à `450da64` (#28), relevé le 25/11/2026 —
    1 283 tests verts sur 79 fichiers, graphe graphify à jour (3 859 nœuds).
-3. **La DA de CNX**, pour toute valeur visuelle : `cnx-solutions/brand/README.md`,
+3. **La demande du 30/11/2026** (L8) : changer depuis l'outil, et non plus dans le `.env` du serveur, les réglages des
+   e-mails, du fournisseur d'IA et les clés.
+4. **La DA de CNX**, pour toute valeur visuelle : `cnx-solutions/brand/README.md`,
    `cnx-solutions/wp-content/themes/cnx-solutions/assets/css/theme.css` (jetons `:root`), et
    `cnx-videos/film-presentation/SPEC.md` + `assets/cnx.css` (le registre des films).
 
@@ -138,6 +140,17 @@ reprendre · ❌ absent · ❓ à vérifier.
 | QA-5 | Recette par lot sur le Supabase local : captures 375 px et 1 440 px, Lighthouse, parcours complet (codes de connexion lus dans Mailpit), écritures en base listées, puis base remise à zéro | dev-cadrage | ❌ | chaque lot |
 | QA-6 | **Supabase local** : `supabase/config.toml`, schéma reconstruit depuis la baseline et les migrations, jeu de démonstration (deux clients, trois sites fictifs), une commande pour tout remettre à zéro (§ 4.8) | décision 16 | ✅ L0a (#30) | L0 |
 | QA-7 | Tests d'intégration (`*.db.test.ts`, `npm run test:db`) contre le Supabase local : isolation, RLS, `swap_plan_item` sous concurrence, idempotence des migrations ; rejoués en CI dans un job dédié (décision 18) | décision 16 | 🟡 outillage et 24 tests au L0a (#30) ; isolation au L1 ; fonctions de la 025 au L4b ; `swap_plan_item` sous concurrence (créneau réclamé, retrait pendant la rédaction) au L4c | L0 (outillage) puis chaque lot |
+
+### CFG — Paramètres de l'outil (L8, demandés le 30/11)
+
+| ID | Fonctionnalité | Source | État | Lot |
+|---|---|---|---|---|
+| CFG-1 | Écran **« Paramètres »** dans le rail : un bloc par groupe (e-mails, OpenAI, Anthropic, SerpApi, connexion Google, indexation Google), qui dit d'où viennent ses valeurs (« Défini ici », « Valeur du serveur », « Non configuré ») et quand elles ont changé | demande du 30/11, décision 23 | ✅ L8 (`app/(dashboard)/parametres`) | L8 |
+| CFG-2 | Enregistrement **chiffré** (AES-256-GCM, clé `SETTINGS_ENCRYPTION_KEY` du serveur) ; un groupe vient **entier** de l'écran ou du serveur, jamais d'un mélange ; le serveur sert de secours | décisions 24, 25 | ✅ L8 (`lib/settings`, migration 028) | L8 |
+| CFG-3 | Un secret n'est **jamais rendu** au navigateur (les quatre derniers caractères d'une longue clé, l'adresse d'un compte de service) ; laissé vide, il garde l'actuel **seulement pour la même destination** : changer de serveur d'envoi, de port, d'identifiant ou de client Google oblige à le ressaisir | décision 24 | ✅ L8 (`prepareSave`, domaine pur testé) | L8 |
+| CFG-4 | Boutons de vérification : e-mail de test vers l'adresse de CNX ; clé OpenAI ou Anthropic (un jeton : distingue clé refusée, crédit épuisé, service saturé) ; quota SerpApi ; compte de service Google | demande du 30/11 | ✅ L8 (`lib/settings/checks.ts`) | L8 |
+| CFG-5 | « Revenir à la valeur du serveur » (modale de confirmation) ; changer de client Google demande confirmation, chaque site devant être reconnecté | décision 25 | ✅ L8 | L8 |
+| CFG-6 | Le moteur lit la valeur en vigueur à chaque appel (cache d'une minute vidé à l'enregistrement, partagé par les routes et le planificateur) : rien à redémarrer ni à redéployer | décision 25 | ✅ L8 (`lib/settings/store.ts`) | L8 |
 
 ---
 
@@ -438,6 +451,17 @@ RLS activé, aucune politique. Les destinataires se lisent **au moment d'envoyer
 désinscrit entre-temps ne reçoit rien) ; une nouvelle de plus d'un jour ou dépassée par un autre statut est
 écartée, avec son motif dans `last_error`.
 
+Migration `028_app_settings.sql` (L8, CFG-2) :
+
+```
+app_settings     (group_id text primary key  -- email | openai | anthropic | serpapi | google_oauth | google_indexing
+                  payload text not null      -- les valeurs du groupe, chiffrées (AES-256-GCM, v1.<nonce>.<tag>.<chiffre>)
+                  updated_at timestamptz)
+```
+
+RLS activé, aucune politique. Sans ligne, le `.env` du serveur s'applique au groupe ; la clé de chiffrement ne vit
+que sur le serveur, jamais dans cette table ni dans l'écran.
+
 Une migration s'écrit et se rejoue **d'abord en local** (remise à zéro, puis une seconde application pour prouver
 son idempotence, puis `npm run test:db`), et ne s'applique en production qu'avant le merge de sa PR, comme
 aujourd'hui. Ensuite : `node scripts/db-baseline.mjs` contre la production, puis `db/README.md`.
@@ -502,6 +526,7 @@ isolation, RLS, transaction), et le parcours complet en recette.
 | Réglages Supabase Auth du projet hébergé : inscription publique **coupée** (Authentication > Sign In / Providers > « Allow new users to sign up » à off, fournisseur e-mail **laissé actif**), OTP 6 chiffres valable 1 h, Site URL `https://seo.cnx-solutions.fr`, modèle « Magic Link » = `supabase/templates/code-connexion.html` (objet « Votre code d'accès — CNX SEO Engine ») | ACC-2 | CNX (tableau de bord) | **avant le merge du L1** |
 | Liste des premiers clients : nom, e-mail(s), site(s) | invitations, recette réelle | CNX | L2 |
 | Variables du serveur pour les e-mails des demandes : `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (le compte SMTP du site CNX, comme pour Supabase), `OPERATOR_EMAIL`, `APP_PUBLIC_URL` dans `/opt/seo-engine/.env` | KW-12 : sans elles, aucun e-mail ne part | CNX | L7 |
+| `SETTINGS_ENCRYPTION_KEY` dans `/opt/seo-engine/.env` (`openssl rand -base64 32`), sauvegardée avec le reste du fichier | CFG-2 : sans elle, « Paramètres » montre mais n'enregistre rien ; perdue, les valeurs de l'écran deviennent illisibles et le serveur reprend la main | CNX | **L8**, avant le merge |
 | Relecture des libellés de verdict et des textes de l'espace | ton CNX, aucune promesse intenable | CNX | L3 |
 | Lien « Confidentialité » (traitement de l'e-mail des membres) sur cnx-solutions.fr | RGPD | CNX | L1 |
 | Logo : `cnx-solutions/brand/logo/cnx-mark.svg` et lockups | UX-3 | disponible | L0 |
@@ -523,6 +548,7 @@ Ordonnés par **risque** (sécurité d'abord, planificateur ensuite), puis par *
 | **L5** | Console opérateur des demandes et coquille, en deux PR : **L5a** (#40) file, arbitrage, compteur dans le rail, onglet « Demandes » d'un site ; **L5b** (#41) rail et en-tête de site refaits (tiroir sous 1 024 px), glossaire | KW-10, UX-5, UX-6 | L3 | M · 3 j — ✅ L5a (#40), L5b (#41) |
 | **L6** | Refonte des écrans opérateur, un par un : tableau de bord, vue d'ensemble, stratégie, calendrier, publication, performances, pages, réglages — styles en ligne retirés, états, mouvement, graphiques, écrans hérités. Peut se scinder en L6a / L6b | UX-6 à UX-12 | L0, L5 | L · 5-6 j — ✅ L6a à L6g (#42 à #48) : styles en ligne à zéro, écrans réparés sur téléphone, pages d’erreur, mouvement CNX, palette des graphiques revalidée |
 | **L7** | E-mails : file d'envoi asynchrone traitée par le planificateur, modèles à la DA, désinscription des notifications | KW-12 | L3, SMTP | S · 2 j — ✅ L7 (#49), migration 027 |
+| **L8** | Paramètres de l'outil : e-mails, clés d'IA, SerpApi et identifiants Google modifiables depuis l'outil, chiffrés en base, le serveur en secours, avec leurs boutons de vérification | CFG-1 à CFG-6 | L7 | S · 2 j — ✅ L8 (#51), migration 028 |
 
 **Après la V1** : relecture des pages par le client avant publication, connexion opérateur par compte (fin de la
 barrière Basic), « voir comme le client » pour le support, mode sombre.
@@ -566,6 +592,11 @@ Une recommandation non contestée s'applique par défaut. Une décision tranché
 | 20 | Quand le client reçoit-il un e-mail sur ses demandes ? | ✅ **À la réponse et à la mise en ligne** : prévue (avec sa date), déjà couverte, gardée pour la période suivante, non retenue (avec le motif) ; puis en ligne (avec le lien). Plusieurs nouvelles d'un même passage partent dans un seul e-mail (décidé le 28/11) |
 | 21 | À qui part l'e-mail d'un client qui a plusieurs membres ? | ✅ **Au membre qui a envoyé la demande**, s'il a toujours accès et ne s'est pas désinscrit ; les autres voient tout dans l'espace (décidé le 28/11) |
 | 22 | Où part l'alerte « une demande client est à examiner » ? | ✅ **`contact@cnx-solutions.fr`**, par la variable `OPERATOR_EMAIL` du serveur, modifiable sans redéployer (décidé le 28/11) |
+| 23 | Que change-t-on depuis l'outil plutôt que dans le `.env` du serveur ? | ✅ **Les e-mails** (serveur d'envoi, expéditeur, adresse de CNX), **les clés OpenAI et Anthropic**, **la clé SerpApi**, **les identifiants Google** (connexion et indexation). Restent sur le serveur : l'accès à la base, le mot de passe de l'outil, la clé de chiffrement, l'adresse publique, la clé IndexNow, l'adresse de retour Google (décidé le 30/11) |
+| 24 | Comment l'outil garde-t-il ces secrets ? | ✅ **Chiffrés en base**, clé sur le serveur seulement ; jamais réaffichés ; un secret ne part que vers la destination pour laquelle il a été saisi (décidé le 30/11, avec la décision 27) |
+| 25 | Quand l'écran et le serveur ont chacun une valeur, laquelle l'emporte ? | ✅ **L'écran, le serveur en secours**, groupe par groupe et sans mélange ; « Revenir à la valeur du serveur » sur chaque groupe (décidé le 30/11) |
+| 26 | « Le fournisseur d'IA » se choisit-il dans Paramètres ? | ✅ **Les clés seulement** : le modèle reste choisi par campagne, les tâches de fond (analyse des demandes, regroupement, optimisation, mémoire des sites) restent sur OpenAI (décidé le 30/11) |
+| 27 | Paramètres avant ou après les comptes opérateur ? | ✅ **Avant**, derrière la barrière actuelle, avec les protections de la décision 24 ; les comptes opérateur suivent (décidé le 30/11) |
 
 ---
 
@@ -591,3 +622,6 @@ Une recommandation non contestée s'applique par défaut. Une décision tranché
 | Données de démonstration qui publieraient pour de vrai | Sites fictifs en `.test`, aucun identifiant de publication, campagnes inactives : le planificateur local n'a nulle part où écrire |
 | Vitest échoue sous Git Bash quand le lecteur est en minuscule (`c:/…`) : 79 fichiers en échec, « Cannot read properties of undefined (reading 'config') » | Lancer les tests depuis PowerShell, ou `cd /C/laragon/...` ; noté dans CLAUDE.md |
 | CLAUDE.md dit 889 tests, il y en a 1 283 | Corrigé avec ce cadrage |
+| Quiconque a le mot de passe de l'outil change une clé ou détourne un secret vers un serveur à lui | Secrets jamais réaffichés ; un secret enregistré ne part que vers la destination pour laquelle il a été saisi, même pour une vérification ; requêtes venues d'un autre site refusées (`proxy.ts`) ; chaque enregistrement journalisé, sans valeur ; comptes opérateur ensuite (décision 27) |
+| La clé de chiffrement du serveur est perdue ou changée | Les valeurs de l'écran deviennent illisibles : le moteur reprend celles du serveur, l'écran le dit, on les ressaisit. La clé se sauvegarde avec le reste du `.env` |
+| Un réglage changé n'est pas pris par le planificateur, qui tourne dans un autre graphe de modules | Le cache vit sur `globalThis`, partagé par les routes et le planificateur du même processus, vidé à l'enregistrement, et ne dure qu'une minute |

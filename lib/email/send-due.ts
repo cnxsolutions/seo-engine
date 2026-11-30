@@ -15,6 +15,7 @@
 // round — marked sent, never sent — would be worse.
 
 import { afterFailure, planDeliveries, type Delivery } from '@/src/core/domain/email/deliveries'
+import { emailValues } from '@/lib/settings/values'
 import { readEmailConfig, type EmailConfigResult } from './config'
 import { createSmtpMailer, type Mailer } from './mailer'
 import { createOutboxRepository, type OutboxRepository } from './outbox-repository'
@@ -38,8 +39,12 @@ export interface SendDueReport {
 /** The reason last written to the log: a missing variable is said once, not every two minutes. */
 let lastDisabledReason: string | null = null
 
-function defaultDependencies(): SendDueDependencies {
-  const config = readEmailConfig()
+/**
+ * Read on every pass, not once at start: an SMTP changed in « Paramètres » is
+ * used two minutes later, without restarting anything.
+ */
+async function defaultDependencies(): Promise<SendDueDependencies> {
+  const config = readEmailConfig(await emailValues())
   return {
     repository: createOutboxRepository(),
     config,
@@ -48,7 +53,8 @@ function defaultDependencies(): SendDueDependencies {
   }
 }
 
-export async function sendDueEmails(deps: SendDueDependencies = defaultDependencies()): Promise<SendDueReport> {
+export async function sendDueEmails(given?: SendDueDependencies): Promise<SendDueReport> {
+  const deps = given ?? (await defaultDependencies())
   const now = deps.now()
   const disabled = deps.config.ok && deps.mailer ? null : deps.config.ok ? 'aucun SMTP' : deps.config.reason
   if (disabled && disabled !== lastDisabledReason) console.warn(`[emails] aucun envoi : ${disabled}`)

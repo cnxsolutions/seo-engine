@@ -1,19 +1,20 @@
 import OpenAI from 'openai'
 import { generateJson } from './provider'
 import { buildPageSlug } from '@/lib/seo/slug'
+import { openAiKey } from '@/lib/settings/values'
 
-let client: OpenAI | null = null
+let cached: { apiKey: string; client: OpenAI } | null = null
 
-export function getOpenAiClient() {
-  if (!process.env.OPENAI_API_KEY) {
-    throw new Error('OPENAI_API_KEY manquante dans .env.local')
-  }
-
-  if (!client) {
-    client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
-  }
-
-  return client
+/**
+ * The client for the key in force (« Paramètres », else the server's .env),
+ * rebuilt when that key changes: a key replaced on the screen is used from the
+ * next call, without restarting the engine.
+ */
+export async function getOpenAiClient(): Promise<OpenAI> {
+  const apiKey = await openAiKey()
+  if (!apiKey) throw new Error('Clé OpenAI absente : à saisir dans Paramètres.')
+  if (cached?.apiKey !== apiKey) cached = { apiKey, client: new OpenAI({ apiKey }) }
+  return cached.client
 }
 
 export interface GeneratePageOptions {

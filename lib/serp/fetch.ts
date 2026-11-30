@@ -16,6 +16,7 @@
 // planning without SERP evidence — visibly.
 
 import { recordSerpFailure, recordSerpSuccess } from './status'
+import { serpApiKey } from '@/lib/settings/values'
 import type { SerpOrganicResult, SerpParseResult } from './types'
 
 const ENDPOINT = 'https://serpapi.com/search.json'
@@ -97,10 +98,10 @@ async function readSerp(query: string, opts: FetchSerpOptions): Promise<SerpPars
   const trimmed = query.trim()
   if (!trimmed) throw new SerpUnavailableError('Empty query', 'network')
 
-  const apiKey = process.env.SERPAPI_KEY
+  const apiKey = await serpApiKey()
   if (!apiKey) {
     throw new SerpUnavailableError(
-      'SERPAPI_KEY absente : les briefs seront construits sans preuve SERP.',
+      'Clé SerpApi absente (Paramètres) : les briefs seront construits sans preuve SERP.',
       'config'
     )
   }
@@ -145,7 +146,7 @@ async function readSerp(query: string, opts: FetchSerpOptions): Promise<SerpPars
     const data = await response.json().catch(() => null)
 
     if (response.status === 401 || response.status === 403) {
-      throw new SerpUnavailableError('Cle SerpApi refusee (401/403) — verifier SERPAPI_KEY.', 'config')
+      throw new SerpUnavailableError('Clé SerpApi refusée (401/403) — la vérifier dans Paramètres.', 'config')
     }
     if (response.status === 429) {
       throw new SerpUnavailableError('Quota SerpApi epuise (429).', 'quota')

@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const authUrl = generateAuthUrl(siteId)
+    const authUrl = await generateAuthUrl(siteId)
     return NextResponse.redirect(authUrl)
   } catch (error) {
     return NextResponse.json(
