@@ -552,6 +552,7 @@ Reponds en JSON: { "template": "le code TSX complet avec placeholders", "sitemap
       // (`{{TITLE.replace(…)}}`) and a French sentence used as a React
       // identifier (`{{TITLE}}Page`). Both broke the client's build.
       model: DEFAULT_GENERATION_MODEL,
+      standIn: true,
       // A reasoning model spends output tokens THINKING before it writes a
       // character. Measured on this exact prompt: 3000 requested, 3000 spent on
       // reasoning, 0 characters returned — the budget inherited from

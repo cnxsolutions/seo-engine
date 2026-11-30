@@ -208,18 +208,29 @@ Reponds en JSON avec cette structure exacte:
       model: 'gpt-4o-mini',
       maxTokens: 2000,
       temperature: 0.4,
+      standIn: true,
     })
 
     const parsed = JSON.parse(raw) as Partial<AnalysisRunData['gapAnalysis']>
     return {
+      source: 'model',
       missingKeywords: (parsed.missingKeywords || []).slice(0, 30),
       suggestedAngles: (parsed.suggestedAngles || []).slice(0, 12),
       contentPatterns: (parsed.contentPatterns || []).slice(0, 5),
       technicalGaps: (parsed.technicalGaps || []).slice(0, 5),
       localOpportunities: (parsed.localOpportunities || localSignals).slice(0, 12),
     }
-  } catch {
-    return buildGapAnalysisFallback(sitePages, competitors, localSignals, siteHasFaq, siteHasSchema)
+  } catch (error) {
+    // Said, not swallowed: before L9 a refused model (an OpenAI account without
+    // credit, 30/11) turned into a list of raw title words presented as the
+    // analysis, and nobody could tell the difference.
+    const reason = error instanceof Error ? error.message : String(error)
+    console.warn(`[analyse] l'IA n'a pas répondu, analyse simplifiée : ${reason}`)
+    return {
+      ...buildGapAnalysisFallback(sitePages, competitors, localSignals, siteHasFaq, siteHasSchema),
+      source: 'fallback',
+      fallbackReason: reason,
+    }
   }
 }
 

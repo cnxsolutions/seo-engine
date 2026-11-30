@@ -97,6 +97,7 @@ Reponds UNIQUEMENT en JSON valide.`
     model,
     maxTokens: 8000,
     temperature: 0.5,
+    standIn: true,
   })
 
   try {

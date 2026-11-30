@@ -534,6 +534,22 @@ export default function NewStrategyWorkflowPage() {
 
       {step === 2 && analysisRun && (
         <div className="glass-card wizard-step">
+          {/* L9 : une analyse faite sans IA ne se fait plus passer pour l'autre. */}
+          {analysisRun.analysis_data.gapAnalysis.source === 'fallback' && (
+            <Notice
+              tone="serious"
+              inline
+              title="Analyse simplifiée : l’IA n’a pas répondu"
+              body={
+                'Les mots-clés ci-dessous sont des mots relevés tels quels dans les titres des concurrents, sans tri. ' +
+                'Ils ne sont pas transmis au plan. Relancez l’analyse quand l’IA répond (Paramètres, « Vérifier la clé »).'
+              }
+            >
+              {analysisRun.analysis_data.gapAnalysis.fallbackReason && (
+                <p className="meta">Cause : {analysisRun.analysis_data.gapAnalysis.fallbackReason}</p>
+              )}
+            </Notice>
+          )}
           <div className="wizard-stats">
             {/* « 0 pages » sur un site que l'analyse n'a pas su lire annoncerait
                 au propriétaire que son site est vide — au moment précis où le

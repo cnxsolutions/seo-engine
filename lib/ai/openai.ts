@@ -2,6 +2,7 @@ import OpenAI from 'openai'
 import { generateJson } from './provider'
 import { buildPageSlug } from '@/lib/seo/slug'
 import { openAiKey } from '@/lib/settings/values'
+import { OpenAiKeyMissingError } from './availability'
 
 let cached: { apiKey: string; client: OpenAI } | null = null
 
@@ -12,7 +13,7 @@ let cached: { apiKey: string; client: OpenAI } | null = null
  */
 export async function getOpenAiClient(): Promise<OpenAI> {
   const apiKey = await openAiKey()
-  if (!apiKey) throw new Error('Clé OpenAI absente : à saisir dans Paramètres.')
+  if (!apiKey) throw new OpenAiKeyMissingError()
   if (cached?.apiKey !== apiKey) cached = { apiKey, client: new OpenAI({ apiKey }) }
   return cached.client
 }

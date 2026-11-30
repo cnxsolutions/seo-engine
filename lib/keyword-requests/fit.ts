@@ -83,7 +83,7 @@ export function parseFitAnswer(raw: string): FitOpinion | null {
 /** Never throws: an unreachable model is « no opinion », which CNX then gives. */
 export async function judgeFit(input: FitInput): Promise<FitOpinion | null> {
   try {
-    const raw = await generateJson({ ...buildFitPrompt(input), model: FIT_MODEL, maxTokens: 300, temperature: 0 })
+    const raw = await generateJson({ ...buildFitPrompt(input), model: FIT_MODEL, maxTokens: 300, temperature: 0, standIn: true })
     const opinion = parseFitAnswer(raw)
     if (!opinion) console.warn('[demandes] avis du modele illisible : la demande part a CNX')
     return opinion

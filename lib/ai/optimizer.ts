@@ -10,6 +10,7 @@ export async function optimizeTitle(currentTitle: string, currentCTR: number, ke
     ].join('\n'),
     userPrompt: `Titre actuel: ${currentTitle}\nCTR: ${currentCTR}\nMot-cle: ${keyword}\nGenere 5 variantes de title plus cliquables (max 65 caracteres, mot-cle inclus).`,
     model: 'gpt-4o-mini',
+    standIn: true,
     maxTokens: 800,
   })
 
@@ -32,6 +33,7 @@ export async function enrichContent(htmlContent: string, keyword: string) {
       'aucun chiffre et aucun avis qui ne figure pas deja dans ce contenu.',
     ].join('\n'),
     model: 'gpt-4o-mini',
+    standIn: true,
     maxTokens: 3000,
   })
 
