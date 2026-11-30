@@ -176,6 +176,25 @@ export function standInModel(openAiModel: string): AiModel {
   return /mini/.test(openAiModel) ? 'claude-haiku' : 'claude-sonnet'
 }
 
+/**
+ * Above this, the Anthropic SDK refuses a non-streamed request: it expects more
+ * than ten minutes of generation (60 min × tokens / 128 000 > 10 min, i.e.
+ * 21 333 tokens) and asks for streaming instead.
+ */
+export const STAND_IN_MAX_TOKENS = 20_000
+
+/**
+ * The output budget Claude gets when it stands in. The callers size `maxTokens`
+ * for GPT's answer: Claude, writing the same JSON, cut the plan of a 14-day
+ * cycle at 7 000 tokens (30/11) where `gpt-5.4-mini` was given 15 000 with its
+ * reasoning headroom. Three times the caller's budget, or OpenAI's real
+ * ceiling when it is higher; unused tokens are not billed.
+ */
+export function standInBudget(openAiModel: string, maxTokens: number): number {
+  const openAiCeiling = openAiTokenSettings(openAiModel, maxTokens).max_completion_tokens
+  return Math.min(Math.max(openAiCeiling, maxTokens * 3), STAND_IN_MAX_TOKENS)
+}
+
 /** An outage is remembered this long, so that each background call does not knock on OpenAI first. */
 export const OUTAGE_MEMORY_MS = 10 * 60 * 1000
 
@@ -221,7 +240,7 @@ async function standInFor(opts: GenerateJsonOptions, outage: OpenAiOutage, cause
     record.announced = true
     console.warn(`[ai] OpenAI indisponible (${OUTAGE_TEXT[outage]}) : ${claude} prend le relais des tâches de fond pour ${OUTAGE_MEMORY_MS / 60_000} min`)
   }
-  return generateClaudeJson({ ...opts, model: claude })
+  return generateClaudeJson({ ...opts, model: claude, maxTokens: standInBudget(opts.model, opts.maxTokens ?? 4096) })
 }
 
 // ─── The two providers ───────────────────────────────────────────────────────

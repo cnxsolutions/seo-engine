@@ -11,7 +11,7 @@ vi.mock('@/lib/settings/values', () => ({
 
 import * as anthropic from './anthropic'
 import * as openai from './openai'
-import { forgetOpenAiOutage, generateJson, OUTAGE_MEMORY_MS, standInModel, unfence } from './provider'
+import { forgetOpenAiOutage, generateJson, OUTAGE_MEMORY_MS, STAND_IN_MAX_TOKENS, standInBudget, standInModel, unfence } from './provider'
 
 const NO_CREDIT = Object.assign(new Error('429 You have no credits remaining.'), {
   status: 429,
@@ -44,7 +44,7 @@ afterEach(() => {
 describe('generateJson — Claude prend le relais des tâches de fond', () => {
   it('sans crédit OpenAI, Claude Haiku répond à la place du petit modèle, sans la clôture markdown', async () => {
     expect(await generateJson({ ...ASK, standIn: true })).toBe('{"ok":true}')
-    expect(claude).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-haiku-4-5', maxTokens: 500 }))
+    expect(claude).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-haiku-4-5', maxTokens: 1500 }))
   })
 
   it('ne frappe plus à la porte d’OpenAI pendant dix minutes, puis réessaie', async () => {
@@ -90,6 +90,23 @@ describe('standInModel', () => {
     expect(standInModel('gpt-5.4-mini')).toBe('claude-haiku')
     expect(standInModel('gpt-4o')).toBe('claude-sonnet')
     expect(standInModel('gpt-5.5')).toBe('claude-sonnet')
+  })
+})
+
+describe('standInBudget — Claude écrit le même JSON en plus de jetons', () => {
+  it('le plan de 14 jours, coupé à 7 000 le 30/11, reçoit 20 000', () => {
+    expect(standInBudget('gpt-5.4-mini', 7000)).toBe(20_000)
+  })
+
+  it('trois fois le budget prévu pour GPT, ou le vrai plafond d’OpenAI s’il est plus haut', () => {
+    expect(standInBudget('gpt-4o-mini', 2000)).toBe(6000)
+    expect(standInBudget('gpt-4o-mini', 300)).toBe(900)
+    expect(standInBudget('gpt-5.4-mini', 1000)).toBe(9000)
+  })
+
+  it('jamais au-delà de ce que le SDK d’Anthropic accepte sans streaming', () => {
+    expect(standInBudget('gpt-5.5', 8000)).toBe(STAND_IN_MAX_TOKENS)
+    expect((60 * 60 * STAND_IN_MAX_TOKENS) / 128_000).toBeLessThanOrEqual(10 * 60)
   })
 })
 
