@@ -109,8 +109,20 @@ compte SMTP du site CNX : `SMTP_HOST`, `SMTP_PORT` (`SMTP_SECURE=true` pour
 et `APP_PUBLIC_URL=https://seo.mondomaine.fr` (les liens des e-mails). Sans
 `SMTP_HOST` ou sans `APP_PUBLIC_URL`, rien ne part : le journal le dit une fois
 (`[emails] aucun envoi : …`), et les nouvelles en attente sont ecartees au bout
-d'un jour plutot que d'arriver en retard. Apres une modification du fichier :
-`docker compose -f docker-compose.prod.yml up -d` depuis `/opt/seo-engine`.
+d'un jour plutot que d'arriver en retard. Apres une modification du fichier,
+relancer la version en service pour qu'elle le relise :
+
+```bash
+cd /opt/seo-engine
+export IMAGE=ghcr.io/cnxsolutions/seo-engine
+export IMAGE_TAG=$(docker inspect --format '{{.Config.Image}}' seo-engine | sed 's/.*://')
+docker compose -f docker-compose.prod.yml up -d
+```
+
+Les deux `export` sont indispensables : le compose exige `IMAGE` et `IMAGE_TAG`
+(aucune valeur par defaut, voir son en-tete) et refuse sinon de demarrer, avec
+« IMAGE manquant ». Le second reprend le tag du conteneur en service : rien ne
+change de version, seul le `.env` est relu.
 
 Depuis le L8, ces reglages — et les cles OpenAI, Anthropic, SerpApi, les
 identifiants Google — se changent aussi depuis l'outil, ecran **Parametres** :
@@ -118,7 +130,7 @@ ce qui y est enregistre remplace le groupe de variables correspondant, sans
 redemarrer ni redeployer, et « Revenir a la valeur du serveur » rend la main au
 fichier. L'ecran chiffre ce qu'il enregistre avec `SETTINGS_ENCRYPTION_KEY`, a
 poser une fois dans `/opt/seo-engine/.env` (`openssl rand -base64 32`) puis
-`docker compose -f docker-compose.prod.yml up -d`. **La sauvegarder avec le
+relancer comme ci-dessus. **La sauvegarder avec le
 reste du fichier** : perdue ou changee, les valeurs de l'ecran deviennent
 illisibles et le moteur reprend celles du fichier. Sans elle, l'ecran affiche
 mais n'enregistre rien. Restent dans le fichier : l'acces a la base,
