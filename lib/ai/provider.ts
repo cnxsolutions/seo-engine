@@ -1,3 +1,5 @@
+import { anthropicKey, openAiKey } from '@/lib/settings/values'
+import { openAiOutage, OUTAGE_TEXT, type OpenAiOutage } from './availability'
 import { getOpenAiClient } from './openai'
 import { DEFAULT_ANTHROPIC_MODEL, generateWithAnthropic } from './anthropic'
 
@@ -133,27 +135,124 @@ export function supportsTemperature(apiModelId: string): boolean {
   return !SAMPLING_PARAMS_REJECTED.test(apiModelId)
 }
 
-export async function generateJson(opts: {
+export interface GenerateJsonOptions {
   systemPrompt: string
   userPrompt: string
   model: string
   maxTokens?: number
   temperature?: number
-}): Promise<string> {
-  const { systemPrompt, userPrompt, model, maxTokens = 4096, temperature = 0.65 } = opts
+  /**
+   * A background task (analysis, plan, request verdict, optimisation) rather
+   * than the writing of a page: when OpenAI cannot answer at all — no key, a
+   * refused key, no credit — Claude answers instead (docs/cadrage.md L9,
+   * decision 26 revised). Never set for page writing: the campaign chose its
+   * writer, and changing it behind the operator's back changes the pages.
+   */
+  standIn?: boolean
+}
 
-  if (isAnthropicModel(model)) {
-    const anthropicModel = resolveAnthropicModel(model)
-    const jsonSystemPrompt = `${systemPrompt}\n\nIMPORTANT: Reponds UNIQUEMENT en JSON valide. Pas de markdown, pas de backticks, pas de texte avant ou apres le JSON.`
-    return generateWithAnthropic({
-      systemPrompt: jsonSystemPrompt,
-      userPrompt,
-      model: anthropicModel,
-      maxTokens,
-      temperature: supportsTemperature(anthropicModel) ? temperature : undefined,
-    })
+export async function generateJson(opts: GenerateJsonOptions): Promise<string> {
+  if (isAnthropicModel(opts.model)) return generateClaudeJson(opts)
+  if (!opts.standIn) return generateOpenAiJson(opts)
+
+  const key = await openAiKey()
+  const known = currentOutage(key)
+  if (known) return standInFor(opts, known)
+
+  try {
+    return await generateOpenAiJson(opts)
+  } catch (error) {
+    const outage = openAiOutage(error)
+    if (!outage) throw error
+    recordOutage(outage, key)
+    return standInFor(opts, outage, error)
   }
+}
 
+// ─── Claude standing in for OpenAI ───────────────────────────────────────────
+
+/** The Claude model that takes a background task over: the small tier for the small tier. */
+export function standInModel(openAiModel: string): AiModel {
+  return /mini/.test(openAiModel) ? 'claude-haiku' : 'claude-sonnet'
+}
+
+/** An outage is remembered this long, so that each background call does not knock on OpenAI first. */
+export const OUTAGE_MEMORY_MS = 10 * 60 * 1000
+
+interface OutageRecord {
+  outage: OpenAiOutage
+  /** The key it was seen with: a key changed in Paramètres is tried again at once. */
+  key: string | null
+  until: number
+  /** Said once in the journal per outage, not on every call. */
+  announced: boolean
+}
+
+// On `globalThis`: the scheduler and the routes load this module in two module
+// graphs (CLAUDE.md, Paramètres), and an outage seen by one is true for both.
+const OUTAGE_KEY = Symbol.for('seo-engine.openai-outage')
+const outageHolder = globalThis as typeof globalThis & { [OUTAGE_KEY]?: OutageRecord | null }
+
+function currentOutage(key: string | null, now = Date.now()): OpenAiOutage | null {
+  const record = outageHolder[OUTAGE_KEY]
+  return record && record.key === key && now < record.until ? record.outage : null
+}
+
+function recordOutage(outage: OpenAiOutage, key: string | null, now = Date.now()): void {
+  outageHolder[OUTAGE_KEY] = { outage, key, until: now + OUTAGE_MEMORY_MS, announced: false }
+}
+
+/** For the tests: forget any outage seen. */
+export function forgetOpenAiOutage(): void {
+  outageHolder[OUTAGE_KEY] = null
+}
+
+async function standInFor(opts: GenerateJsonOptions, outage: OpenAiOutage, cause?: unknown): Promise<string> {
+  if (!(await anthropicKey())) {
+    throw new Error(
+      `OpenAI ne répond pas (${OUTAGE_TEXT[outage]}) et aucune clé Anthropic ne peut prendre le relais : ` +
+        'recharger OpenAI ou saisir une clé Anthropic dans Paramètres.',
+      { cause },
+    )
+  }
+  const claude = standInModel(opts.model)
+  const record = outageHolder[OUTAGE_KEY]
+  if (record && !record.announced) {
+    record.announced = true
+    console.warn(`[ai] OpenAI indisponible (${OUTAGE_TEXT[outage]}) : ${claude} prend le relais des tâches de fond pour ${OUTAGE_MEMORY_MS / 60_000} min`)
+  }
+  return generateClaudeJson({ ...opts, model: claude })
+}
+
+// ─── The two providers ───────────────────────────────────────────────────────
+
+/**
+ * Claude asked for JSON. Told to answer with JSON only, it still wraps it in a
+ * markdown fence now and then; the fence is taken off here, once, rather than
+ * by every caller's `JSON.parse`.
+ */
+async function generateClaudeJson(opts: GenerateJsonOptions): Promise<string> {
+  const { systemPrompt, userPrompt, model, maxTokens = 4096, temperature = 0.65 } = opts
+  const anthropicModel = resolveAnthropicModel(model)
+  const jsonSystemPrompt = `${systemPrompt}\n\nIMPORTANT: Reponds UNIQUEMENT en JSON valide. Pas de markdown, pas de backticks, pas de texte avant ou apres le JSON.`
+  const text = await generateWithAnthropic({
+    systemPrompt: jsonSystemPrompt,
+    userPrompt,
+    model: anthropicModel,
+    maxTokens,
+    temperature: supportsTemperature(anthropicModel) ? temperature : undefined,
+  })
+  return unfence(text)
+}
+
+/** The JSON inside a markdown fence (« ```json » … « ``` »); anything else untouched. */
+export function unfence(text: string): string {
+  const fenced = text.trim().match(/^```[a-z]*\s*\n([\s\S]*?)\n?```$/i)
+  return fenced ? fenced[1].trim() : text
+}
+
+async function generateOpenAiJson(opts: GenerateJsonOptions): Promise<string> {
+  const { systemPrompt, userPrompt, model, maxTokens = 4096, temperature = 0.65 } = opts
   // `max_completion_tokens`, never `max_tokens`.
   //
   // The GPT-5 family rejects `max_tokens` outright ("is not supported with this

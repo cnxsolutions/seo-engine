@@ -432,6 +432,7 @@ Tu ne rediges jamais la page, tu ne fournis jamais de HTML, et tu reponds unique
     model: DEFAULT_PLANNING_MODEL,
     maxTokens: 7000,
     temperature: 0.45,
+    standIn: true,
   })
 
   try {
@@ -814,7 +815,11 @@ Analyse du site:
 ${analysis ? JSON.stringify({
   topKeywords: analysis.site.topKeywords,
   pages: analysis.site.pages.slice(0, 12),
-  gaps: analysis.gapAnalysis,
+  // A simplified analysis (the AI did not answer) lists raw title words, not
+  // gaps: shown as such, the model would plan pages on « logiciel qui ».
+  gaps: analysis.gapAnalysis.source === 'fallback'
+    ? 'non disponible : analyse simplifiee, faite sans IA ; s appuyer sur les mots-cles de base et les concurrents'
+    : analysis.gapAnalysis,
 }, null, 1) : 'Aucune analyse disponible'}
 
 Analyse concurrents:

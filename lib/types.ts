@@ -723,6 +723,15 @@ export interface AnalysisRunData {
     localOpportunities: string[]
     technicalGaps: string[]
     suggestedAngles: string[]
+    /**
+     * `model`: written by the AI. `fallback`: the AI did not answer, and these
+     * lists are words taken from the competitors' titles, unsorted — the screen
+     * says so, and the plan is not told they are gaps. Absent on runs older than
+     * L9, which were all one or the other without saying which.
+     */
+    source?: 'model' | 'fallback'
+    /** Why the AI did not answer, in the operator's words; only with `fallback`. */
+    fallbackReason?: string
   }
 }
 

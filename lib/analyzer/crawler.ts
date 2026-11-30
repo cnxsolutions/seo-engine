@@ -495,7 +495,7 @@ function parsePage(html: string, url: string, baseUrl: string): CrawledPage {
   const geoSignals = extractGeoSignals(bodyText)
 
   // Keywords from title + h1 + h2s + meta
-  const keywords = extractKeywords(title, h1, h2s, metaDescription)
+  const keywords = extractKeywords(title, h1, h2s, metaDescription, brandTokens(baseUrl))
 
   return {
     url,
@@ -584,16 +584,31 @@ function stripChrome(html: string): string {
 }
 
 function htmlToPlainText(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#0?39;|&apos;/gi, "'")
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
+  return decodeEntities(html.replace(/<[^>]+>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+/**
+ * The named entities a French page actually uses, and every numeric one.
+ * WordPress writes the dash of « Logiciel madrasa – DARSEO » as `&#8211;`: left
+ * encoded, the keyword extraction read « madrasa 8211 darseo », then glued the
+ * brand to the keyword.
+ */
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  nbsp: ' ', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>',
+  ndash: '–', mdash: '—', hellip: '…', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', middot: '·', bull: '•',
+  eacute: 'é', egrave: 'è', ecirc: 'ê', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï',
+}
+
+function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, body: string) => {
+    if (body[0] === '#') {
+      const code = body[1] === 'x' || body[1] === 'X' ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10)
+      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : ' '
+    }
+    return NAMED_ENTITIES[body.toLowerCase()] ?? entity
+  })
 }
 
 function extractFirst(html: string, pattern: RegExp): string | null {
@@ -659,44 +674,78 @@ function extractGeoSignals(text: string): string[] {
   return [...new Set(signals)]
 }
 
-function extractKeywords(title: string, h1: string, h2s: string[], meta: string): string[] {
-  const sources = [title, h1, ...h2s, meta]
-    .map((s) => stripTags(s).toLowerCase().trim())
-    .filter(Boolean)
+/**
+ * Short words that never start or end a search expression. Words of three
+ * letters and less were never dropped, so « logiciel qui » and « qui gère »
+ * came back as keywords (30/11, analysis of Madrasapp's competitors).
+ */
+const STOP_WORDS = new Set([
+  'dans', 'pour', 'avec', 'votre', 'notre', 'vos', 'nos', 'leur', 'leurs', 'plus', 'tout', 'tous', 'toute', 'toutes',
+  'cette', 'ces', 'cet', 'chez', 'sont', 'nous', 'vous', 'même', 'aussi', 'très', 'bien', 'fait', 'être', 'avoir',
+  'quoi', 'comment', 'pourquoi', 'vers', 'depuis', 'entre', 'comme', 'elle', 'elles', 'ceux', 'cela', 'dont',
+  'sans', 'sous', 'après', 'avant', 'quel', 'quelle', 'quels', 'quelles', 'mais', 'encore', 'déjà', 'autres',
+  'autre', 'chaque', 'faire', 'peut', 'qui', 'que', 'les', 'des', 'une', 'aux', 'par', 'sur', 'est', 'son', 'ses',
+  'ont', 'été', 'mon', 'ton', 'pas', 'car', 'donc', 'ainsi', 'enfin', 'grâce', 'selon',
+  'page', 'site', 'accueil', 'menu', 'navigation', 'contenu', 'lire', 'suite', 'article', 'articles',
+  'the', 'and', 'for', 'you', 'your', 'with', 'our', 'are', 'from',
+])
 
-  const stopWords = new Set([
-    'dans', 'pour', 'avec', 'votre', 'notre', 'plus', 'tout', 'tous', 'cette',
-    'chez', 'sont', 'nous', 'vous', 'leur', 'même', 'aussi', 'très', 'bien',
-    'fait', 'être', 'avoir', 'quoi', 'comment', 'pourquoi', 'vers', 'depuis',
-    'entre', 'comme', 'elle', 'elles', 'ceux', 'cela', 'dont', 'sans',
-    'sous', 'après', 'avant', 'quel', 'quelle', 'mais', 'encore', 'déjà',
-    'autres', 'autre', 'chaque', 'faire', 'peut', 'page', 'site', 'accueil',
-    'menu', 'navigation', 'contenu', 'lire', 'suite', 'article', 'articles',
-  ])
+/** What separates a title's parts: « Logiciel madrasa — DARSEO », « Tarifs | Nayyir ». */
+const TITLE_SEPARATOR = /\s[-–—|·•:]\s|[|–—·•]/
 
+/**
+ * The site's own name, read from its address (darseo.fr → « darseo »): a brand
+ * is not a search expression to take from it, and « madrasa darseo » is not a
+ * gap. Labels of four letters and more, so a short domain does not filter
+ * ordinary words.
+ */
+export function brandTokens(siteUrl: string): Set<string> {
+  try {
+    const labels = new URL(siteUrl).hostname.toLowerCase().replace(/^www\./, '').split('.').slice(0, -1)
+    return new Set(labels.flatMap((label) => label.split('-')).filter((token) => token.length >= 4))
+  } catch {
+    return new Set()
+  }
+}
+
+/** Exported for the tests: pure, from what the page parser already extracted. */
+export function extractKeywords(
+  title: string,
+  h1: string,
+  h2s: string[],
+  meta: string,
+  brands: ReadonlySet<string> = new Set(),
+): string[] {
+  const headline = new Set([stripTags(title).toLowerCase(), stripTags(h1).toLowerCase()])
   const phrases = new Map<string, number>()
+  const add = (phrase: string, weight: number) => phrases.set(phrase, (phrases.get(phrase) || 0) + weight)
+  const isEdgeWord = (word: string) => word.length <= 2 || STOP_WORDS.has(word)
 
-  for (const source of sources) {
-    const cleaned = source.replace(/[^a-zàâäéèêëïîôùûüÿçœæ\s'-]/gi, ' ').replace(/\s+/g, ' ')
-    const words = cleaned.split(' ').filter((w) => w.length > 2)
+  for (const source of [title, h1, ...h2s, meta]) {
+    const text = stripTags(source).toLowerCase()
+    if (!text) continue
 
-    for (let n = 2; n <= 4; n++) {
-      for (let i = 0; i <= words.length - n; i++) {
-        const ngram = words.slice(i, i + n)
-        if (ngram.every((w) => stopWords.has(w) || w.length <= 2)) continue
-        if (ngram[0].length <= 2 || stopWords.has(ngram[0])) continue
-        if (ngram[ngram.length - 1].length <= 2 || stopWords.has(ngram[ngram.length - 1])) continue
-        const phrase = ngram.join(' ')
-        phrases.set(phrase, (phrases.get(phrase) || 0) + 1)
-      }
-    }
+    // An expression never crosses a separator, nor carries the site's name.
+    for (const segment of text.split(TITLE_SEPARATOR)) {
+      const words = segment
+        .replace(/[^a-zàâäéèêëïîôùûüÿçœæ\s'-]/gi, ' ')
+        .split(/\s+/)
+        // « d'école », « l'école » : the elided article is not part of the keyword.
+        .map((word) => word.replace(/^(?:d|l|qu|n|s|j|c|m|t)'/, ''))
+        .filter((word) => word.length > 2)
 
-    // Also keep meaningful single words (from title/h1 only)
-    if (source === title.toLowerCase().trim() || source === h1.toLowerCase().trim()) {
-      for (const word of words) {
-        if (word.length > 4 && !stopWords.has(word)) {
-          phrases.set(word, (phrases.get(word) || 0) + 0.5)
+      for (let n = 2; n <= 4; n++) {
+        for (let i = 0; i <= words.length - n; i++) {
+          const ngram = words.slice(i, i + n)
+          if (isEdgeWord(ngram[0]) || isEdgeWord(ngram[ngram.length - 1])) continue
+          if (ngram.some((word) => brands.has(word))) continue
+          add(ngram.join(' '), 1)
         }
+      }
+
+      // Meaningful single words, from the title and the H1 only.
+      if (headline.has(text)) {
+        for (const word of words) if (word.length > 4 && !STOP_WORDS.has(word) && !brands.has(word)) add(word, 0.5)
       }
     }
   }
@@ -707,6 +756,7 @@ function extractKeywords(title: string, h1: string, h2s: string[], meta: string)
     .map(([phrase]) => phrase)
 }
 
+/** Tags become spaces, never nothing: « gère<br>votre » is two words, not « gèrevotre ». */
 function stripTags(html: string): string {
-  return html.replace(/<[^>]+>/g, '').trim()
+  return htmlToPlainText(html)
 }

@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 1 550 tests (118 fichiers), tous verts
+npm test             # Vitest          — 1 570 tests (122 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -232,6 +232,10 @@ Les valeurs sont chiffrees en base (`app_settings`, AES-256-GCM) avec
   dit OU part un secret (un serveur, un client) porte `destination: true`.
 - **Aucun secret vers le navigateur ni dans un journal** : l'ecran recoit
   `describeGroup`, le journal dit « enregistre », jamais une valeur.
+- **Une tache de fond** (analyse, plan, verdict d'une demande, optimisation)
+  appelle `generateJson` avec `standIn: true` : quand OpenAI ne peut pas
+  repondre (cle absente, refusee, credit epuise), Claude prend le relais (L9).
+  **Jamais pour la redaction d'une page** : la campagne a choisi son modele.
 - Restent sur le serveur : l'acces a la base, `APP_ACCESS_SECRET`,
   `SETTINGS_ENCRYPTION_KEY`, `APP_PUBLIC_URL`, `INDEXNOW_KEY`,
   `GOOGLE_REDIRECT_URI`.
@@ -257,7 +261,7 @@ Les valeurs sont chiffrees en base (`app_settings`, AES-256-GCM) avec
 - **Cache GitHub Actions cloisonne par branche** : `main` ne lit pas le cache
   cree sur une branche de PR. Le premier build apres un merge repart de zero.
 - **Vitest echoue en bloc sous Git Bash** quand le chemin courant commence par
-  un lecteur en minuscule (`c:/laragon/...`) : les 118 fichiers tombent avec
+  un lecteur en minuscule (`c:/laragon/...`) : les 122 fichiers tombent avec
   « Cannot read properties of undefined (reading 'config') », zero test lance.
   Ce n'est pas le code : lancer `npm test` depuis PowerShell, ou `cd /C/laragon/...`.
 
@@ -274,9 +278,10 @@ Les valeurs sont chiffrees en base (`app_settings`, AES-256-GCM) avec
 - **La tache des demandes consulte le modele, en local aussi.** Toutes les
   2 min, `npm run dev` analyse les demandes `received` de la base locale ; une
   demande que les mesures ne reglent pas part au modele avec la cle OpenAI de
-  `.env.local` (quelques centaines de jetons). Sans credit ou sans cle, la
-  demande passe « A l'etude chez CNX » (`OPINION_UNAVAILABLE`) : c'est voulu,
-  pas une panne du code.
+  `.env.local` (quelques centaines de jetons). Sans credit ou sans cle OpenAI,
+  Claude prend le relais si `.env.local` (ou Parametres) a une cle Anthropic
+  (L9) ; sans aucune des deux, la demande passe « A l'etude chez CNX »
+  (`OPINION_UNAVAILABLE`) : c'est voulu, pas une panne du code.
 
 - **Horloge de Docker Desktop** : la machine virtuelle a quelques dixiemes de
   seconde d'avance sur Windows. Un test qui compare l'heure de connexion de

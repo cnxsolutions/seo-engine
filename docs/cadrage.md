@@ -9,8 +9,9 @@ Chantier demandé par CNX Solutions le 25/11/2026. Ce document est à valider av
    un cycle suivant ; refondre l'UI/UX de tout le projet selon la DA de CNX Solutions (site et films).
 2. **Le code**, pour tout ce qui existe déjà : `origin/main` à `450da64` (#28), relevé le 25/11/2026 —
    1 283 tests verts sur 79 fichiers, graphe graphify à jour (3 859 nœuds).
-3. **La demande du 30/11/2026** (L8) : changer depuis l'outil, et non plus dans le `.env` du serveur, les réglages des
-   e-mails, du fournisseur d'IA et les clés.
+3. **Les demandes du 30/11/2026** : changer depuis l'outil, et non plus dans le `.env` du serveur, les réglages des
+   e-mails, du fournisseur d'IA et les clés (L8) ; puis, OpenAI à court de crédit, que Claude prenne le relais des
+   tâches de fond et que l'analyse dise quand elle a été faite sans IA (L9).
 4. **La DA de CNX**, pour toute valeur visuelle : `cnx-solutions/brand/README.md`,
    `cnx-solutions/wp-content/themes/cnx-solutions/assets/css/theme.css` (jetons `:root`), et
    `cnx-videos/film-presentation/SPEC.md` + `assets/cnx.css` (le registre des films).
@@ -140,6 +141,14 @@ reprendre · ❌ absent · ❓ à vérifier.
 | QA-5 | Recette par lot sur le Supabase local : captures 375 px et 1 440 px, Lighthouse, parcours complet (codes de connexion lus dans Mailpit), écritures en base listées, puis base remise à zéro | dev-cadrage | ❌ | chaque lot |
 | QA-6 | **Supabase local** : `supabase/config.toml`, schéma reconstruit depuis la baseline et les migrations, jeu de démonstration (deux clients, trois sites fictifs), une commande pour tout remettre à zéro (§ 4.8) | décision 16 | ✅ L0a (#30) | L0 |
 | QA-7 | Tests d'intégration (`*.db.test.ts`, `npm run test:db`) contre le Supabase local : isolation, RLS, `swap_plan_item` sous concurrence, idempotence des migrations ; rejoués en CI dans un job dédié (décision 18) | décision 16 | 🟡 outillage et 24 tests au L0a (#30) ; isolation au L1 ; fonctions de la 025 au L4b ; `swap_plan_item` sous concurrence (créneau réclamé, retrait pendant la rédaction) au L4c | L0 (outillage) puis chaque lot |
+
+### IA — Quand le fournisseur ne répond pas (L9, demandé le 30/11)
+
+| ID | Fonctionnalité | Source | État | Lot |
+|---|---|---|---|---|
+| IA-1 | Les **tâches de fond** (analyse des concurrents, plan des briefs, verdict d'une demande, optimisation, analyse d'un dépôt Next.js) passent sur **Claude** quand OpenAI ne peut pas répondre du tout — clé absente, refusée, crédit épuisé — si une clé Anthropic est en service ; OpenAI est réessayé au bout de dix minutes, ou dès que sa clé change. La rédaction d'une page garde le modèle de sa campagne | demande du 30/11, décision 26 révisée | ✅ L9 (`lib/ai/provider.ts`, `standIn`) | L9 |
+| IA-2 | Une analyse faite **sans IA** le dit à l'écran (« Analyse simplifiée », avec sa cause), et ses mots ne sont pas transmis au plan comme des écarts | demande du 30/11 | ✅ L9 (`gapAnalysis.source`) | L9 |
+| IA-3 | Les mots-clés lus dans les titres : une balise sépare deux mots, les entités sont décodées, une expression ne traverse pas le séparateur du titre, ne commence ni ne finit par un mot court, ne porte ni la marque du site ni l'article élidé | constat du 30/11 (« qui gèrevotre », « madrasa darseo ») | ✅ L9 (`extractKeywords`) | L9 |
 
 ### CFG — Paramètres de l'outil (L8, demandés le 30/11)
 
@@ -549,6 +558,7 @@ Ordonnés par **risque** (sécurité d'abord, planificateur ensuite), puis par *
 | **L6** | Refonte des écrans opérateur, un par un : tableau de bord, vue d'ensemble, stratégie, calendrier, publication, performances, pages, réglages — styles en ligne retirés, états, mouvement, graphiques, écrans hérités. Peut se scinder en L6a / L6b | UX-6 à UX-12 | L0, L5 | L · 5-6 j — ✅ L6a à L6g (#42 à #48) : styles en ligne à zéro, écrans réparés sur téléphone, pages d’erreur, mouvement CNX, palette des graphiques revalidée |
 | **L7** | E-mails : file d'envoi asynchrone traitée par le planificateur, modèles à la DA, désinscription des notifications | KW-12 | L3, SMTP | S · 2 j — ✅ L7 (#49), migration 027 |
 | **L8** | Paramètres de l'outil : e-mails, clés d'IA, SerpApi et identifiants Google modifiables depuis l'outil, chiffrés en base, le serveur en secours, avec leurs boutons de vérification | CFG-1 à CFG-6 | L7 | S · 2 j — ✅ L8 (#51), migration 028 |
+| **L9** | IA de secours : Claude prend le relais des tâches de fond quand OpenAI ne répond pas ; l'analyse faite sans IA le dit ; extraction des mots-clés réparée | IA-1 à IA-3 | L8 | S · 1 j — ✅ L9 (#53) |
 
 **Après la V1** : relecture des pages par le client avant publication, connexion opérateur par compte (fin de la
 barrière Basic), « voir comme le client » pour le support, mode sombre.
@@ -595,7 +605,7 @@ Une recommandation non contestée s'applique par défaut. Une décision tranché
 | 23 | Que change-t-on depuis l'outil plutôt que dans le `.env` du serveur ? | ✅ **Les e-mails** (serveur d'envoi, expéditeur, adresse de CNX), **les clés OpenAI et Anthropic**, **la clé SerpApi**, **les identifiants Google** (connexion et indexation). Restent sur le serveur : l'accès à la base, le mot de passe de l'outil, la clé de chiffrement, l'adresse publique, la clé IndexNow, l'adresse de retour Google (décidé le 30/11) |
 | 24 | Comment l'outil garde-t-il ces secrets ? | ✅ **Chiffrés en base**, clé sur le serveur seulement ; jamais réaffichés ; un secret ne part que vers la destination pour laquelle il a été saisi (décidé le 30/11, avec la décision 27) |
 | 25 | Quand l'écran et le serveur ont chacun une valeur, laquelle l'emporte ? | ✅ **L'écran, le serveur en secours**, groupe par groupe et sans mélange ; « Revenir à la valeur du serveur » sur chaque groupe (décidé le 30/11) |
-| 26 | « Le fournisseur d'IA » se choisit-il dans Paramètres ? | ✅ **Les clés seulement** : le modèle reste choisi par campagne, les tâches de fond (analyse des demandes, regroupement, optimisation, mémoire des sites) restent sur OpenAI (décidé le 30/11) |
+| 26 | « Le fournisseur d'IA » se choisit-il dans Paramètres ? | ✅ **Les clés seulement** : le modèle de rédaction reste choisi par campagne (décidé le 30/11). **Révisée le 30/11 (L9)** : les tâches de fond restent sur OpenAI, mais **Claude prend le relais** quand OpenAI ne peut pas répondre (clé absente, refusée, crédit épuisé) ; la mémoire des sites reste sur OpenAI, Anthropic n'ayant pas de fonction équivalente |
 | 27 | Paramètres avant ou après les comptes opérateur ? | ✅ **Avant**, derrière la barrière actuelle, avec les protections de la décision 24 ; les comptes opérateur suivent (décidé le 30/11) |
 
 ---
@@ -623,5 +633,6 @@ Une recommandation non contestée s'applique par défaut. Une décision tranché
 | Vitest échoue sous Git Bash quand le lecteur est en minuscule (`c:/…`) : 79 fichiers en échec, « Cannot read properties of undefined (reading 'config') » | Lancer les tests depuis PowerShell, ou `cd /C/laragon/...` ; noté dans CLAUDE.md |
 | CLAUDE.md dit 889 tests, il y en a 1 283 | Corrigé avec ce cadrage |
 | Quiconque a le mot de passe de l'outil change une clé ou détourne un secret vers un serveur à lui | Secrets jamais réaffichés ; un secret enregistré ne part que vers la destination pour laquelle il a été saisi, même pour une vérification ; requêtes venues d'un autre site refusées (`proxy.ts`) ; chaque enregistrement journalisé, sans valeur ; comptes opérateur ensuite (décision 27) |
+| OpenAI sans crédit arrête les analyses et les plans de tous les sites (vu le 30/11) | Claude prend le relais des tâches de fond (IA-1) ; une analyse faite sans IA le dit et reste hors du plan (IA-2) ; « Vérifier la clé » dans Paramètres distingue clé refusée et crédit épuisé |
 | La clé de chiffrement du serveur est perdue ou changée | Les valeurs de l'écran deviennent illisibles : le moteur reprend celles du serveur, l'écran le dit, on les ressaisit. La clé se sauvegarde avec le reste du `.env` |
 | Un réglage changé n'est pas pris par le planificateur, qui tourne dans un autre graphe de modules | Le cache vit sur `globalThis`, partagé par les routes et le planificateur du même processus, vidé à l'enregistrement, et ne dure qu'une minute |

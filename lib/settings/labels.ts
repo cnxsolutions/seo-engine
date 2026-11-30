@@ -40,7 +40,7 @@ export const GROUP_TEXT: Readonly<Record<SettingGroupId, GroupText>> = {
   },
   anthropic: {
     title: 'Anthropic',
-    description: 'Rédaction des pages avec les modèles Claude, pour les campagnes qui les choisissent.',
+    description: 'Rédaction des pages avec les modèles Claude, pour les campagnes qui les choisissent ; relais des analyses et des plans quand OpenAI ne répond pas.',
     fields: { apiKey: { label: 'Clé d’API', hint: 'Commence par sk-ant-' } },
     check: 'Vérifier la clé',
   },

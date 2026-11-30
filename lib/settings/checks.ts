@@ -10,6 +10,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { DEFAULT_ANTHROPIC_MODEL } from '@/lib/ai/anthropic'
+import { isOutOfCredit } from '@/lib/ai/availability'
 import { readEmailConfig } from '@/lib/email/config'
 import { emailFrame, escapeHtml, paragraph } from '@/lib/email/layout'
 import { createSmtpMailer, type Mailer } from '@/lib/email/mailer'
@@ -110,15 +111,6 @@ async function checkOpenAi(apiKey: string, deps: CheckDeps): Promise<CheckResult
   }
   if (response.status === 429) return { ok: false, message: 'OpenAI limite les requêtes en ce moment ; réessayez dans une minute.' }
   return { ok: false, message: `OpenAI a répondu ${response.status}${body?.error?.message ? ` : ${body.error.message}` : '.'}` }
-}
-
-/**
- * OpenAI says « no credit » in more than one way: `insufficient_quota` as the
- * type (and, on older accounts, as the code), `credit_balance_exhausted` as the
- * code — the answer seen on 30/11/2026 for an account at zero. Any of them.
- */
-function isOutOfCredit(error: { type?: string; code?: string } | undefined): boolean {
-  return error?.type === 'insufficient_quota' || error?.code === 'insufficient_quota' || error?.code === 'credit_balance_exhausted'
 }
 
 async function checkAnthropic(apiKey: string, deps: CheckDeps): Promise<CheckResult> {
