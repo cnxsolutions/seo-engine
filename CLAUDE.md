@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 1 499 tests (113 fichiers), tous verts
+npm test             # Vitest          — 1 550 tests (118 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -53,7 +53,7 @@ La base de developpement est un **Supabase local** (Docker Desktop doit tourner)
 ```bash
 npm run db:local:start   # API :54321 · Postgres :54322 · Studio :54323 · Mailpit :54324
 npm run db:local:reset   # baseline + migrations + demonstration (sites fictifs, campagnes inactives)
-npm run test:db          # tests d'integration *.db.test.ts (100) — rejoues en CI dans le job « base »
+npm run test:db          # tests d'integration *.db.test.ts (105) — rejoues en CI dans le job « base »
 ```
 
 `.env.local` pointe sur cette base ; il ne contient **aucun** acces a la
@@ -114,7 +114,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `027`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `028`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`).
@@ -214,6 +214,30 @@ Auth). Une fuite d'un client vers un autre est LE risque du chantier :
 
 ---
 
+## Parametres de l'outil
+
+L'ecran `/parametres` (L8) remplace, groupe par groupe, des variables du `.env`
+du serveur : e-mails, cles OpenAI, Anthropic et SerpApi, identifiants Google.
+Les valeurs sont chiffrees en base (`app_settings`, AES-256-GCM) avec
+`SETTINGS_ENCRYPTION_KEY`, qui ne quitte pas le serveur.
+
+- **Lire une de ces valeurs passe par `lib/settings/values.ts`**, jamais par
+  `process.env` : sinon un reglage change a l'ecran est ignore. Le cache (une
+  minute, vide a l'enregistrement) vit sur `globalThis`, pour que le
+  planificateur et les routes, charges dans deux graphes de modules, le
+  partagent.
+- **Un groupe vient entier d'un seul cote**, l'ecran ou le serveur, jamais d'un
+  melange ; **un secret ne part que vers la destination pour laquelle il a ete
+  saisi** (`prepareSave`, `src/core/domain/settings/groups.ts`). Un champ qui
+  dit OU part un secret (un serveur, un client) porte `destination: true`.
+- **Aucun secret vers le navigateur ni dans un journal** : l'ecran recoit
+  `describeGroup`, le journal dit « enregistre », jamais une valeur.
+- Restent sur le serveur : l'acces a la base, `APP_ACCESS_SECRET`,
+  `SETTINGS_ENCRYPTION_KEY`, `APP_PUBLIC_URL`, `INDEXNOW_KEY`,
+  `GOOGLE_REDIRECT_URI`.
+
+---
+
 ## Pieges connus
 
 - **`npm run typecheck` echoue en local mais passe en CI** : un `.next` perime
@@ -233,7 +257,7 @@ Auth). Une fuite d'un client vers un autre est LE risque du chantier :
 - **Cache GitHub Actions cloisonne par branche** : `main` ne lit pas le cache
   cree sur une branche de PR. Le premier build apres un merge repart de zero.
 - **Vitest echoue en bloc sous Git Bash** quand le chemin courant commence par
-  un lecteur en minuscule (`c:/laragon/...`) : les 113 fichiers tombent avec
+  un lecteur en minuscule (`c:/laragon/...`) : les 118 fichiers tombent avec
   « Cannot read properties of undefined (reading 'config') », zero test lance.
   Ce n'est pas le code : lancer `npm test` depuis PowerShell, ou `cd /C/laragon/...`.
 
@@ -242,7 +266,8 @@ Auth). Une fuite d'un client vers un autre est LE risque du chantier :
   (declencheur de la migration 027 sur chaque changement de statut d'une
   demande) au SMTP de Mailpit, `127.0.0.1:54325` ; on les lit sur
   http://127.0.0.1:54324. Hors production, `lib/email/config.ts` refuse tout
-  autre SMTP : ne jamais mettre celui du site CNX dans `.env.local`. Le
+  autre SMTP, qu'il vienne de `.env.local` ou de l'ecran Parametres : ne jamais
+  y mettre celui du site CNX. Le
   planificateur charge ses modules au demarrage : apres une modification de
   `lib/email`, redemarrer `npm run dev` pour qu'un envoi la prenne.
 

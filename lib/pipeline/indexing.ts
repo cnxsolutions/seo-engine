@@ -32,6 +32,7 @@
 // what was actually shipped. The rest of `PublishedPageIndexInput` is kept —
 // callers already assemble it, and it documents what is being indexed.
 
+import { openAiKey } from '@/lib/settings/values'
 import type { PageType } from '@/lib/types'
 
 export interface PublishedPageIndexInput {
@@ -55,13 +56,13 @@ export interface IndexingHookResult {
   durationMs: number
 }
 
-function missingEnv(): string | null {
+async function missingSetting(): Promise<string | null> {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL) return 'NEXT_PUBLIC_SUPABASE_URL'
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return 'SUPABASE_SERVICE_ROLE_KEY'
   // Embeddings are computed on write; without a key the store would only ever
   // record null vectors, which is worse than an empty index because a search
   // would then return matches ranked by nothing.
-  if (!process.env.OPENAI_API_KEY) return 'OPENAI_API_KEY'
+  if (!(await openAiKey())) return 'Clé OpenAI'
   return null
 }
 
@@ -79,7 +80,7 @@ export async function indexPublishedPage(input: PublishedPageIndexInput): Promis
     return done({ indexed: false, reason: 'siteId ou url manquant' })
   }
 
-  const missing = missingEnv()
+  const missing = await missingSetting()
   if (missing) {
     return done({ indexed: false, reason: `${missing} absent — indexation ignoree` })
   }

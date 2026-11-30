@@ -24,6 +24,7 @@
  */
 
 import { submitUrlToIndexingApi } from '@/lib/google/indexing-api'
+import { indexingAccountConfigured } from '@/lib/settings/values'
 
 export interface IndexingResult {
   indexNow: { success: boolean; error?: string }
@@ -50,7 +51,7 @@ export async function submitForIndexing(opts: IndexingOptions): Promise<Indexing
     : { success: false, error: 'No IndexNow key configured' }
 
   let googleApiResult: IndexingResult['googleIndexingApi']
-  if (process.env.GOOGLE_INDEXING_CREDENTIALS) {
+  if (await indexingAccountConfigured()) {
     googleApiResult = await submitUrlToIndexingApi(pageUrl)
   }
 
@@ -76,7 +77,7 @@ export function describeIndexingResult(result: IndexingResult | null): string[] 
     ? result.googleIndexingApi.success
       ? 'API Indexing Google : notification acceptee'
       : `API Indexing Google : refusee (${result.googleIndexingApi.error ?? 'erreur inconnue'})`
-    : 'API Indexing Google : non configuree (GOOGLE_INDEXING_CREDENTIALS absente)'
+    : 'API Indexing Google : non configuree (compte de service absent)'
 
   const indexNow = result.indexNow.success
     ? 'IndexNow : URL transmise'
@@ -103,7 +104,7 @@ export async function submitBatchForIndexing(urls: string[], siteUrl: string): P
 
   // Google Indexing API per URL if configured
   let googleApiResults: Array<{ success: boolean; error?: string }> = []
-  if (process.env.GOOGLE_INDEXING_CREDENTIALS) {
+  if (await indexingAccountConfigured()) {
     googleApiResults = await Promise.all(urls.map((url) => submitUrlToIndexingApi(url)))
   }
 

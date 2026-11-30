@@ -86,7 +86,7 @@ describe('generateJson() — OpenAI request', () => {
 
   function stubCompletion(response: unknown) {
     const create = vi.fn(async () => response)
-    vi.spyOn(openai, 'getOpenAiClient').mockReturnValue({ chat: { completions: { create } } } as never)
+    vi.spyOn(openai, 'getOpenAiClient').mockResolvedValue({ chat: { completions: { create } } } as never)
     return create
   }
 

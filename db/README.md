@@ -30,7 +30,12 @@ npm run db:local:reset -- --keep   # rejoue migrations + demonstration sans tout
 Les e-mails des demandes (L7) partent du planificateur de `npm run dev` vers ce
 Mailpit, et vers lui seul : `.env.local` porte `SMTP_HOST=127.0.0.1` et
 `SMTP_PORT=54325`, et `lib/email/config.ts` refuse tout autre SMTP hors
-production. Ne jamais y recopier le SMTP du site CNX.
+production — y compris saisi dans l'ecran Parametres de l'outil local (L8). Ne
+jamais y recopier le SMTP du site CNX.
+
+Les valeurs enregistrees dans Parametres en local vivent dans `app_settings`
+(migration 028), chiffrees avec le `SETTINGS_ENCRYPTION_KEY` de `.env.local` —
+une cle locale, jamais celle du serveur.
 
 `db/seed-local.sql` charge trois sites **fictifs** (`*.test`, sans identifiant de
 publication) et des campagnes **inactives** : le planificateur de `npm run dev`

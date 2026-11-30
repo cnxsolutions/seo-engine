@@ -5,6 +5,7 @@
 
 import { SupabaseClient, createClient } from '@supabase/supabase-js'
 import { createHash } from 'node:crypto'
+import { openAiKey } from '@/lib/settings/values'
 import type {
   IVectorStore,
   IndexedDocument,
@@ -255,9 +256,9 @@ export class SupabaseVectorStore implements IVectorStore {
   }
 
   private async embedOpenAIBatch(texts: string[]): Promise<number[][]> {
-    const apiKey = process.env.OPENAI_API_KEY
+    const apiKey = await openAiKey()
     if (!apiKey) {
-      throw new Error('OPENAI_API_KEY not configured')
+      throw new Error('Clé OpenAI absente : à saisir dans Paramètres.')
     }
 
     const model = this.embeddingConfig.model || DEFAULT_EMBEDDING_MODEL

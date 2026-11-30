@@ -19,8 +19,8 @@ describe('describeSerpStatus', () => {
   it('names the missing key and where to put it', () => {
     const summary = describeSerpStatus({ ...OK, configured: false, account: null })
     expect(summary.tone).toBe('critical')
-    expect(summary.text).toContain('SERPAPI_KEY absente')
-    expect(summary.text).toContain('/opt/seo-engine/.env')
+    expect(summary.text).toContain('Clé SerpApi absente')
+    expect(summary.text).toContain('Paramètres')
   })
 
   it('tells a refused key from an exhausted quota', () => {

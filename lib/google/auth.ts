@@ -1,3 +1,5 @@
+import { googleOAuthClient } from '@/lib/settings/values'
+
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 
@@ -12,20 +14,24 @@ const SCOPES = [
   'https://www.googleapis.com/auth/userinfo.email',
 ]
 
-function getCredentials() {
-  const clientId = process.env.GOOGLE_CLIENT_ID
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET
-  const redirectUri = process.env.GOOGLE_REDIRECT_URI || 'http://localhost:3000/api/google/callback'
-
-  if (!clientId || !clientSecret) {
-    throw new Error('GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET requis dans .env.local')
-  }
-
-  return { clientId, clientSecret, redirectUri }
+/**
+ * Where Google sends the operator back. It belongs to this deployment (it must
+ * be declared in the Google Cloud client), so it stays on the server and is only
+ * shown in « Paramètres », to be copied.
+ */
+export function googleRedirectUri(env: Readonly<Record<string, string | undefined>> = process.env): string {
+  return env.GOOGLE_REDIRECT_URI?.trim() || 'http://localhost:3000/api/google/callback'
 }
 
-export function generateAuthUrl(siteId: string): string {
-  const { clientId, redirectUri } = getCredentials()
+/** The OAuth client in force: « Paramètres », else the server's GOOGLE_CLIENT_*. */
+async function getCredentials() {
+  const client = await googleOAuthClient()
+  if (!client) throw new Error('Identifiants de connexion Google absents : à saisir dans Paramètres.')
+  return { ...client, redirectUri: googleRedirectUri() }
+}
+
+export async function generateAuthUrl(siteId: string): Promise<string> {
+  const { clientId, redirectUri } = await getCredentials()
 
   const params = new URLSearchParams({
     client_id: clientId,
@@ -49,7 +55,7 @@ export interface TokenResponse {
 }
 
 export async function exchangeCode(code: string): Promise<TokenResponse> {
-  const { clientId, clientSecret, redirectUri } = getCredentials()
+  const { clientId, clientSecret, redirectUri } = await getCredentials()
 
   const res = await fetch(GOOGLE_TOKEN_URL, {
     method: 'POST',
@@ -72,7 +78,7 @@ export async function exchangeCode(code: string): Promise<TokenResponse> {
 }
 
 export async function refreshAccessToken(refreshToken: string): Promise<{ access_token: string; expires_in: number }> {
-  const { clientId, clientSecret } = getCredentials()
+  const { clientId, clientSecret } = await getCredentials()
 
   const res = await fetch(GOOGLE_TOKEN_URL, {
     method: 'POST',

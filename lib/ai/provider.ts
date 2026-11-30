@@ -162,7 +162,7 @@ export async function generateJson(opts: {
   // unconditionally therefore removes a branch instead of adding one, and a
   // model swap in the campaign settings can no longer 400 on its first call.
   const tokens = openAiTokenSettings(model, maxTokens)
-  const response = await getOpenAiClient().chat.completions.create({
+  const response = await (await getOpenAiClient()).chat.completions.create({
     model,
     messages: [
       { role: 'system', content: systemPrompt },

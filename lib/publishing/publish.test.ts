@@ -487,6 +487,6 @@ describe('API Indexing Google', () => {
   it('dit quand elle n est pas configuree, pour que l absence se voie', async () => {
     await publishPage({ site: NEXTJS_SITE, page: PAGE, intent: 'publie', generationId: 'gen-1' })
 
-    expect(updated.at(-1)?.publish_notes).toContain('API Indexing Google : non configuree (GOOGLE_INDEXING_CREDENTIALS absente)')
+    expect(updated.at(-1)?.publish_notes).toContain('API Indexing Google : non configuree (compte de service absent)')
   })
 })

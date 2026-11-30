@@ -1,0 +1,121 @@
+// The words of « Paramètres », in one place: the screen, the routes and the
+// tests read them here. Plain French for an operator who configures an account,
+// not a developer: no variable name, no table, no path on the server.
+
+import type { SettingGroupId, SettingSource } from '@/src/core/domain/settings/groups'
+
+export interface FieldText {
+  label: string
+  hint?: string
+}
+
+export interface GroupText {
+  title: string
+  description: string
+  fields: Readonly<Record<string, FieldText>>
+  /** The test button, when the group has one. */
+  check: string | null
+}
+
+export const GROUP_TEXT: Readonly<Record<SettingGroupId, GroupText>> = {
+  email: {
+    title: 'E-mails',
+    description: 'Le serveur qui envoie les nouvelles des demandes aux clients, et les alertes à CNX.',
+    fields: {
+      host: { label: 'Serveur d’envoi (SMTP)', hint: 'Par exemple mail.cnx-solutions.fr' },
+      port: { label: 'Port', hint: '465 ou 587, selon l’hébergeur' },
+      secure: { label: 'Connexion chiffrée dès l’ouverture (SSL)', hint: 'À cocher pour le port 465' },
+      user: { label: 'Identifiant', hint: 'Souvent l’adresse e-mail elle-même' },
+      password: { label: 'Mot de passe' },
+      from: { label: 'Expéditeur', hint: 'CNX Solutions <contact@cnx-solutions.fr> si vide' },
+      operatorEmail: { label: 'Adresse de CNX', hint: 'Reçoit les demandes à examiner, et l’e-mail de test' },
+    },
+    check: 'Envoyer un e-mail de test',
+  },
+  openai: {
+    title: 'OpenAI',
+    description: 'Rédaction des pages avec les modèles GPT, analyse des demandes des clients, mémoire des sites.',
+    fields: { apiKey: { label: 'Clé d’API', hint: 'Commence par sk-' } },
+    check: 'Vérifier la clé',
+  },
+  anthropic: {
+    title: 'Anthropic',
+    description: 'Rédaction des pages avec les modèles Claude, pour les campagnes qui les choisissent.',
+    fields: { apiKey: { label: 'Clé d’API', hint: 'Commence par sk-ant-' } },
+    check: 'Vérifier la clé',
+  },
+  serpapi: {
+    title: 'SerpApi',
+    description: 'Lecture des résultats Google, qui nourrit les plans et les briefs.',
+    fields: { apiKey: { label: 'Clé d’API' } },
+    check: 'Vérifier la clé',
+  },
+  google_oauth: {
+    title: 'Connexion Google',
+    description: 'Relie Search Console et la fiche d’établissement de chaque site.',
+    fields: {
+      clientId: { label: 'Identifiant client', hint: 'Se termine par .apps.googleusercontent.com' },
+      clientSecret: { label: 'Code secret du client' },
+    },
+    check: null,
+  },
+  google_indexing: {
+    title: 'Indexation Google',
+    description: 'Le compte de service qui signale à Google chaque page publiée.',
+    fields: {
+      credentials: { label: 'Clé du compte de service (JSON)', hint: 'Le fichier téléchargé depuis Google Cloud, collé tel quel' },
+    },
+    check: 'Vérifier le compte',
+  },
+}
+
+export const SOURCE_TEXT: Readonly<Record<SettingSource, string>> = {
+  screen: 'Défini ici',
+  server: 'Valeur du serveur',
+  none: 'Non configuré',
+}
+
+export const SETTINGS_TEXT = {
+  pageTitle: 'Paramètres',
+  pageBadge: 'Outil',
+  pageSubtitle: 'Les comptes et les clés dont le moteur se sert. Ce qui est enregistré ici remplace la valeur du serveur.',
+  keptOnServer:
+    'Restent sur le serveur : l’accès à la base, le mot de passe de l’outil, la clé qui chiffre ces paramètres, ' +
+    'l’adresse publique de l’outil et la clé IndexNow.',
+  closed:
+    'L’enregistrement est fermé : la clé de chiffrement des paramètres n’est pas posée sur le serveur. ' +
+    'Les valeurs du serveur restent en service.',
+  unreadable:
+    'Les valeurs enregistrées ici ne se lisent plus : la clé de chiffrement du serveur a changé. ' +
+    'Celles du serveur s’appliquent en attendant ; saisissez-les de nouveau.',
+  save: 'Enregistrer',
+  saved: 'Le moteur s’en sert dès maintenant.',
+  revert: 'Revenir à la valeur du serveur',
+  revertTitle: 'Revenir à la valeur du serveur ?',
+  revertBody: 'Les valeurs saisies ici sont effacées, et celles du serveur reprennent la main. S’il n’en a pas, ce service s’arrête.',
+  reverted: 'Les valeurs du serveur sont de nouveau en service.',
+  // Short placeholders (a phone shows ~30 characters of a field); the instruction goes in the hint line.
+  secretKept: (hint: string | null) => `Déjà enregistré${hint ? ` · ${hint}` : ''}`,
+  secretKeptHint: 'Laisser vide pour garder l’actuel',
+  secretOnServer: 'Défini sur le serveur',
+  secretOnServerHint: 'Saisir pour l’enregistrer ici',
+  updatedOn: (day: string) => `modifié le ${day}`,
+  redirectLabel: 'Adresse de retour, à déclarer dans le client Google Cloud',
+  clientChangeTitle: 'Changer de client Google ?',
+  clientChangeBody:
+    'Chaque site relié à Google (Search Console, fiche d’établissement) devra être reconnecté depuis ses Réglages : ' +
+    'ses autorisations appartiennent à l’ancien client.',
+  clientChangeConfirm: 'Changer de client',
+  unreachable: 'Impossible de joindre le serveur.',
+  failed: 'L’enregistrement a échoué. Réessayez, puis consultez les journaux si cela persiste.',
+  tooMany: 'Trop d’essais en peu de temps. Réessayez dans quelques minutes.',
+  unknownGroup: 'Paramètre inconnu.',
+} as const
+
+/** Why a save or a test was refused, naming the field as the screen does. */
+export function refusalText(group: SettingGroupId, code: 'missing' | 'secret_again' | 'invalid', field: string): string {
+  const label = GROUP_TEXT[group].fields[field]?.label ?? field
+  if (code === 'missing') return `Saisissez « ${label} ».`
+  if (code === 'secret_again') return `Saisissez de nouveau « ${label} » : la destination a changé, et l’ancien secret ne la suit pas.`
+  return `« ${label} » n’a pas le format attendu.`
+}

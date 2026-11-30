@@ -527,7 +527,9 @@ let cachedStore: SupabaseVectorStore | null = null
  *
  * Lazily because building it reads environment variables that are absent in
  * unit tests and at build time, and a module-level throw there would take down
- * everything importing this file.
+ * everything importing this file. The OpenAI key is not checked here: the store
+ * reads it at each embedding (« Paramètres » can change it while this cache
+ * lives) and refuses there, in plain words, when it is missing.
  */
 function getVectorStore(): SupabaseVectorStore {
   if (cachedStore) return cachedStore
@@ -537,9 +539,6 @@ function getVectorStore(): SupabaseVectorStore {
 
   if (!url || !key) {
     throw new Error('NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required to index')
-  }
-  if (!process.env.OPENAI_API_KEY) {
-    throw new Error('OPENAI_API_KEY is required to compute embeddings')
   }
 
   cachedStore = createSupabaseVectorStore(url, key)
