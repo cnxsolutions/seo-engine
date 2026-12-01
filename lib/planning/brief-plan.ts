@@ -1246,7 +1246,9 @@ export function normalizeBriefs(input: {
         businessType: campaign.business_type,
       },
       takenPaths,
-      dedupe([fields.requiredEntities[0] ?? '', fields.searchIntent, campaign.business_type])
+      // Never the search intent: « informationnelle » is a label of the brief,
+      // not a word of the address (/informationnelle-demoussage-…, 30/11).
+      dedupe([fields.requiredEntities[0] ?? '', campaign.business_type])
     )
 
     if (resolution.status === 'collision') {

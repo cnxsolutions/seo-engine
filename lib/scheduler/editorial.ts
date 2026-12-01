@@ -368,6 +368,63 @@ export async function releaseEditorialSlot(id: string, message?: string): Promis
   if (error) throw new Error(error.message)
 }
 
+export type RetrySlotOutcome = 'retried' | 'not_found' | 'not_failed' | 'not_a_page' | 'published'
+
+/**
+ * Give a failed page slot a new budget of attempts — the operator's « Relancer ».
+ *
+ * Asked on 01/12/2026, after a week of slots spent their three attempts on an
+ * empty OpenAI account and stayed `failed` for good: nothing could bring them
+ * back. The slot goes back to `planned`, so the next editorial tick takes it,
+ * oldest first, whatever its date (listDueEditorialSlots).
+ *
+ * Refused for a slot whose page is online — running it again would publish a
+ * second article on the same subject — and for a listing post, whose run
+ * follows its own path (lib/gbp/posts/run.ts). The write is a compare-and-swap
+ * on `failed`, like every move of `status`: a slot already picked back up by
+ * someone else is left alone.
+ */
+export async function retryFailedSlot(id: string): Promise<RetrySlotOutcome> {
+  const supabase = createServiceClient()
+
+  const { data: slot, error } = await supabase
+    .from('editorial_calendar')
+    .select('id, status, artifact_kind, generation_id')
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!slot) return 'not_found'
+  if (slot.status !== 'failed') return 'not_failed'
+  if (slot.artifact_kind === 'gbp_post') return 'not_a_page'
+
+  if (slot.generation_id) {
+    const { data: generation, error: generationError } = await supabase
+      .from('generations')
+      .select('status, published_url')
+      .eq('id', slot.generation_id)
+      .maybeSingle()
+    if (generationError) throw new Error(generationError.message)
+    if (generation?.published_url || generation?.status === 'published') return 'published'
+  }
+
+  const { data, error: updateError } = await supabase
+    .from('editorial_calendar')
+    .update({
+      status: 'planned',
+      attempt_count: 0,
+      error_message: null,
+      // The failed run stays in `generations`, with its error; the slot stops
+      // pointing at it, or the calendar would keep showing it in red.
+      generation_id: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .eq('status', 'failed')
+    .select('id')
+  if (updateError) throw new Error(updateError.message)
+  return (data?.length ?? 0) > 0 ? 'retried' : 'not_failed'
+}
+
 /**
  * Slots stuck in `generating` for longer than `staleMinutes`.
  *

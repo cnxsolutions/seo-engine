@@ -142,13 +142,16 @@ export interface GenerateJsonOptions {
   maxTokens?: number
   temperature?: number
   /**
-   * A background task (analysis, plan, request verdict, optimisation) rather
-   * than the writing of a page: when OpenAI cannot answer at all — no key, a
-   * refused key, no credit — Claude answers instead (docs/cadrage.md L9,
-   * decision 26 revised). Never set for page writing: the campaign chose its
-   * writer, and changing it behind the operator's back changes the pages.
+   * When OpenAI cannot answer at all — no key, a refused key, no credit —
+   * Claude answers instead (docs/cadrage.md IA-1 and IA-4). Background tasks
+   * since L9; the writing of a page since 01/12/2026, when a week of slots
+   * died on an empty OpenAI account while an Anthropic key sat unused. A page
+   * written that way says so (`onStandIn`), because its campaign chose
+   * another writer.
    */
   standIn?: boolean
+  /** Told which Claude model answered, when one stood in. */
+  onStandIn?: (model: AiModel, outage: OpenAiOutage) => void
 }
 
 export async function generateJson(opts: GenerateJsonOptions): Promise<string> {
@@ -235,6 +238,7 @@ async function standInFor(opts: GenerateJsonOptions, outage: OpenAiOutage, cause
     )
   }
   const claude = standInModel(opts.model)
+  opts.onStandIn?.(claude, outage)
   const record = outageHolder[OUTAGE_KEY]
   if (record && !record.announced) {
     record.announced = true

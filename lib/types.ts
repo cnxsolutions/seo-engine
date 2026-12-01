@@ -239,7 +239,8 @@ export interface Generation {
   campaign_id?: string
   site_id?: string
   city: string
-  slug?: string
+  /** NULL until an address is reserved, and again once a run that wrote nothing gives it back. */
+  slug?: string | null
   title?: string
   meta_description?: string
   focus_keyword?: string

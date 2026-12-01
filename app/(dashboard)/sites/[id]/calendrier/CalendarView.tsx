@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  AlertTriangle, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Loader2, RefreshCw, Store,
+  AlertTriangle, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Loader2, RefreshCw, RotateCcw, Store,
 } from 'lucide-react'
 import { Button, EmptyState, StatusBadge, formatDay } from '@/components/ui'
 import { Modal, Tabs } from '@/components/charts'
@@ -518,7 +518,7 @@ export function CalendarView({ siteId }: { siteId: string }) {
           siteId={siteId}
           today={today}
           onClose={() => setSelected(null)}
-          onRescheduled={() => { setSelected(null); load() }}
+          onChanged={() => { setSelected(null); load() }}
         />
       )}
     </div>
@@ -719,13 +719,14 @@ function SlotOutcome({ slot }: { slot: Slot }) {
 // ─── Detail modal ────────────────────────────────────────────
 
 function SlotDetail({
-  slot, siteId, today, onClose, onRescheduled,
+  slot, siteId, today, onClose, onChanged,
 }: {
   slot: Slot
   siteId: string
   today: string
   onClose: () => void
-  onRescheduled: () => void
+  /** The slot moved or went back to the planner: the calendar reloads. */
+  onChanged: () => void
 }) {
   const meta = statusMeta(slot.status)
   const message = slotError(slot)
@@ -756,11 +757,35 @@ function SlotDetail({
         setSaveError(data.error || `Erreur ${res.status}`)
         return
       }
-      onRescheduled()
+      onChanged()
     } catch {
       setSaveError('Impossible de joindre le serveur')
     } finally {
       setSaving(false)
+    }
+  }
+
+  // A failed page slot whose page is not online goes back to the planner with
+  // a fresh budget of attempts. The server re-checks all three conditions.
+  const canRetry = slot.status === 'failed' && !isGbpPost(slot) && !slot.generation?.published_url
+  const [retrying, setRetrying] = useState(false)
+  const [retryError, setRetryError] = useState<string | null>(null)
+
+  const retry = async () => {
+    setRetrying(true)
+    setRetryError(null)
+    try {
+      const res = await fetch(`/api/calendar/${slot.id}/retry`, { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setRetryError(data.error || `Erreur ${res.status}`)
+        return
+      }
+      onChanged()
+    } catch {
+      setRetryError('Impossible de joindre le serveur')
+    } finally {
+      setRetrying(false)
     }
   }
 
@@ -842,6 +867,22 @@ function SlotDetail({
             <span className="meta">
               Seul un créneau encore planifié peut être déplacé : au-delà, le planificateur détient déjà le créneau.
             </span>
+          </div>
+        )}
+
+        {canRetry && (
+          <div className="inset slot-detail__reschedule">
+            <span className="slot-detail__reschedule-title">Relancer ce créneau</span>
+            <span className="meta">
+              Le créneau repart sur le même sujet, avec de nouvelles tentatives, au prochain passage du planificateur
+              (dans le quart d’heure), même si sa date est passée.
+            </span>
+            <div className="slot-detail__reschedule-row">
+              <Button size="sm" icon={RotateCcw} loading={retrying} onClick={retry}>
+                Relancer
+              </Button>
+            </div>
+            {retryError && <span className="slot-detail__save-error">{retryError}</span>}
           </div>
         )}
       </div>

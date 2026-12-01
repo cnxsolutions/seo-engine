@@ -88,6 +88,11 @@ export interface PageTypeGenerateOptions {
 
 export interface GeneratedSeoPage extends GeneratedPage {
   pageType: PageType
+  /**
+   * The Claude model that wrote the page because OpenAI could not — absent when
+   * the campaign's own model did. Stored as the generation's `ai_model`.
+   */
+  standInWriter?: string
   externalLinks: Array<{ url: string; anchor: string; domain: string; relevance: string }>
   parentSlug?: string
   relatedSlugs: string[]
@@ -514,6 +519,10 @@ export async function generateSeoPage(opts: PageTypeGenerateOptions): Promise<Ge
     revisionFeedback: opts.revisionFeedback,
   })
 
+  // Claude writes when OpenAI cannot (owner's decision of 01/12/2026, IA-4):
+  // a slot that dies on an empty account is a page lost, a page written by
+  // another model is a page that says who wrote it.
+  let standInWriter: string | undefined
   const raw = await generateJson({
     systemPrompt,
     userPrompt,
@@ -522,10 +531,13 @@ export async function generateSeoPage(opts: PageTypeGenerateOptions): Promise<Ge
     maxTokens: estimateMaxOutputTokens(adjustedLength),
     model,
     temperature: 0.6,
+    standIn: true,
+    onStandIn: (claude) => { standInWriter = claude },
   })
 
   const parsed = parseAiJsonObject(raw, `page ${pageType} ${mainKeyword}`)
-  return normalizeResponse(parsed, opts, adjustedLength, searchIntent, fullRagContext)
+  const page = normalizeResponse(parsed, opts, adjustedLength, searchIntent, fullRagContext)
+  return standInWriter ? { ...page, standInWriter } : page
 }
 
 /**
