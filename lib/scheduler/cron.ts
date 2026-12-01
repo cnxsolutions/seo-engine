@@ -57,6 +57,7 @@ import {
   todayLocalDate,
   updateEditorialSlot,
 } from './editorial'
+import { failedRunUpdate } from './failed-run'
 import type { Campaign, EditorialSlot, PageType, PlanItemBrief, Generation, Site } from '@/lib/types'
 import type { GeneratedPage } from '@/lib/ai/openai'
 import { campaignDepartment, resolveTargetCity, runnablePageType } from '@/lib/geo/scope'
@@ -1553,6 +1554,9 @@ export async function runCampaignNow(
     ai_model: campaign.ai_model,
   })).id
 
+  /** Set once the page is in the row: from there on, a failure must not give the address back. */
+  let contentStored = false
+
   try {
     const mainKeyword = override?.planBrief?.target_keyword
       || override?.targetKeyword
@@ -1581,9 +1585,11 @@ export async function runCampaignNow(
       // Editorial order, not technical order: a district named by the brief
       // tells two sibling pages apart far better than the trade does, and the
       // trade is the same word on every page of the campaign.
+      //
+      // Never the search intent: « informationnelle » is a label of the brief,
+      // not a word anyone types, and it gave /informationnelle-demoussage-… (30/11).
       disambiguators: [
         override?.planBrief?.required_entities?.[0] ?? '',
-        override?.planBrief?.search_intent ?? '',
         campaign.business_type,
       ].filter(Boolean),
     })
@@ -1864,11 +1870,21 @@ export async function runCampaignNow(
       external_links: page.externalLinks as unknown as Generation['external_links'],
       image_alts: page.imageAlts,
       page_payload: page,
+      // The model that really wrote it: Claude, when OpenAI could not answer.
+      ...(page.standInWriter ? { ai_model: page.standInWriter } : {}),
       // Always `generated` first, even when auto-publishing: it is the state the
       // publishing claim below transitions from, and the state the deferred job
       // needs to find if anything goes wrong from here on.
       status: 'generated',
     })
+    contentStored = true
+
+    if (page.standInWriter) {
+      log('WARN', 'campaign', `Page rédigée par ${page.standInWriter} à la place de ${campaign.ai_model} : OpenAI ne répondait pas`, {
+        generationId,
+        campaignId: campaign.id,
+      })
+    }
 
     // Refused, every attempt spent: the content of the LAST attempt is already
     // stored above, so nothing is lost — the row only changes status. It is
@@ -2030,11 +2046,9 @@ export async function runCampaignNow(
     return { generationId, city, publishedUrl }
   } catch (error) {
     // Swallowed on purpose: if the status write fails too, the caller still has
-    // to see the original error rather than a database error masking it.
-    await updateGeneration(generationId, {
-      status: 'failed',
-      error_message: error instanceof Error ? error.message : 'Erreur scheduler',
-    }).catch(() => null)
+    // to see the original error rather than a database error masking it. A run
+    // that died before its page was stored gives its address back (failed-run.ts).
+    await updateGeneration(generationId, failedRunUpdate(error, contentStored)).catch(() => null)
 
     await logJobExecution({
       job_type: 'campaign',

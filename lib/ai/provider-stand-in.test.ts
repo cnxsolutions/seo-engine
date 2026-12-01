@@ -1,5 +1,6 @@
-// L9 — Claude stands in for OpenAI on the background tasks, only when OpenAI
-// cannot answer at all, and never for the writing of a page.
+// L9 — Claude stands in for OpenAI, only when OpenAI cannot answer at all: on
+// the background tasks since L9, on the writing of a page since 01/12/2026
+// (IA-4) — always on the caller's request (`standIn`), never by default.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -78,9 +79,22 @@ describe('generateJson — Claude prend le relais des tâches de fond', () => {
     expect(claude).not.toHaveBeenCalled()
   })
 
-  it('la rédaction d’une page n’est jamais confiée à un autre modèle que celui de la campagne', async () => {
+  it('sans `standIn`, l’appel reste chez OpenAI et l’erreur revient telle quelle', async () => {
     await expect(generateJson({ ...ASK, model: 'gpt-5.5' })).rejects.toThrow('no credits')
     expect(claude).not.toHaveBeenCalled()
+  })
+
+  it('dit à l’appelant quel Claude a répondu, et pourquoi', async () => {
+    const onStandIn = vi.fn()
+    await generateJson({ ...ASK, model: 'gpt-5.5', standIn: true, onStandIn })
+    expect(onStandIn).toHaveBeenCalledWith('claude-sonnet', 'no_credit')
+  })
+
+  it('ne dit rien quand OpenAI a répondu', async () => {
+    create.mockResolvedValueOnce({ choices: [{ finish_reason: 'stop', message: { content: '{"openai":true}' } }] })
+    const onStandIn = vi.fn()
+    await generateJson({ ...ASK, standIn: true, onStandIn })
+    expect(onStandIn).not.toHaveBeenCalled()
   })
 })
 

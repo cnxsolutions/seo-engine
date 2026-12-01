@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 1 573 tests (122 fichiers), tous verts
+npm test             # Vitest          — 1 584 tests (125 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -233,9 +233,12 @@ Les valeurs sont chiffrees en base (`app_settings`, AES-256-GCM) avec
 - **Aucun secret vers le navigateur ni dans un journal** : l'ecran recoit
   `describeGroup`, le journal dit « enregistre », jamais une valeur.
 - **Une tache de fond** (analyse, plan, verdict d'une demande, optimisation)
-  appelle `generateJson` avec `standIn: true` : quand OpenAI ne peut pas
-  repondre (cle absente, refusee, credit epuise), Claude prend le relais (L9).
-  **Jamais pour la redaction d'une page** : la campagne a choisi son modele.
+  **et la redaction d'une page** appellent `generateJson` avec `standIn: true` :
+  quand OpenAI ne peut pas repondre (cle absente, refusee, credit epuise),
+  Claude prend le relais (L9, et IA-4 pour la redaction, decision du 01/12).
+  Une page ecrite ainsi le dit : `generations.ai_model` porte le Claude qui l'a
+  redigee, pas le modele de la campagne. Une limite de debit passagere reste une
+  erreur a reessayer.
 - Restent sur le serveur : l'acces a la base, `APP_ACCESS_SECRET`,
   `SETTINGS_ENCRYPTION_KEY`, `APP_PUBLIC_URL`, `INDEXNOW_KEY`,
   `GOOGLE_REDIRECT_URI`.
