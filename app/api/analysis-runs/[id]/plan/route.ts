@@ -78,7 +78,9 @@ async function createCampaignFromAnalysis(body: Record<string, unknown>, analysi
   // National: no commune, no department, no local pack (lib/geo/scope.ts).
   const listed = splitList(body.communes).length ? splitList(body.communes) : analysisRun.input.targetCities ?? []
   const national = isNationalRequest(body.scope, listed)
-  const department = national ? '' : String(body.department || 'Aube')
+  // Blank is valid: each commune's department is resolved on its own
+  // (lib/geo/departments.ts); this one is only the fallback for a zone name.
+  const department = national ? '' : String(body.department || '').trim()
   const communes = national ? [] : normalizeCommunes(targetCommunes(listed), department)
   if (!national && communes.length === 0) throw new Error('Au moins une commune réelle est requise — pour une activité sans ville, choisissez la portée nationale.')
 

@@ -60,7 +60,8 @@ import {
 import { failedRunUpdate } from './failed-run'
 import type { Campaign, EditorialSlot, PageType, PlanItemBrief, Generation, Site } from '@/lib/types'
 import type { GeneratedPage } from '@/lib/ai/openai'
-import { campaignDepartment, resolveTargetCity, runnablePageType } from '@/lib/geo/scope'
+import { resolveTargetCity, runnablePageType } from '@/lib/geo/scope'
+import { resolveCityDepartment } from '@/lib/geo/departments'
 
 // ─── Scheduler State ───────────────────────────────────────────────────────────────
 
@@ -1645,6 +1646,10 @@ export async function runCampaignNow(
       ? await getGoogleContext(campaign.site_id).catch(() => null)
       : null
 
+    // The department of THIS town, not the one typed in the campaign form: a
+    // campaign over Troyes and Reims writes « Reims (Marne) » (lib/geo/departments.ts).
+    const department = await resolveCityDepartment(campaign, city)
+
     // What every attempt at this page is generated from. Built ONCE: a
     // regeneration differs from the first attempt by its `revisionFeedback` and
     // by nothing else — same reserved slug, same neighbours, same brief, same
@@ -1652,7 +1657,7 @@ export async function runCampaignNow(
     const generationOptions: PageTypeGenerateOptions = {
       pageType,
       city,
-      department: campaignDepartment(campaign),
+      department,
       businessType: campaign.business_type,
       businessName: campaign.business_name,
       keywords: override?.targetKeyword

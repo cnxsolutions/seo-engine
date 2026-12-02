@@ -13,6 +13,7 @@ import { fetchSuggestionsFor, type QuerySuggestions } from '@/lib/serp/suggest'
 import { loadSiteInventory } from '@/lib/existing/inventory'
 import { generateEditorialCalendar } from '@/lib/scheduler/editorial'
 import { campaignDepartment, isNationalCampaign, plannablePageTypes, resolveTargetCity, targetCommunes } from '@/lib/geo/scope'
+import { campaignDepartments, departmentOf, resolveCommuneDepartments, type CommuneDepartments } from '@/lib/geo/departments'
 import { listWaitingRequests } from '@/lib/keyword-requests/repository'
 import { seedWaitingRequests, type WaitingRequest } from '@/src/core/domain/keyword-requests/consumption'
 import {
@@ -254,7 +255,16 @@ export interface PlanningKnowledge {
    * meme titre a la ville pres.
    */
   cityTokens: string[]
+  /**
+   * Le departement de chaque commune, resolu UNE fois (lib/geo/departments.ts) :
+   * une campagne sur Troyes et Reims ecrit « Reims (Marne) », plus le
+   * departement saisi dans le formulaire pour toutes les villes.
+   */
+  departments: CommuneDepartments
 }
+
+/** Sans resolution, chaque ville garde le departement declare — le comportement d'avant. */
+const NO_RESOLUTION: CommuneDepartments = new Map()
 
 export async function loadPlanningKnowledge(opts: PlanningKnowledgeOptions): Promise<PlanningKnowledge> {
   const { campaign } = opts
@@ -279,7 +289,11 @@ export async function loadPlanningKnowledge(opts: PlanningKnowledgeOptions): Pro
     )
 
   const signals = await resolveSignals(opts)
-  const [serpEvidence, suggestions] = await Promise.all([resolveSerpEvidence(opts), resolveSuggestions(opts)])
+  const [serpEvidence, suggestions, departments] = await Promise.all([
+    resolveSerpEvidence(opts),
+    resolveSuggestions(opts),
+    resolveCommuneDepartments(campaign),
+  ])
 
   return {
     campaign,
@@ -292,6 +306,7 @@ export async function loadPlanningKnowledge(opts: PlanningKnowledgeOptions): Pro
     serpEvidence,
     suggestions,
     cityTokens: campaignCityNames(campaign),
+    departments,
   }
 }
 
@@ -307,7 +322,7 @@ export async function writePlanBriefs(
   knowledge: PlanningKnowledge,
   subjects: readonly PlannedSubject[],
 ): Promise<PlanItemBrief[]> {
-  const { campaign, inventory, signals, serpEvidence, suggestions, existingKeywords } = knowledge
+  const { campaign, inventory, signals, serpEvidence, suggestions, existingKeywords, departments } = knowledge
 
   const toWrite = subjects.filter(subject => subject.action.kind === 'create')
   const distinctCount = toWrite.filter(subject => subject.avoid !== null).length
@@ -331,10 +346,11 @@ export async function writePlanBriefs(
         signals,
         serpEvidence,
         suggestions,
+        departments,
       })
 
   const items = attachSearchEvidence(
-    normalizeBriefs({ subjects, rawItems, campaign, takenPaths: knowledge.takenPaths, inventory, signals, existingKeywords }),
+    normalizeBriefs({ subjects, rawItems, campaign, takenPaths: knowledge.takenPaths, inventory, signals, existingKeywords, departments }),
     { suggestions, serpEvidence, cityTokens: knowledge.cityTokens }
   )
 
@@ -408,6 +424,7 @@ async function writeBriefs(opts: {
   signals: GscPlanningSignals | null
   serpEvidence: SerpEvidence[]
   suggestions: QuerySuggestions[]
+  departments: CommuneDepartments
 }): Promise<Array<Partial<PlanItemBrief>>> {
   console.log(
     `[plan] redaction des briefs : ${opts.subjects.length} creneaux, modele ${DEFAULT_PLANNING_MODEL}` +
@@ -428,6 +445,7 @@ Tu ne rediges jamais la page, tu ne fournis jamais de HTML, et tu reponds unique
       signals: opts.signals,
       serpEvidence: opts.serpEvidence,
       suggestions: opts.suggestions,
+      departments: opts.departments,
     }),
     model: DEFAULT_PLANNING_MODEL,
     maxTokens: 7000,
@@ -762,6 +780,7 @@ export function buildPrompt(opts: {
   signals: GscPlanningSignals | null
   serpEvidence: SerpEvidence[]
   suggestions?: QuerySuggestions[]
+  departments?: CommuneDepartments
 }) {
   const analysis = opts.analysisRun?.analysis_data
   const competitorSummary = analysis?.competitors.map((competitor) => ({
@@ -808,7 +827,7 @@ Campagne:
 - Activite: ${opts.campaign.business_type}
 - Business: ${opts.campaign.business_name}
 - Site: ${opts.campaign.site?.url || ''}
-${scopeLines(opts.campaign)}
+${scopeLines(opts.campaign, opts.departments ?? NO_RESOLUTION)}
 - Mots-cles de base: ${opts.campaign.keywords.join(', ')}
 
 Analyse du site:
@@ -924,13 +943,19 @@ ville du creneau) et ne le remplace jamais par une suggestion ni une formulation
  * department and a commune list, the model localises every brief, and given
  * « tous » the plan put « tous » at the end of every address.
  */
-function scopeLines(campaign: Campaign): string {
+function scopeLines(campaign: Campaign, departments: CommuneDepartments): string {
   if (isNationalCampaign(campaign)) {
     return `- Portee: NATIONALE — l'entreprise vend dans toute la France, sans ville ni departement cible.
   Chaque target_city est une chaine vide ; aucun titre, slug ni mot-cle ne contient de ville ; aucun page_type local_pack.`
   }
-  return `- Departement: ${campaignDepartment(campaign) || 'non precise'}
-- Communes: ${targetCommunes(campaign.communes).join(', ')}`
+  // Chaque commune porte le sien : le modele ne doit jamais placer Reims dans
+  // l'Aube parce que la campagne a ete saisie depuis Troyes.
+  const communes = targetCommunes(campaign.communes).map((commune) => {
+    const department = departmentOf(campaign, commune, departments)
+    return department ? `${commune} (${department})` : commune
+  })
+  return `- Departement(s): ${campaignDepartments(campaign, departments).join(', ') || 'non precise'}
+- Communes: ${communes.join(', ')}`
 }
 
 /**
@@ -1189,8 +1214,9 @@ export function normalizeBriefs(input: {
   signals: GscPlanningSignals | null
   /** Les mots-cles deja cibles par le site — les memes que ceux montres au modele. */
   existingKeywords: readonly string[]
+  departments?: CommuneDepartments
 }): PlanItemBrief[] {
-  const { subjects, rawItems, campaign, takenPaths, inventory, signals } = input
+  const { subjects, rawItems, campaign, takenPaths, inventory, signals, departments = NO_RESOLUTION } = input
   const briefs: PlanItemBrief[] = []
   const cityNames = campaignCityNames(campaign)
   const guards = keywordGuardsOf(input.existingKeywords, signals)
@@ -1200,12 +1226,12 @@ export function normalizeBriefs(input: {
     const { action, avoid } = subject
 
     if (action.kind === 'skip') {
-      briefs.push(skipBrief(subject, action.reasons, campaign, index))
+      briefs.push(skipBrief(subject, action.reasons, campaign, departments, index))
       return
     }
 
     const item = rawItems[written++] ?? {}
-    const fields = fieldsOf(subject, item, campaign)
+    const fields = fieldsOf(subject, item, campaign, departments)
 
     // L'adresse de la page a eviter est deja dans takenPaths — c'est une page
     // de l'inventaire. La redire ne coute rien et ne depend plus de la facon
@@ -1223,7 +1249,7 @@ export function normalizeBriefs(input: {
       console.warn(
         `[plan] creneau du ${item.scheduled_date || subject.slot.scheduled_date} ecarte : ${conflict[0]}`
       )
-      briefs.push(skipBrief(subject, conflict, campaign, index))
+      briefs.push(skipBrief(subject, conflict, campaign, departments, index))
       return
     }
 
@@ -1271,6 +1297,7 @@ export function normalizeBriefs(input: {
             "Aucun suffixe numerique n'est ajoute : « -2 » ne distingue pas deux pages, il declare qu'elles sont la meme.",
           ],
           campaign,
+          departments,
           index
         )
       )
@@ -1289,7 +1316,7 @@ export function normalizeBriefs(input: {
     // peut donc pas la rendre. Si l'ensemble venait un jour a l'oublier, le
     // creneau tomberait ici plutot que d'ecraser la page existante.
     if (avoid && reusesAvoidedAddress(`/${resolution.slug}`, avoid)) {
-      briefs.push(skipBrief(subject, [noDistinctAngleReason(avoid), ...avoid.reasons], campaign, index))
+      briefs.push(skipBrief(subject, [noDistinctAngleReason(avoid), ...avoid.reasons], campaign, departments, index))
       return
     }
 
@@ -1343,13 +1370,14 @@ function skipBrief(
   subject: PlannedSubject,
   reasons: readonly string[],
   campaign: Campaign,
+  departments: CommuneDepartments,
   index: number
 ): PlanItemBrief {
   return buildBrief({
     subject,
     campaign,
     index,
-    fields: fieldsOf(subject, {}, campaign),
+    fields: fieldsOf(subject, {}, campaign, departments),
     item: {},
     action: { kind: 'skip', reasons: [...reasons] },
     slug: '',
@@ -1375,7 +1403,8 @@ interface BriefFields {
 function fieldsOf(
   subject: PlannedSubject,
   item: Partial<PlanItemBrief>,
-  campaign: Campaign
+  campaign: Campaign,
+  departments: CommuneDepartments
 ): BriefFields {
   // The model may answer a national campaign with a local pack or a town:
   // neither is the campaign's to have, whatever the brief says (lib/geo/scope.ts).
@@ -1388,7 +1417,7 @@ function fieldsOf(
     pageType,
     city,
     targetKeyword,
-    requiredEntities: asStringArray(item.required_entities, [city, campaignDepartment(campaign)].filter(Boolean)),
+    requiredEntities: asStringArray(item.required_entities, [city, departmentOf(campaign, city, departments)].filter(Boolean)),
     searchIntent: item.search_intent || intentFor(pageType),
   }
 }

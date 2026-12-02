@@ -37,7 +37,9 @@ export async function POST(req: NextRequest) {
       business_type: payload.business_type,
       business_name: payload.business_name,
       keywords: Array.isArray(payload.keywords) ? payload.keywords : [],
-      department: national ? '' : payload.department || 'Aube',
+      // Blank is valid: each commune's department is resolved on its own
+      // (lib/geo/departments.ts); this one is only the fallback for a zone name.
+      department: national || typeof payload.department !== 'string' ? '' : payload.department.trim(),
       communes,
       frequency_hours: Number(payload.frequency_hours) || 0,
       schedule_frequency: payload.schedule_frequency || 'daily',

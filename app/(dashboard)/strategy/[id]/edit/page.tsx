@@ -179,11 +179,10 @@ function toPayload(form: FormState) {
     scope: form.scope,
     // The route ignores both for a national campaign; not sending them keeps a
     // stale department from being validated for nothing. A blank department is
-    // left out too: the route refuses one, and a campaign switched back from
-    // national arrives here with none.
+    // sent as such: it means « deduce it from each commune ».
     ...(national ? {} : {
       communes: splitList(form.communes),
-      ...(form.department.trim() ? { department: form.department.trim() } : {}),
+      department: form.department.trim(),
     }),
     keywords: splitList(form.keywords),
     page_types: national ? withoutLocalPack(form.page_types, ['child']) : form.page_types,
@@ -352,7 +351,7 @@ export default function EditCampaignPage() {
                     <input id="business-type" name="business_type" value={form.business_type} onChange={handle} className="input" placeholder="plombier, coach, avocat…" />
                   </FormField>
                   {form.scope === 'local' && (
-                    <FormField label="Département" htmlFor="department">
+                    <FormField label="Département" htmlFor="department" hint="facultatif, déduit de chaque commune">
                       <input id="department" name="department" value={form.department} onChange={handle} className="input" />
                     </FormField>
                   )}
