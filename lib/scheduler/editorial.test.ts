@@ -30,7 +30,7 @@ vi.mock('@/lib/supabase', () => ({
   createServiceClient: () => ({ from: () => queryDouble() }),
 }))
 
-const { generateEditorialCalendar, listDueEditorialSlots, planItemActionKind, slotsFromPlan } = await import('./editorial')
+const { generateEditorialCalendar, listDueEditorialSlots, planItemActionKind, slotsFromPlan, subjectOfSlot } = await import('./editorial')
 
 beforeEach(() => {
   calls.length = 0
@@ -132,5 +132,52 @@ describe('generateEditorialCalendar — portee', () => {
     const slots = calendar({ communes: ['Troyes', 'tous'], department: 'Aube' })
     expect(new Set(slots.map((slot) => slot.target_city))).toEqual(new Set(['Troyes']))
     expect(slots.map((slot) => slot.page_type)).toContain('local_pack')
+  })
+})
+
+describe('generateEditorialCalendar — une ville differente a chaque creneau', () => {
+  // La campagne du 02/12 : sept communes, six mots-cles, un cycle de sept creneaux.
+  const communes = ['Troyes', 'Reims', 'Châlons-en-Champagne', 'Épernay', 'Sens', 'Auxerre', 'Romilly-sur-Seine']
+  const keywords = ['agence IA', 'automatisation', 'agents IA', 'chatbot', 'automatisation des taches', 'intelligence artificielle PME']
+
+  it('vise les sept communes en sept creneaux, plus six fois Troyes', () => {
+    const slots = generateEditorialCalendar({
+      campaign: {
+        id: 'c1',
+        business_type: 'agence IA',
+        keywords,
+        communes,
+        department: '',
+        schedule_frequency: 'every_2_days',
+        page_types: ['pillar', 'child', 'local_pack'],
+      } as unknown as Parameters<typeof generateEditorialCalendar>[0]['campaign'],
+      startDate: new Date('2026-12-03T00:00:00'),
+      slotCount: 7,
+    })
+    expect(slots.map((slot) => slot.target_city)).toEqual(communes)
+    // Le mot-cle change avec la ville : pas sept fois « agence IA ».
+    expect(new Set(slots.map((slot) => slot.target_keyword)).size).toBe(keywords.length)
+  })
+
+  it('couvre chaque couple (ville, mot-cle) une fois en C × K creneaux', () => {
+    for (const [c, k] of [[7, 6], [2, 4], [3, 3], [4, 2]]) {
+      const towns = communes.slice(0, c)
+      const words = keywords.slice(0, k)
+      const pairs = Array.from({ length: c * k }, (_, i) => {
+        const { city, keyword } = subjectOfSlot(i, towns, words)
+        return `${city}|${keyword}`
+      })
+      expect(new Set(pairs).size).toBe(c * k)
+    }
+  })
+
+  it("garde l'ordre des mots-cles d'une campagne a une seule commune", () => {
+    const order = [0, 1, 2, 3].map((i) => subjectOfSlot(i, ['Troyes'], ['a', 'b', 'c']))
+    expect(order).toEqual([
+      { city: 'Troyes', keyword: 'a' },
+      { city: 'Troyes', keyword: 'b' },
+      { city: 'Troyes', keyword: 'c' },
+      { city: 'Troyes', keyword: 'a' },
+    ])
   })
 })

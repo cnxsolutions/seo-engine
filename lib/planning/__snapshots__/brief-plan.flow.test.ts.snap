@@ -64,17 +64,17 @@ exports[`generateBriefPlanWithSignals — le plan entier > lit l existant une fo
       "H2: Les signes",
       "H2: Le prix",
     ],
-    "page_goal": "Capter une intention longue traine specifique sur debouchage canalisation troyes.",
+    "page_goal": "Capter une intention longue traine specifique sur debouchage canalisation sainte-savine.",
     "page_type": "child",
     "people_also_ask": [
       "Combien coute un debouchage de canalisation ?",
     ],
     "priority": "high",
-    "proposed_slug": "debouchage-canalisation-troyes",
-    "proposed_title": "Debouchage de canalisation a Troyes",
+    "proposed_slug": "debouchage-canalisation-sainte-savine",
+    "proposed_title": "Debouchage de canalisation a Sainte-Savine",
     "rationale": "Page child planifiee pour renforcer la couverture longue traine.",
     "required_entities": [
-      "Troyes",
+      "Sainte-Savine",
       "Aube",
     ],
     "scheduled_date": "2026-11-29",
@@ -83,18 +83,63 @@ exports[`generateBriefPlanWithSignals — le plan entier > lit l existant une fo
       "debouchage canalisation troyes prix",
     ],
     "secondary_keywords": [
-      "debouchage canalisation troyes pres de moi",
-      "debouchage canalisation troyes avis",
-      "debouchage canalisation troyes prix",
+      "debouchage canalisation sainte-savine pres de moi",
+      "debouchage canalisation sainte-savine avis",
+      "debouchage canalisation sainte-savine prix",
     ],
     "seo_rules": [
-      "Reprendre le sujet "debouchage canalisation troyes", ecrit en francais correct, dans le title, le H1, l'introduction et un H2.",
+      "Reprendre le sujet "debouchage canalisation sainte-savine", ecrit en francais correct, dans le title, le H1, l'introduction et un H2.",
+      "Inclure au moins 3 formulations longue traine naturelles.",
+      "Ajouter une FAQ structuree.",
+      "Prevoir un maillage interne coherent.",
+    ],
+    "target_city": "Sainte-Savine",
+    "target_keyword": "debouchage canalisation sainte-savine",
+  },
+  {
+    "action": {
+      "kind": "skip",
+      "reasons": [
+        "« plombier troyes » reprend le mot-clé « plombier troyes », déjà ciblé par une page du site : le créneau est écarté plutôt que de la concurrencer.",
+      ],
+    },
+    "competitor_insights": [],
+    "estimated_word_count": 0,
+    "hasId": true,
+    "internal_link_targets": [
+      "page pilier parente",
+    ],
+    "outline": [
+      "H2: Le besoin, en pratique",
+      "H2: Méthode et critères de choix",
+      "H2: Conseils pratiques",
+      "H2: FAQ",
+    ],
+    "page_goal": "Sujet ecarte : aucune page n'est prevue pour ce creneau.",
+    "page_type": "child",
+    "priority": "low",
+    "proposed_slug": "",
+    "proposed_title": "plombier à Troyes : guide complet",
+    "rationale": "« plombier troyes » reprend le mot-clé « plombier troyes », déjà ciblé par une page du site : le créneau est écarté plutôt que de la concurrencer.",
+    "required_entities": [
+      "Troyes",
+      "Aube",
+    ],
+    "scheduled_date": "2026-12-01",
+    "search_intent": "longue traine specifique",
+    "secondary_keywords": [
+      "debouchage canalisation pres de moi",
+      "debouchage canalisation avis",
+      "debouchage canalisation prix",
+    ],
+    "seo_rules": [
+      "Reprendre le sujet "debouchage canalisation", ecrit en francais correct, dans le title, le H1, l'introduction et un H2.",
       "Inclure au moins 3 formulations longue traine naturelles.",
       "Ajouter une FAQ structuree.",
       "Prevoir un maillage interne coherent.",
     ],
     "target_city": "Troyes",
-    "target_keyword": "debouchage canalisation troyes",
+    "target_keyword": "debouchage canalisation",
   },
   {
     "action": {
@@ -120,13 +165,13 @@ exports[`generateBriefPlanWithSignals — le plan entier > lit l existant une fo
     "page_type": "child",
     "priority": "low",
     "proposed_slug": "",
-    "proposed_title": "plombier à Troyes : guide complet",
+    "proposed_title": "plombier à Sainte-Savine : guide complet",
     "rationale": "« chauffe-eau » figure parmi les requetes que Search Console interdit d'ouvrir : le site la gagne deja, ou plusieurs de ses pages se la disputent. Une page de plus sur cette requete prendrait ses signaux a celle qui la porte : renforcer l'existante est le seul gain disponible.",
     "required_entities": [
-      "Troyes",
+      "Sainte-Savine",
       "Aube",
     ],
-    "scheduled_date": "2026-12-01",
+    "scheduled_date": "2026-12-03",
     "search_intent": "longue traine specifique",
     "secondary_keywords": [
       "chauffe-eau pres de moi",
@@ -139,53 +184,8 @@ exports[`generateBriefPlanWithSignals — le plan entier > lit l existant une fo
       "Ajouter une FAQ structuree.",
       "Prevoir un maillage interne coherent.",
     ],
-    "target_city": "Troyes",
-    "target_keyword": "chauffe-eau",
-  },
-  {
-    "action": {
-      "kind": "skip",
-      "reasons": [
-        "« plombier troyes » reprend le mot-clé « plombier troyes », déjà ciblé par une page du site : le créneau est écarté plutôt que de la concurrencer.",
-      ],
-    },
-    "competitor_insights": [],
-    "estimated_word_count": 0,
-    "hasId": true,
-    "internal_link_targets": [
-      "page pilier parente",
-    ],
-    "outline": [
-      "H2: Le besoin, en pratique",
-      "H2: Méthode et critères de choix",
-      "H2: Conseils pratiques",
-      "H2: FAQ",
-    ],
-    "page_goal": "Sujet ecarte : aucune page n'est prevue pour ce creneau.",
-    "page_type": "child",
-    "priority": "low",
-    "proposed_slug": "",
-    "proposed_title": "plombier à Sainte-Savine : guide complet",
-    "rationale": "« plombier troyes » reprend le mot-clé « plombier troyes », déjà ciblé par une page du site : le créneau est écarté plutôt que de la concurrencer.",
-    "required_entities": [
-      "Sainte-Savine",
-      "Aube",
-    ],
-    "scheduled_date": "2026-12-03",
-    "search_intent": "longue traine specifique",
-    "secondary_keywords": [
-      "plombier pres de moi",
-      "plombier avis",
-      "plombier prix",
-    ],
-    "seo_rules": [
-      "Reprendre le sujet "plombier", ecrit en francais correct, dans le title, le H1, l'introduction et un H2.",
-      "Inclure au moins 3 formulations longue traine naturelles.",
-      "Ajouter une FAQ structuree.",
-      "Prevoir un maillage interne coherent.",
-    ],
     "target_city": "Sainte-Savine",
-    "target_keyword": "plombier",
+    "target_keyword": "chauffe-eau",
   },
 ]
 `;
@@ -248,14 +248,14 @@ Slots a transformer en briefs (les sujets bloques par Search Console ont deja et
   "scheduled_date": "2026-11-29",
   "page_type": "child",
   "target_keyword_seed": "debouchage canalisation",
-  "target_city": "Troyes"
+  "target_city": "Sainte-Savine"
  },
  {
   "creneau": 3,
-  "scheduled_date": "2026-12-03",
+  "scheduled_date": "2026-12-01",
   "page_type": "child",
-  "target_keyword_seed": "plombier",
-  "target_city": "Sainte-Savine"
+  "target_keyword_seed": "debouchage canalisation",
+  "target_city": "Troyes"
  }
 ]
 

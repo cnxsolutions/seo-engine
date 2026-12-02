@@ -123,9 +123,10 @@ const answer = {
       estimated_word_count: 1200,
     },
     {
-      target_keyword: 'debouchage canalisation troyes',
-      proposed_title: 'Debouchage de canalisation a Troyes',
-      proposed_slug: 'debouchage-canalisation-troyes',
+      // Slot 2 is in Sainte-Savine: the town changes at every slot (lib/scheduler/editorial.ts).
+      target_keyword: 'debouchage canalisation sainte-savine',
+      proposed_title: 'Debouchage de canalisation a Sainte-Savine',
+      proposed_slug: 'debouchage-canalisation-sainte-savine',
       outline: ['H2: Les signes', 'H2: Le prix'],
     },
     {

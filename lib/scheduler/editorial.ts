@@ -44,8 +44,6 @@ export function generateEditorialCalendar(opts: GenerateCalendarOptions): Omit<E
   currentDate.setHours(0, 0, 0, 0)
 
   const pageTypeRotation = buildPageTypeRotation(pageTypes)
-  let keywordIndex = 0
-  let communeIndex = 0
 
   for (let i = 0; i < slotCount; i++) {
     if (frequency === 'custom' && campaign.schedule_days?.length) {
@@ -59,8 +57,7 @@ export function generateEditorialCalendar(opts: GenerateCalendarOptions): Omit<E
     }
 
     const pageType = pageTypeRotation[i % pageTypeRotation.length]
-    const keyword = keywords[keywordIndex % keywords.length]
-    const city = communes[communeIndex % communes.length]
+    const { city, keyword } = subjectOfSlot(i, communes, keywords)
 
     slots.push({
       campaign_id: campaign.id,
@@ -71,9 +68,6 @@ export function generateEditorialCalendar(opts: GenerateCalendarOptions): Omit<E
       status: 'planned',
     })
 
-    keywordIndex++
-    if (keywordIndex % keywords.length === 0) communeIndex++
-
     if (frequency !== 'custom') {
       currentDate.setDate(currentDate.getDate() + intervalDays)
     } else {
@@ -82,6 +76,33 @@ export function generateEditorialCalendar(opts: GenerateCalendarOptions): Omit<E
   }
 
   return slots
+}
+
+/**
+ * The town and the keyword of the i-th slot.
+ *
+ * The town changes at EVERY slot. It used to change only once every keyword had
+ * been used: a campaign over seven communes with six keywords planned six pages
+ * in Troyes before its first one in Reims, and a cycle of seven slots never
+ * reached the other five towns.
+ *
+ * The keyword moves with the town, shifted by one more at each full round of the
+ * commune list: slot i pairs commune i mod C with keyword (i mod C + round) mod K.
+ * Over C × K slots, every (town, keyword) pair comes up exactly once — the same
+ * pairs as before, in an order that spreads them. A campaign with ONE commune
+ * keeps its order: one keyword after the other.
+ */
+export function subjectOfSlot(
+  index: number,
+  communes: readonly string[],
+  keywords: readonly string[]
+): { city: string; keyword: string } {
+  const position = index % communes.length
+  const round = Math.floor(index / communes.length)
+  return {
+    city: communes[position],
+    keyword: keywords[(position + round) % keywords.length],
+  }
 }
 
 function buildPageTypeRotation(pageTypes: PageType[]): PageType[] {

@@ -309,6 +309,9 @@ export default function NewStrategyWorkflowPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          // Planning again reuses the campaign the first click created, instead
+          // of leaving a second one on the site with the same addresses.
+          ...(campaign?.site_id === site.id ? { campaign_id: campaign.id } : {}),
           site_id: site.id,
           name: contextForm.name || `SEO ${contextForm.business_type} ${national ? '' : splitList(contextForm.communes)[0] || ''}`.trim(),
           business_type: contextForm.business_type,
