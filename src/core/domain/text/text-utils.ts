@@ -270,11 +270,21 @@ export const FRENCH_STOPWORDS: ReadonlySet<string> = new Set([
   'une', 'unes', 'uns', 'vos', 'votre', 'vous',
 ])
 
-/** Topical tokens only: normalized, longer than two characters, stopwords removed. */
+/**
+ * Two-letter words that carry a topic on their own.
+ *
+ * The length floor below exists for « de », « la », « en »… and it silently
+ * dropped « IA »: « Agence IA a Troyes » read as « agence troyes », and an AI
+ * agency's pages could not be told from any other agency's. Deliberately short:
+ * « ai » is also the French verb (« j'ai »).
+ */
+const SHORT_TOPICAL_WORDS: ReadonlySet<string> = new Set(['ia', 'rh'])
+
+/** Topical tokens only: normalized, longer than two characters (or a short topical word), stopwords removed. */
 export function contentTokens(text: string): string[] {
   return normalizeForMatch(text)
     .split(' ')
-    .filter(word => word.length > 2 && !FRENCH_STOPWORDS.has(word))
+    .filter(word => (word.length > 2 || SHORT_TOPICAL_WORDS.has(word)) && !FRENCH_STOPWORDS.has(word))
 }
 
 /** Word n-grams ("shingles"), the standard way to catch real copy-paste. */
