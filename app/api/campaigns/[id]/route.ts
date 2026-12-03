@@ -121,8 +121,10 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
       values.communes = []
       values.department = ''
     } else {
+      // A blank department is valid: each commune's department is resolved on
+      // its own (lib/geo/departments.ts), this one is only the fallback.
       if (has('department')) {
-        if (typeof payload.department !== 'string' || !payload.department.trim()) return invalid('department', 'texte requis')
+        if (typeof payload.department !== 'string') return invalid('department', 'texte attendu')
         values.department = payload.department.trim()
       }
       if (has('communes') || payload.scope === 'local') {

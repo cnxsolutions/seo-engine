@@ -545,3 +545,46 @@ describe('relevantSuggestions', () => {
     expect(result.bing).toEqual(['application de prise de rendez vous'])
   })
 })
+
+// ─── Le departement de chaque commune ───────────────────────────────────────
+
+describe('departement de chaque commune (lib/geo/departments.ts)', () => {
+  // Saisie depuis Troyes : le « Aube » du formulaire est reste en place.
+  const multi = { ...campaign, communes: ['Troyes', 'Reims'], department: 'Aube' } as Campaign
+  const departments = new Map([['troyes', 'Aube'], ['reims', 'Marne']])
+
+  it('montre au modele chaque commune avec son departement', () => {
+    const text = buildPrompt({
+      campaign: multi,
+      analysisRun: null,
+      existingSlugs: [],
+      existingKeywords: [],
+      subjects: [],
+      signals: null,
+      serpEvidence: [],
+      departments,
+    })
+    expect(text).toContain('- Departement(s): Aube, Marne')
+    expect(text).toContain('- Communes: Troyes (Aube), Reims (Marne)')
+  })
+
+  it("fait citer la Marne a une page de Reims, jamais l'Aube", () => {
+    const site = inventory([])
+    const subject = decideForSlot(
+      slot({ target_keyword: 'plombier', target_city: 'Reims' }),
+      { campaign: multi, inventory: site, signals: null, cityTokens: [] },
+    )
+    const [brief] = normalizeBriefs({
+      subjects: [subject],
+      rawItems: [{ target_city: 'Reims', target_keyword: 'plombier reims', proposed_slug: 'plombier-reims' }],
+      campaign: multi,
+      takenPaths: new Set(),
+      inventory: site,
+      signals: null,
+      existingKeywords: [],
+      departments,
+    })
+    expect(brief.required_entities).toContain('Marne')
+    expect(brief.required_entities).not.toContain('Aube')
+  })
+})

@@ -45,7 +45,8 @@ import {
   type GbpActionType,
 } from '@/lib/publishing/gbp/format'
 import type { Campaign, Site } from '@/lib/types'
-import { campaignDepartment, targetCommunes } from '@/lib/geo/scope'
+import { targetCommunes } from '@/lib/geo/scope'
+import { campaignDepartments, departmentOf, resolveCommuneDepartments, type CommuneDepartments } from '@/lib/geo/departments'
 import type { GbpPostAngle } from '@/src/core/domain/gbp/rotation'
 
 // ─── Contrat ────────────────────────────────────────────────────────────────
@@ -175,10 +176,11 @@ const ANGLE_BRIEFS: Record<GbpPostAngle, string> = {
  */
 export async function generateGbpPost(input: GenerateGbpPostInput): Promise<GeneratedGbpPost> {
   const model = input.campaign.ai_model || DEFAULT_GENERATION_MODEL
+  const departments = await resolveCommuneDepartments(input.campaign)
 
   const raw = await generateJson({
     systemPrompt: buildSystemPrompt(),
-    userPrompt: buildUserPrompt(input),
+    userPrompt: buildUserPrompt(input, departments),
     model,
     maxTokens: MAX_OUTPUT_TOKENS,
   })
@@ -246,7 +248,7 @@ function buildSystemPrompt(): string {
   ].join('\n')
 }
 
-function buildUserPrompt(input: GenerateGbpPostInput): string {
+function buildUserPrompt(input: GenerateGbpPostInput, departments: CommuneDepartments): string {
   const { site, campaign, angle, linkedGeneration, recentSummaries } = input
 
   const sections: string[] = [
@@ -255,7 +257,7 @@ function buildUserPrompt(input: GenerateGbpPostInput): string {
     '',
     'FAITS DISPONIBLES (la SEULE source de chiffres, de notes et de citations autorisee ;',
     'tout ce qui n\'y figure pas n\'existe pas pour ce post) :',
-    describeFacts(input.gbpContext, campaign),
+    describeFacts(input.gbpContext, campaign, departments),
     '',
     `ANGLE IMPOSE : ${angle}`,
     ANGLE_BRIEFS[angle],
@@ -303,16 +305,17 @@ function buildUserPrompt(input: GenerateGbpPostInput): string {
  *     les code a vide — le lire ici ferait passer des tableaux vides pour un
  *     silence de la fiche.
  *
- * `communes` et `department` viennent de la CAMPAGNE, pas de la fiche : ce sont
- * des faits declares par le proprietaire au moment ou il a cree sa campagne, et
- * ils sont la seule source de zone d'intervention du produit — sans eux l'angle
- * 'zone' n'aurait rien a dire de vrai.
+ * `communes` vient de la CAMPAGNE, pas de la fiche : c'est un fait declare par
+ * le proprietaire au moment ou il a cree sa campagne, et la seule source de zone
+ * d'intervention du produit — sans lui l'angle 'zone' n'aurait rien a dire de
+ * vrai. Le departement de chaque commune vient du referentiel des communes
+ * (lib/geo/departments.ts), celui saisi dans le formulaire n'etant qu'un repli.
  *
  * `gsc` n'est PAS repris : les requetes Search Console decrivent ce que des
  * internautes ont tape, pas ce que l'entreprise fait. Les donner comme « faits »
  * inviterait a ecrire un post sur un service que l'entreprise ne rend pas.
  */
-function describeFacts(context: GoogleContext, campaign: Campaign): string {
+function describeFacts(context: GoogleContext, campaign: Campaign, departments: CommuneDepartments): string {
   const lines: string[] = []
   const gbp = context.gbp
 
@@ -334,10 +337,15 @@ function describeFacts(context: GoogleContext, campaign: Campaign): string {
     lines.push(...gbp.topReviews.map(review => `  · ${flatten(review)}`))
   }
 
-  const communes = targetCommunes(campaign.communes)
-  const department = campaignDepartment(campaign)
+  // Chaque commune avec SON departement (lib/geo/departments.ts) : une zone qui
+  // couvre la Marne et l'Aube n'est pas « dans l'Aube ».
+  const communes = targetCommunes(campaign.communes).map((commune) => {
+    const department = departmentOf(campaign, commune, departments)
+    return department ? `${commune} (${department})` : commune
+  })
+  const covered = campaignDepartments(campaign, departments)
   if (communes.length) lines.push(`- Communes desservies : ${communes.join(', ')}`)
-  if (department) lines.push(`- Departement : ${department}`)
+  if (covered.length) lines.push(`- ${covered.length > 1 ? 'Departements' : 'Departement'} : ${covered.join(', ')}`)
 
   // Le dire franchement plutot que rendre un bloc vide : « aucun fait » est une
   // consigne, un bloc vide est une invitation a combler.

@@ -5,6 +5,7 @@ import { loadSiteInventory, nearestExistingEntries } from '@/lib/existing/invent
 import { MAX_PROMPT_NEIGHBOURS } from '@/lib/existing/prompt-block'
 import { resolveFreeSlug, type SlugInput } from '@/lib/seo/slug'
 import { blindInventory, type SiteInventory } from '@/src/core/domain/existing/inventory'
+import { resolveCityDepartment } from '@/lib/geo/departments'
 
 /**
  * Ce chemin n'utilise PAS lib/existing/reservation.ts, et c'est mecanique et non
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest) {
       businessType,
       businessName,
       city,
-      department = 'Aube',
+      department: declaredDepartment = '',
       siteUrl,
       siteId,
       campaignId,
@@ -48,6 +49,13 @@ export async function POST(req: NextRequest) {
     if (!mainKeyword || !Array.isArray(satelliteKeywords) || satelliteKeywords.length === 0 || !businessType || !businessName || !city || !siteUrl) {
       return NextResponse.json({ error: 'Parametres cluster incomplets.' }, { status: 400 })
     }
+
+    // The town's own department, the declared one only as a fallback
+    // (lib/geo/departments.ts): no more « Reims (Aube) » by default.
+    const department = await resolveCityDepartment(
+      { communes: [String(city)], department: typeof declaredDepartment === 'string' ? declaredDepartment : '' },
+      String(city)
+    )
 
     // Une seule lecture de l'existant pour tout le cluster. Sans siteId il n'y a
     // rien a lire : l'inventaire aveugle dit « je ne sais pas » plutot que

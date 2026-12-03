@@ -114,7 +114,8 @@ export default function NewStrategyWorkflowPage() {
     keywords: '',
     // National: no commune, no department, no local pack (lib/geo/scope.ts).
     scope: 'local' as CampaignScope,
-    department: 'Aube',
+    // Blank: each commune's department is resolved on its own (lib/geo/departments.ts).
+    department: '',
     communes: '',
     schedule_frequency: 'every_2_days',
     schedule_time: '09:00',
@@ -466,7 +467,7 @@ export default function NewStrategyWorkflowPage() {
             <FormField label="Nom de la stratégie"><input name="name" value={contextForm.name} onChange={updateContextForm} className="input" placeholder="SEO Plombier Troyes" /></FormField>
             <FormField label="Nom du business"><input name="business_name" value={contextForm.business_name} onChange={updateContextForm} className="input" /></FormField>
             <FormField label="Type d’activité"><input name="business_type" value={contextForm.business_type} onChange={updateContextForm} className="input" placeholder="plombier, coach, avocat..." /></FormField>
-            {!national && <FormField label="Département"><input name="department" value={contextForm.department} onChange={updateContextForm} className="input" /></FormField>}
+            {!national && <FormField label="Département" hint="facultatif, déduit de chaque commune"><input name="department" value={contextForm.department} onChange={updateContextForm} className="input" /></FormField>}
           </div>
           <div>
             <div className="field-label">Portée</div>

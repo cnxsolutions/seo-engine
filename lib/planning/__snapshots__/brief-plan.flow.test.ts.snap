@@ -195,8 +195,8 @@ exports[`generateBriefPlanWithSignals — le plan entier > lit l existant une fo
 - Activite: plombier
 - Business: Plomberie Dupont
 - Site: https://exemple.fr
-- Departement: Aube
-- Communes: Troyes, Sainte-Savine
+- Departement(s): Aube
+- Communes: Troyes (Aube), Sainte-Savine (Aube)
 - Mots-cles de base: plombier, debouchage canalisation, chauffe-eau
 
 Analyse du site:
