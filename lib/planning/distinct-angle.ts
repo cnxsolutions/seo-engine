@@ -23,7 +23,7 @@
 
 import type { GscPlanningSignals } from '@/lib/google/performance'
 import type { EditorialAction } from '@/src/core/domain/existing/action'
-import { normalizeInventoryPath, type SiteInventory } from '@/src/core/domain/existing/inventory'
+import { normalizeInventoryPath, servesItsOwnUrl, type InventoryEntry, type SiteInventory } from '@/src/core/domain/existing/inventory'
 import { contentTokens, jaccardIndex, normalizeForMatch } from '@/src/core/domain/text/text-utils'
 
 // ─── La page a ne pas concurrencer ──────────────────────────────────────────
@@ -65,8 +65,20 @@ export function avoidedPageOf(
 ): AvoidedPage {
   const path = normalizeInventoryPath(verdict.targetPath) || verdict.targetPath
   const entry = inventory.entries.find(candidate => normalizeInventoryPath(candidate.path) === path)
-  const focusKeyword = (entry?.focusKeyword ?? '').trim() || subject
+  return avoidedPage(path, entry, subject, factualReasons(verdict.evidence))
+}
 
+/** La page dont le TITRE vise deja le sujet (pageClaimingKeyword), relue comme page a ne pas concurrencer. */
+export function avoidedPageClaiming(entry: InventoryEntry, subject: string): AvoidedPage {
+  const path = normalizeInventoryPath(entry.path) || entry.path
+  const title = (entry.title ?? '').trim()
+  return avoidedPage(path, entry, subject, [
+    title ? `Son titre « ${title} » vise déjà « ${subject} ».` : `Son adresse vise déjà « ${subject} ».`,
+  ])
+}
+
+function avoidedPage(path: string, entry: InventoryEntry | undefined, subject: string, reasons: string[]): AvoidedPage {
+  const focusKeyword = (entry?.focusKeyword ?? '').trim() || subject
   return {
     path,
     url: entry?.url || path,
@@ -74,7 +86,7 @@ export function avoidedPageOf(
     focusKeyword,
     subject,
     keywords: dedupeByMeaning([focusKeyword, subject]),
-    reasons: factualReasons(verdict.evidence),
+    reasons,
   }
 }
 
@@ -117,7 +129,8 @@ export const KEYWORD_EQUIVALENCE_THRESHOLD = 0.8
  * Deux mots-cles visent-ils la meme requete ?
  *
  * Normalises (casse, accents, ponctuation), puis compares comme sacs de mots
- * THEMATIQUES : mots vides, mots de deux lettres et noms de communes retires,
+ * THEMATIQUES : mots vides, mots de deux lettres (sauf « ia », « rh ») et noms
+ * de communes retires,
  * pluriel en « s » ramene au singulier. Egaux, ou Jaccard >= 0.8.
  *
  * UNE EXCEPTION, et elle est voulue : deux mots-cles qui nomment chacun une
@@ -208,6 +221,8 @@ export function keywordGuardsOf(
  *
  * La page a eviter passe en premier : son motif nomme l'URL exacte que le
  * creneau aurait concurrencee, ce qu'une garde generique ne sait pas dire.
+ * Viennent ensuite les mots-cles connus, puis les TITRES du site
+ * (pageClaimingKeyword) quand l'inventaire est fourni.
  */
 export function cannibalizationReasons(input: {
   /** Le mot-cle final, deja lu dans sa commune (keywordInContext). */
@@ -215,6 +230,10 @@ export function cannibalizationReasons(input: {
   avoid: AvoidedPage | null
   guards: readonly KeywordGuard[]
   cityNames: readonly string[]
+  /** Les pages du site, pour lire ce que leurs titres visent deja. */
+  inventory?: SiteInventory
+  /** Le nom de l'entreprise, retire des titres : une marque n'est pas un sujet. */
+  brand?: string
 }): string[] | null {
   const { keyword, avoid, guards, cityNames } = input
 
@@ -223,7 +242,95 @@ export function cannibalizationReasons(input: {
   }
 
   const guard = guards.find(candidate => keywordsAreEquivalent(keyword, candidate.keyword, cityNames))
-  return guard ? [guardReason(keyword, guard)] : null
+  if (guard) return [guardReason(keyword, guard)]
+
+  const claiming = input.inventory
+    ? pageClaimingKeyword({ keyword, inventory: input.inventory, cityNames, brand: input.brand })
+    : null
+  if (!claiming) return null
+  return avoid && normalizeInventoryPath(claiming.path) === avoid.path
+    ? [noDistinctAngleReason(avoid), ...avoid.reasons]
+    : [claimedByPageReason(keyword, claiming)]
+}
+
+// ─── Une page ecrite a la main : son titre dit ce qu'elle vise ──────────────
+//
+// Les gardes ci-dessus comparent des MOTS-CLES, et une page ecrite a la main
+// n'en declare aucun (focus_keyword vide). Le plan du 02/12 proposait ainsi
+// /agence-ia-troyes, /agents-ia-troyes et /automatisation-pme-troyes a cote de
+// /automatisation-ia-troyes/ (« Agence IA et automatisation a Troyes | Agents
+// IA pour PME »), et /agence-ia-reims a cote de /agence-ia-seo-reims/. Le titre
+// est ce qu'une page promet dans la SERP : c'est lui qui dit quel mot-cle elle
+// defend deja.
+
+/**
+ * La part minimale du titre que le sujet doit occuper.
+ *
+ * « agence ia » fait 2 des 5 mots utiles de « Agence IA et automatisation a
+ * Troyes | Agents IA pour PME » : c'est le sujet de la page. « debouchage » fait
+ * 1 des 5 mots de « Plombier Troyes : depannage, debouchage, chauffe-eau » : un
+ * service dans une liste, qu'une page a lui peut legitimement porter.
+ */
+export const TITLE_CLAIM_MIN_SHARE = 1 / 3
+
+/**
+ * La page du site dont le TITRE vise deja ce mot-cle, ou null.
+ *
+ * Trois conditions, toutes necessaires :
+ *  - la meme commune : la page nomme une des communes du mot-cle, ou aucun des
+ *    deux n'en nomme. Une page de Reims ne couvre pas Troyes, et un guide sans
+ *    commune ne couvre pas une page locale ;
+ *  - chaque mot du sujet figure dans le titre (communes et marque retirees) ;
+ *  - ces mots en font au moins le tiers (TITLE_CLAIM_MIN_SHARE).
+ *
+ * Ne sont pas candidates : la page d'accueil, dont le titre resume toute
+ * l'offre ; une page desindexee ou canonisee ailleurs ; une page qui n'a pas
+ * couvert son sujet. Sans titre, l'adresse en tient lieu. Entre plusieurs
+ * pages, celle que le sujet occupe le plus.
+ */
+export function pageClaimingKeyword(input: {
+  keyword: string
+  inventory: SiteInventory
+  cityNames: readonly string[]
+  brand?: string
+}): InventoryEntry | null {
+  const phrases = cityPhrases(input.cityNames)
+  const normalizedKeyword = normalizeForMatch(input.keyword)
+  const subject = topicalTokens(normalizedKeyword, phrases)
+  if (subject.size === 0) return null
+
+  const keywordCities = citiesNamedIn(normalizedKeyword, phrases)
+  const brand = topicalTokens(normalizeForMatch(input.brand ?? ''), phrases)
+  let best: { entry: InventoryEntry; share: number } | null = null
+
+  for (const entry of input.inventory.entries) {
+    if (!entry.coversTopic || !servesItsOwnUrl(entry) || normalizeInventoryPath(entry.path) === '/') continue
+
+    const claim = normalizeForMatch((entry.title ?? '').trim() || entry.path)
+    if (!sameCommunes(keywordCities, citiesNamedIn(claim, phrases))) continue
+
+    const promised = new Set([...topicalTokens(claim, phrases)].filter(token => !brand.has(token)))
+    if (![...subject].every(token => promised.has(token))) continue
+
+    const share = subject.size / promised.size
+    if (share >= TITLE_CLAIM_MIN_SHARE && (!best || share > best.share)) best = { entry, share }
+  }
+
+  return best?.entry ?? null
+}
+
+export function claimedByPageReason(keyword: string, page: InventoryEntry): string {
+  const title = (page.title ?? '').trim()
+  return (
+    `« ${keyword} » est déjà le sujet de ${page.url || page.path}${title ? ` (« ${title} »)` : ''} : ` +
+    'le créneau est écarté plutôt que de la concurrencer.'
+  )
+}
+
+/** Les memes communes, ou aucune des deux cotes. */
+function sameCommunes(keywordCities: readonly string[], pageCities: readonly string[]): boolean {
+  if (keywordCities.length === 0) return pageCities.length === 0
+  return keywordCities.some(city => pageCities.includes(city))
 }
 
 /** L'adresse retenue est-elle celle de la page a eviter ? */

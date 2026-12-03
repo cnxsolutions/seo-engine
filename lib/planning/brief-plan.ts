@@ -24,6 +24,7 @@ import {
 import type { EditorialTarget } from '@/src/core/domain/existing/identity'
 import { blindInventory, type SiteInventory } from '@/src/core/domain/existing/inventory'
 import {
+  avoidedPageClaiming,
   avoidedPageOf,
   avoidPromptLine,
   cannibalizationReasons,
@@ -32,6 +33,7 @@ import {
   keywordGuardsOf,
   keywordInContext,
   noDistinctAngleReason,
+  pageClaimingKeyword,
   reusesAvoidedAddress,
   type AvoidedPage,
 } from './distinct-angle'
@@ -566,14 +568,20 @@ export function decideForSlot(
     cityTokens,
   })
 
+  const subject = keywordInContext(seedKeyword, city, cityTokens)
+
   if (verdict.kind === 'refresh') {
-    return {
-      slot,
-      pageType,
-      city,
-      seedKeyword,
-      action: { kind: 'create' },
-      avoid: avoidedPageOf(verdict, inventory, keywordInContext(seedKeyword, city, cityTokens)),
+    return { slot, pageType, city, seedKeyword, action: { kind: 'create' }, avoid: avoidedPageOf(verdict, inventory, subject) }
+  }
+
+  // Une page ecrite a la main ne declare aucun mot-cle : le domaine ne la voit
+  // pas couvrir le sujet. Son TITRE le dit (pageClaimingKeyword) — et le modele
+  // est alors prevenu AVANT de rediger, au lieu d'ecrire un brief qu'il faudrait
+  // ecarter apres coup.
+  if (verdict.kind === 'create') {
+    const claiming = pageClaimingKeyword({ keyword: subject, inventory, cityNames: cityTokens, brand: campaign.business_name })
+    if (claiming) {
+      return { slot, pageType, city, seedKeyword, action: verdict, avoid: avoidedPageClaiming(claiming, subject) }
     }
   }
 
@@ -1243,7 +1251,14 @@ export function normalizeBriefs(input: {
     // deja retenus.
     const names = dedupe([...cityNames, fields.city])
     const keyword = keywordInContext(fields.targetKeyword, fields.city, names)
-    const conflict = cannibalizationReasons({ keyword, avoid, guards, cityNames: names })
+    const conflict = cannibalizationReasons({
+      keyword,
+      avoid,
+      guards,
+      cityNames: names,
+      inventory,
+      brand: campaign.business_name,
+    })
 
     if (conflict) {
       console.warn(

@@ -38,6 +38,7 @@ import {
 } from './identity'
 import {
   normalizeInventoryPath,
+  servesItsOwnUrl,
   type InventoryEntry,
   type InventoryFreshness,
   type SiteInventory,
@@ -582,11 +583,7 @@ function refreshTargetsByPath(
  * adresse qui renvoie son autorite a une autre.
  */
 function isRefreshTarget(entry: InventoryEntry): boolean {
-  if (entry.noindex) return false
-
-  const canonical = normalizeInventoryPath(entry.canonicalPath)
-  if (!canonical) return true
-  return canonical === normalizeInventoryPath(entry.path)
+  return servesItsOwnUrl(entry)
 }
 
 /**
