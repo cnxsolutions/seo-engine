@@ -13,10 +13,14 @@
 //      budget well under Google's 2 000 inspections a day per property.
 //   3. Resend — for pages Google has NOT CRAWLED yet only: the property's
 //      sitemaps go back to Search Console and the URLs to IndexNow. Not the
-//      Indexing API: the owner chose on 2026-11-17 to stay within what Google
-//      supports for ordinary pages. A page in noindex, in 404, canonicalised
-//      elsewhere or crawled and left out is reported, not resent — resending
-//      cannot change what the site itself says.
+//      Indexing API, reserved by Google to job offers and live events. A page
+//      in noindex, in 404, canonicalised elsewhere or crawled and left out is
+//      reported, not resent — resending cannot change what the site itself says.
+//
+// The same never-crawled pages then get « Demander l'indexation », clicked in
+// Search Console three times a day by request.ts. The owner chose it on
+// 2026-12-05, revising the 2026-11-17 choice to stay within what Google
+// offers by API (docs/cadrage.md, decision 28).
 //
 // Runs in this process only, like every job of lib/scheduler/cron.ts: the
 // « already running » guard below is a Set in memory (see CLAUDE.md).

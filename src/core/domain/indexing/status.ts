@@ -5,7 +5,8 @@
 //
 // Google has no API for « Demander l'indexation ». What the engine can do for a
 // page Google has not indexed is resend the sitemaps that list it (and tell
-// Bing through IndexNow). That only helps a page Google has NOT CRAWLED yet. A
+// Bing through IndexNow), and click the button itself (./request.ts). Both
+// only help a page Google has NOT CRAWLED yet. A
 // page in noindex, in 404 or canonicalised elsewhere stays out whatever is
 // resent: it needs a fix on the site. A page crawled and still left out was
 // judged by Google: it needs better content, not another nudge.
