@@ -175,7 +175,7 @@ acceptées (« Indexing requested »), 12 à 18 s chacune, sans captcha.
 | IDX-2 | Rythme : trois passages par jour (10 h, 14 h, 17 h 30, chacun décalé de 0 à 20 min), **une** demande par site et par passage, **3 par site et par jour** au plus, 20 à 45 s entre deux demandes, une même page au plus une fois tous les 14 jours | décisions 30, 31 | ✅ L10a (`lib/indexing/request.ts`) | L10 |
 | IDX-3 | Quota de Google atteint sur une propriété : ce site attend 24 h, les autres continuent | demande du 05/12 | ✅ L10a | L10 |
 | IDX-4 | Session Google perdue, captcha ou vérification d'identité : **tout s'arrête**, sur tous les sites, jusqu'à ce qu'une personne se reconnecte et relance ; jamais de nouvel essai automatique | décision 28 | 🟡 L10a (arrêt, `index_request_session`) ; alerte et reprise au L10c | L10 |
-| IDX-5 | Conteneur `indexer` : Chrome et Playwright, **une seule action** HTTP derrière un jeton, sur le réseau Docker seulement ; session conservée sur le VPS seulement (dossier 700) ; mode « connexion » joignable par tunnel SSH uniquement | décision 32 | ❌ | L10b |
+| IDX-5 | Conteneur `indexer` : Chrome et Playwright, **une seule action** HTTP derrière un jeton, sur le réseau Docker seulement ; session conservée sur le VPS seulement (dossier 700) ; mode « connexion » joignable par tunnel SSH uniquement | décision 32 | ✅ L10b (`indexer/`, compose, CI ; essai de bout en bout le 05/12 : « requested » en 17 à 20 s) | L10b |
 | IDX-6 | Écran Indexation : date de la demande sur chaque page, état de la session Google, bouton « Reprendre » (modale de confirmation) et marche à suivre pour se reconnecter | décision 28 | ❌ | L10c |
 
 ---
@@ -576,7 +576,7 @@ Ordonnés par **risque** (sécurité d'abord, planificateur ensuite), puis par *
 | **L7** | E-mails : file d'envoi asynchrone traitée par le planificateur, modèles à la DA, désinscription des notifications | KW-12 | L3, SMTP | S · 2 j — ✅ L7 (#49), migration 027 |
 | **L8** | Paramètres de l'outil : e-mails, clés d'IA, SerpApi et identifiants Google modifiables depuis l'outil, chiffrés en base, le serveur en secours, avec leurs boutons de vérification | CFG-1 à CFG-6 | L7 | S · 2 j — ✅ L8 (#51), migration 028 |
 | **L9** | IA de secours : Claude prend le relais des tâches de fond quand OpenAI ne répond pas ; l'analyse faite sans IA le dit ; extraction des mots-clés réparée | IA-1 à IA-3 | L8 | S · 1 j — ✅ L9 (#53) |
-| **L10** | Demande d'indexation automatique, en trois PR : **L10a** migration `029`, règles, tâche et cron, inactive tant que `INDEXER_URL` manque ; **L10b** conteneur `indexer` (Chrome, Playwright, une action HTTP, mode connexion par tunnel SSH), construit par la CI et ajouté au compose ; **L10c** écran Indexation (dates de demande, état de la session, « Reprendre ») | IDX-1 à IDX-6 | — | M · 3 j — 🟡 L10a |
+| **L10** | Demande d'indexation automatique, en trois PR : **L10a** migration `029`, règles, tâche et cron, inactive tant que `INDEXER_URL` manque ; **L10b** conteneur `indexer` (Chrome, Playwright, une action HTTP, mode connexion par tunnel SSH), construit par la CI et ajouté au compose ; **L10c** écran Indexation (dates de demande, état de la session, « Reprendre ») | IDX-1 à IDX-6 | — | M · 3 j — 🟡 L10a (#59, migration 029), L10b |
 
 **Après la V1** : relecture des pages par le client avant publication, connexion opérateur par compte (fin de la
 barrière Basic), « voir comme le client » pour le support, mode sombre.
