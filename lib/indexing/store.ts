@@ -10,6 +10,7 @@
 
 import { createServiceClient } from '@/lib/supabase'
 import type { IndexState } from '@/src/core/domain/indexing/status'
+import type { PageRequestOutcome } from '@/src/core/domain/indexing/request'
 
 /** Page reads are bounded: a site of this tool's size has a few hundred pages. */
 const SOURCE_READ_LIMIT = 2000
@@ -25,7 +26,7 @@ const ROW_COLUMNS = [
   'id', 'site_id', 'url', 'url_key', 'generation_id', 'priority', 'state', 'verdict', 'coverage_state',
   'indexing_state', 'robots_txt_state', 'page_fetch_state', 'google_canonical', 'user_canonical',
   'inspection_link', 'last_crawl_at', 'inspected_at', 'next_check_at', 'miss_streak', 'resubmit_count',
-  'last_resubmitted_at', 'last_error',
+  'last_resubmitted_at', 'last_error', 'index_requested_at', 'index_request_outcome', 'next_index_request_at',
 ].join(', ')
 
 export interface PageIndexingRow {
@@ -52,6 +53,10 @@ export interface PageIndexingRow {
   resubmit_count: number
   last_resubmitted_at: string | null
   last_error: string | null
+  /** « Demander l'indexation » (migration 029) — written by request-store.ts only. */
+  index_requested_at: string | null
+  index_request_outcome: PageRequestOutcome | null
+  next_index_request_at: string | null
 }
 
 /** A new row: identity and first due date. Everything else takes the column default. */
@@ -70,7 +75,14 @@ export interface NewIndexingRow {
  * lacks with NULL: one failed call carrying no `state` beside a successful one
  * would write NULL into a NOT NULL column and lose the whole batch.
  */
-export type IndexingResult = Omit<PageIndexingRow, 'id' | 'generation_id' | 'priority'>
+export type IndexingResult = Omit<PageIndexingRow, 'id' | 'generation_id' | 'priority' | IndexRequestColumns>
+
+/**
+ * Left out of every inspection write: the request job owns them. An upsert
+ * carrying the values read before a long check would put back a request date
+ * the job wrote meanwhile.
+ */
+type IndexRequestColumns = 'index_requested_at' | 'index_request_outcome' | 'next_index_request_at'
 
 export interface IndexingSources {
   engine: Array<{ generationId: string; url: string; publishedAt: string | null }>
