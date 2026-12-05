@@ -25,6 +25,7 @@ import { blindInventory, type SiteInventory } from '@/src/core/domain/existing/i
 import { getGoogleContext } from '@/lib/google/context'
 import { syncAllGbp, syncAllGsc } from '@/lib/google/sync'
 import { checkAllSitesIndexing } from '@/lib/indexing/check'
+import { requestIndexingForAllSites } from '@/lib/indexing/request'
 import {
   countHtmlWords,
   markGenerationRejected,
@@ -67,6 +68,9 @@ import { resolveCityDepartment } from '@/lib/geo/departments'
 
 let schedulerStarted = false
 const runningJobs = new Map<string, { startTime: number; pid: string }>()
+
+/** « Demander l'indexation » never starts at the same minute two days running. */
+const INDEX_REQUEST_JITTER_MS = 20 * 60 * 1000
 
 // ─── Job Configuration ───────────────────────────────────────────────────────────
 
@@ -285,6 +289,21 @@ export function initScheduler(): void {
       await checkAllSitesIndexing()
     })
   })
+
+  // « Demander l'indexation » - three times a day, 10:00, 14:00 and 17:30
+  //
+  // In the daytime and spread out, as a person would (decision 31): one
+  // request per site and per run (lib/indexing/request.ts), so three runs make
+  // the daily cap of three. Each run starts 0 to 20 minutes late, never twice
+  // at the same minute. Off until INDEXER_URL and INDEXER_TOKEN are set.
+  for (const expression of ['0 10 * * *', '0 14 * * *', '30 17 * * *']) {
+    cron.schedule(expression, async () => {
+      await runWithConcurrencyControl('indexRequest', async () => {
+        await new Promise((resolve) => setTimeout(resolve, Math.random() * INDEX_REQUEST_JITTER_MS))
+        await requestIndexingForAllSites()
+      })
+    })
+  }
 
   // Google Business Profile sync - every 6 hours
   cron.schedule('0 */6 * * *', async () => {
@@ -2163,6 +2182,9 @@ export async function triggerJob(jobName: string, options?: Record<string, unkno
       break
     case 'indexCheck':
       await checkAllSitesIndexing()
+      break
+    case 'indexRequest':
+      await requestIndexingForAllSites()
       break
     case 'cycle':
       await checkCycleCompletion()
