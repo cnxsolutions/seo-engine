@@ -128,6 +128,18 @@ export interface InventoryEntry {
   observedAt: string
 }
 
+/**
+ * Une page desindexee ou canonisee ailleurs ne defend pas son adresse dans la
+ * SERP : elle ne concurrence rien, et ne merite ni d'etre reecrite ni d'etre
+ * evitee. La regle vit ici pour que la decision d'action et les gardes du plan
+ * la lisent au meme endroit.
+ */
+export function servesItsOwnUrl(entry: Pick<InventoryEntry, 'path' | 'noindex' | 'canonicalPath'>): boolean {
+  if (entry.noindex) return false
+  const canonical = normalizeInventoryPath(entry.canonicalPath)
+  return !canonical || canonical === normalizeInventoryPath(entry.path)
+}
+
 // ─── Fraicheur ──────────────────────────────────────────────────────────────
 
 /**

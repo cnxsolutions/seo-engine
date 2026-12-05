@@ -21,6 +21,7 @@ import {
   keywordGuardsOf,
   keywordInContext,
   keywordsAreEquivalent,
+  pageClaimingKeyword,
   reusesAvoidedAddress,
   type AvoidedPage,
 } from './distinct-angle'
@@ -350,5 +351,74 @@ describe('avoidPromptLine', () => {
     expect(avoidPromptLine(1, avoided({ title: null }))).toContain(
       'déjà couvert par https://exemple.fr/plombier-troyes (mot-clé « plombier troyes »).'
     )
+  })
+})
+
+// ─── Le titre d'une page ecrite a la main ───────────────────────────────────
+
+describe('pageClaimingKeyword — ce que le titre d une page vise deja', () => {
+  // Les pages de cnx-solutions.fr telles que le plan du 02/12 les ignorait :
+  // ecrites a la main, sans mot-cle principal.
+  const CNX_COMMUNES = ['Troyes', 'Reims', 'Châlons-en-Champagne', 'Sens', 'Auxerre', 'Aube']
+  const handWritten = (path: string, title: string) =>
+    entry({ path, url: `https://cnx-solutions.fr${path}/`, title, focusKeyword: null, metaDescription: null })
+  const SITE = inventory([
+    handWritten('/', 'Agence web, SEO et IA à Troyes | CNX Solutions'),
+    handWritten('/automatisation-ia-troyes', 'Agence IA et automatisation à Troyes | Agents IA pour PME'),
+    handWritten('/agence-ia-seo-reims', 'Agence SEO et IA à Reims | Consultant SEO'),
+    handWritten('/migration-de-site-la-checklist-seo', 'Migration de site : la checklist SEO qui évite la chute de trafic'),
+  ])
+  const claimed = (keyword: string) =>
+    pageClaimingKeyword({ keyword, inventory: SITE, cityNames: CNX_COMMUNES, brand: 'CNX Solutions' })?.path ?? null
+
+  it('voit /automatisation-ia-troyes/ derriere « agence IA », « agents IA » et « automatisation PME » a Troyes', () => {
+    expect(claimed('agence IA à Troyes')).toBe('/automatisation-ia-troyes')
+    expect(claimed('agents IA Troyes')).toBe('/automatisation-ia-troyes')
+    expect(claimed('automatisation pour PME Troyes')).toBe('/automatisation-ia-troyes')
+  })
+
+  it('voit /agence-ia-seo-reims/ derriere « agence IA Reims »', () => {
+    expect(claimed('agence IA Reims')).toBe('/agence-ia-seo-reims')
+  })
+
+  it("laisse passer un sujet que le titre ne promet pas, ou une autre commune", () => {
+    expect(claimed('chatbot IA PME Troyes')).toBeNull()
+    expect(claimed('automatisation des tâches Troyes')).toBeNull()
+    expect(claimed('agents IA Sens')).toBeNull()
+  })
+
+  it("ne prend ni la page d'accueil ni un guide sans commune pour la page d'une commune", () => {
+    // L'accueil promet « agence … IA a Troyes », mais il resume toute l'offre.
+    expect(claimed('agence web Troyes')).toBeNull()
+    // Le guide ne nomme aucune commune : il ne couvre pas une page locale.
+    expect(claimed('migration de site Troyes')).toBeNull()
+  })
+
+  it('ignore un service cite dans une liste de titre', () => {
+    const plumber = inventory([
+      entry({ path: '/plombier-troyes-services', title: 'Plombier Troyes : dépannage, débouchage, chauffe-eau', focusKeyword: null }),
+    ])
+    expect(pageClaimingKeyword({ keyword: 'débouchage Troyes', inventory: plumber, cityNames: COMMUNES })).toBeNull()
+  })
+
+  it('ignore une page desindexee, canonisee ailleurs ou qui n a pas couvert son sujet', () => {
+    for (const overrides of [{ noindex: true }, { canonicalPath: '/ailleurs' }, { coversTopic: false }]) {
+      const site = inventory([entry({ title: 'Plombier à Troyes', focusKeyword: null, ...overrides })])
+      expect(pageClaimingKeyword({ keyword: 'plombier Troyes', inventory: site, cityNames: COMMUNES })).toBeNull()
+    }
+  })
+
+  it('ecarte le brief en nommant la page, quand le modele reprend le sujet', () => {
+    const reasons = cannibalizationReasons({
+      keyword: 'agence IA Troyes',
+      avoid: null,
+      guards: [],
+      cityNames: CNX_COMMUNES,
+      inventory: SITE,
+      brand: 'CNX Solutions',
+    })
+    expect(reasons).toHaveLength(1)
+    expect(reasons?.[0]).toContain('https://cnx-solutions.fr/automatisation-ia-troyes/')
+    expect(reasons?.[0]).toContain('Agence IA et automatisation à Troyes')
   })
 })

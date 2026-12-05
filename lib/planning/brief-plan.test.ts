@@ -588,3 +588,35 @@ describe('departement de chaque commune (lib/geo/departments.ts)', () => {
     expect(brief.required_entities).not.toContain('Aube')
   })
 })
+
+// ─── Une page ecrite a la main, sans mot-cle principal ──────────────────────
+
+describe('page ecrite a la main : son titre vise deja le sujet seme', () => {
+  const handWritten = entry({
+    path: '/plomberie-troyes',
+    url: 'https://exemple.fr/plomberie-troyes',
+    title: 'Plombier à Troyes, dépannage 7j/7 | Plomberie Dupont',
+    metaDescription: null,
+    focusKeyword: null,
+  })
+
+  it('previent le modele AVANT la redaction : le creneau porte la page a eviter', () => {
+    const subject = decide(slot({ target_keyword: 'plombier', target_city: 'Troyes' }), inventory([handWritten]))
+    expect(subject.action.kind).toBe('create')
+    expect(subject.avoid?.path).toBe('/plomberie-troyes')
+    expect(subject.avoid?.reasons.join(' ')).toContain('Son titre')
+  })
+
+  it('ecarte le brief si le modele reprend quand meme le sujet', () => {
+    const site = inventory([handWritten])
+    const subject = { ...decide(slot({ target_keyword: 'chauffe-eau', target_city: 'Troyes' }), site) }
+    const briefs = normalize([subject], [{ target_city: 'Troyes', target_keyword: 'plombier troyes', proposed_slug: 'plombier-troyes-7j' }], site, { existingKeywords: [] })
+    expect(briefs[0].action?.kind).toBe('skip')
+    expect(briefs[0].rationale).toContain('https://exemple.fr/plomberie-troyes')
+  })
+
+  it('laisse passer la page de Sainte-Savine', () => {
+    const subject = decide(slot({ target_keyword: 'plombier', target_city: 'Sainte-Savine' }), inventory([handWritten]))
+    expect(subject.avoid).toBeNull()
+  })
+})
