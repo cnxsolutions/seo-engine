@@ -3,7 +3,9 @@
 //
 // Demande du propriétaire (17/11/2026) : vérifier les pages de chaque site,
 // voir si elles sont indexées, et renvoyer automatiquement celles qui ne le
-// sont pas. Le job de 5 h (lib/indexing/check.ts) inspecte les pages dues via
+// sont pas. Depuis le 05/12 (L10), le moteur clique aussi « Demander
+// l'indexation » pour les pages jamais explorées (lib/indexing/request.ts) ;
+// si la session Google s'arrête, le bandeau le dit et « Reprendre » relance. Le job de 5 h (lib/indexing/check.ts) inspecte les pages dues via
 // l'API URL Inspection ; cet écran lit ce qu'il a enregistré (page_indexing)
 // et dit, pour chaque page, qui doit agir : le moteur (sitemap renvoyé) ou le
 // site (noindex, 404, canonique, contenu).
@@ -13,12 +15,15 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { ExternalLink, PlugZap, ScanSearch } from 'lucide-react'
-import { EmptyState, SourceNote, TabNav, formatDayLong, shortenUrl } from '@/components/ui'
+import { EmptyState, Notice, SourceNote, TabNav, formatDayLong, shortenUrl } from '@/components/ui'
 import { getGoogleConnection } from '@/lib/google/client'
 import { describeIndexState, INDEX_GROUP_LABELS } from '@/lib/indexing/describe'
 import { countIndexStates, lastInspectionAt, listIndexingPage, type PageIndexingRow } from '@/lib/indexing/store'
+import { indexerFromEnv } from '@/lib/indexing/requester'
+import { supabaseIndexRequestStore, type IndexRequestSession } from '@/lib/indexing/request-store'
 import { INDEX_STATE_GROUPS, type IndexStateGroup } from '@/src/core/domain/indexing/status'
 import { CheckIndexingButton } from './CheckIndexingButton'
+import { ResumeIndexRequestsButton } from './ResumeIndexRequestsButton'
 import { BADGE } from './PublishedTracking'
 import './performances.css'
 
@@ -55,6 +60,8 @@ export async function IndexingStatus({ siteId, group, page }: { siteId: string; 
   const summary = await Promise.all([countIndexStates(siteId), lastInspectionAt(siteId)]).catch(logUnreadable)
   if (!summary) return <Unreadable />
   const [counts, lastCheck] = summary
+  const requestsOn = indexerFromEnv() !== null
+  const session = requestsOn ? await readRequestSession() : null
 
   const groupCount = (key: IndexStateGroup) => INDEX_STATE_GROUPS[key].reduce((total, state) => total + counts[state], 0)
   const total = GROUP_ORDER.reduce((sum, key) => sum + groupCount(key), 0)
@@ -68,9 +75,11 @@ export async function IndexingStatus({ siteId, group, page }: { siteId: string; 
       />
       <p className="meta indexing-lede">
         Chaque nuit à 5 h, le moteur inspecte les pages dues — une page non indexée à J+2, J+4, J+7 puis chaque semaine,
-        une page indexée chaque mois. Google n’offre aucune API pour « Demander l’indexation » : pour une page qu’il
-        n’a pas encore explorée, le moteur renvoie le sitemap (et IndexNow pour Bing). Les autres cas se corrigent sur le site.
+        une page indexée chaque mois. Pour une page que Google n’a pas encore explorée, le moteur renvoie le sitemap
+        (et IndexNow pour Bing){requestsOn && <> et clique « Demander l’indexation » dans Search Console, trois pages
+        par site et par jour au plus</>}. Les autres cas se corrigent sur le site.
       </p>
+      {session && <SessionStopped session={session} />}
       <div className="indexing-check">
         <CheckIndexingButton siteId={siteId} />
       </div>
@@ -132,6 +141,37 @@ export async function IndexingStatus({ siteId, group, page }: { siteId: string; 
   )
 }
 
+/** The Google session of the indexer, or null when it cannot be read: the screen then simply says nothing of it. */
+async function readRequestSession(): Promise<IndexRequestSession | null> {
+  return supabaseIndexRequestStore.session().catch((error: unknown) => {
+    console.warn('[indexing] session de demande illisible (migration 029 appliquée ?) :', error instanceof Error ? error.message : error)
+    return null
+  })
+}
+
+const SESSION_STOPPED_TITLES: Record<Exclude<IndexRequestSession['status'], 'ok'>, string> = {
+  login_required: 'Demandes d’indexation arrêtées : la session Google est à reconnecter',
+  challenge: 'Demandes d’indexation arrêtées : Google a demandé une vérification de sécurité',
+}
+
+/** The session is global: the same banner on every site, since no site gets a request any more. Nothing while it runs. */
+function SessionStopped({ session }: { session: IndexRequestSession }) {
+  if (session.status === 'ok') return null
+  return (
+    <Notice tone="critical" title={SESSION_STOPPED_TITLES[session.status]}>
+      <p className="notice__body">
+        Depuis le {formatDayLong(session.changed_at)}, plus aucune demande ne part, sur aucun site : le compte Google en
+        jeu est le compte principal, le moteur ne réessaie jamais seul.
+        {session.status === 'challenge' && session.detail && <> Google a affiché : « {session.detail} ».</>}
+      </p>
+      <p className="notice__body">
+        Se reconnecter au compte Google sur le serveur (docs/deploiement.md, § 8.2), puis reprendre.
+      </p>
+      <ResumeIndexRequestsButton />
+    </Notice>
+  )
+}
+
 /** The cause goes to the server log, never on screen: a table name means nothing to whoever reads it. */
 function logUnreadable(error: unknown): null {
   console.warn('[indexing] page_indexing illisible (migration 020 appliquée ?) :', error instanceof Error ? error.message : error)
@@ -175,6 +215,11 @@ function IndexRow({ row }: { row: PageIndexingRow }) {
         {row.inspected_at && <span>Vérifiée le {formatDayLong(row.inspected_at)}</span>}
         {row.state !== 'indexed' && <span>Prochaine vérification le {formatDayLong(row.next_check_at)}</span>}
         {row.last_resubmitted_at && <span>Sitemap renvoyé le {formatDayLong(row.last_resubmitted_at)}</span>}
+        {row.index_requested_at && <span>Indexation demandée le {formatDayLong(row.index_requested_at)}</span>}
+        {row.index_request_outcome === 'not_offered' && <span>Google ne propose pas de demander son indexation</span>}
+        {row.index_request_outcome === 'failed' && row.next_index_request_at && (
+          <span>Demande d’indexation en échec, nouvel essai le {formatDayLong(row.next_index_request_at)}</span>
+        )}
         {row.inspection_link && (
           <a href={row.inspection_link} target="_blank" rel="noopener noreferrer">Ouvrir dans Search Console</a>
         )}

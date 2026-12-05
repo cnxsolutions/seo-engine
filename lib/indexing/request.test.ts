@@ -41,6 +41,7 @@ function setup(world: World) {
   const store: IndexRequestStore = {
     session: async () => world.session ?? { status: 'ok', detail: null, changed_at: '2026-12-01T00:00:00Z' },
     blockSession: async (status) => { blocked.push(status) },
+    resumeSession: async () => {},
     listSites: async () => world.sites,
     requestedSince: async (siteId) => world.requestedToday?.[siteId] ?? [],
     listCandidates: async (siteId, _now, limit) => {
