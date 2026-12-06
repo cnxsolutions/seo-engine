@@ -32,6 +32,8 @@ export interface RequestPage {
 export interface IndexRequestStore {
   session(): Promise<IndexRequestSession>
   blockSession(status: Exclude<IndexRequestSessionStatus, 'ok'>, detail: string | null, now: Date): Promise<void>
+  /** « Reprendre », once someone has signed in again on the server. */
+  resumeSession(now: Date): Promise<void>
   listSites(): Promise<RequestSite[]>
   /** Successful requests of a site since `since`: the daily cap counts them. */
   requestedSince(siteId: string, since: Date): Promise<string[]>
@@ -57,6 +59,14 @@ export const supabaseIndexRequestStore: IndexRequestStore = {
     const { error } = await createServiceClient()
       .from('index_request_session')
       .update({ status, detail, changed_at: now.toISOString() })
+      .eq('id', true)
+    if (error) throw new Error(`index_request_session : écriture refusée (${error.message})`)
+  },
+
+  async resumeSession(now) {
+    const { error } = await createServiceClient()
+      .from('index_request_session')
+      .update({ status: 'ok', detail: null, changed_at: now.toISOString() })
       .eq('id', true)
     if (error) throw new Error(`index_request_session : écriture refusée (${error.message})`)
   },

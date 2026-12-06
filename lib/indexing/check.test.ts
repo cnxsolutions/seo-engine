@@ -41,6 +41,9 @@ function row(overrides: Partial<PageIndexingRow> = {}): PageIndexingRow {
     resubmit_count: 0,
     last_resubmitted_at: null,
     last_error: null,
+    index_requested_at: null,
+    index_request_outcome: null,
+    next_index_request_at: null,
     ...overrides,
   }
 }
@@ -117,6 +120,16 @@ describe('applyInspection', () => {
   it('keeps the known state when the call itself failed', () => {
     const result = applyInspection(row({ state: 'indexed' }), { ok: false, failure: 'error', error: 'HTTP 500' }, NOW)
     expect(result).toMatchObject({ state: 'indexed', last_error: 'HTTP 500', next_check_at: '2026-11-18T05:00:00.000Z' })
+  })
+
+  it('never writes what the request job owns: a long check must not put back an older request date', () => {
+    const requested = row({ index_requested_at: '2026-11-16T09:00:00.000Z', index_request_outcome: 'requested', next_index_request_at: '2026-11-30T09:00:00.000Z' })
+    for (const outcome of [inspection(), { ok: false as const, failure: 'error' as const, error: 'HTTP 500' }]) {
+      const result = applyInspection(requested, outcome, NOW)
+      expect(result).not.toHaveProperty('index_requested_at')
+      expect(result).not.toHaveProperty('index_request_outcome')
+      expect(result).not.toHaveProperty('next_index_request_at')
+    }
   })
 })
 

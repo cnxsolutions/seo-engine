@@ -115,4 +115,11 @@ describe('Demander l indexation — migration 029 et ses requetes', () => {
     expect(rows[0].n).toBe(1)
     await expect(db.query(`insert into public.index_request_session (id) values (false)`)).rejects.toThrow()
   })
+
+  it('« Reprendre » remet la session en service et efface la cause', async () => {
+    await store.blockSession('login_required', 'Google demande de se reconnecter.', NOW)
+    await store.resumeSession(new Date(NOW.getTime() + 60_000))
+
+    expect(await store.session()).toMatchObject({ status: 'ok', detail: null })
+  })
 })
