@@ -1,0 +1,4 @@
+# Contexte de build de l'indexer : le manifeste, le verrou, le script d'entree et
+# les sources. Ni les tests, ni un node_modules local (l'image fait son npm ci).
+node_modules
+**/*.test.ts
