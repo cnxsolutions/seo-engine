@@ -349,11 +349,14 @@ principal. Pour reprendre :
 
 ```bash
 cd /opt/seo-engine
-docker compose -f docker-compose.prod.yml ps indexer                     # « healthy »
-docker compose -f docker-compose.prod.yml logs --tail 50 indexer         # [indexer] requested en 15 s
-docker compose -f docker-compose.prod.yml logs seo-engine | grep demande-indexation
-ls -t indexer/screens | head                                             # captures des reponses autres que « demandee »
+docker ps --filter name=seo-engine-indexer --format '{{.Status}}'   # « (healthy) »
+docker logs --tail 50 seo-engine-indexer                            # [indexer] requested en 15 s
+docker logs seo-engine 2>&1 | grep demande-indexation
+ls -t indexer/screens | head                                        # captures des reponses autres que « demandee »
 ```
+
+Par le nom du conteneur, pas par `docker compose` : le compose exige `IMAGE`
+et `IMAGE_TAG` (§ 2.2) jusque pour un `ps`.
 
 Une page « not_offered » ou « failed » laisse une capture dans
 `indexer/screens` (les trente dernieres sont gardees) : c'est par la qu'on voit
@@ -364,4 +367,4 @@ que Google a change son ecran, et quels libelles ajouter a
 
 Retirer `INDEXER_URL` du `.env` et relancer l'application (§ 2.2) : plus
 aucune demande. Pour arreter aussi Chrome :
-`docker compose -f docker-compose.prod.yml stop indexer`.
+`docker stop seo-engine-indexer` (le prochain deploiement le relance).

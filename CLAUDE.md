@@ -146,8 +146,9 @@ node scripts/db-baseline.mjs --prod=<ref>
 - **Configuration** : `/opt/seo-engine/.env`, sur le serveur uniquement. Aucune
   cle applicative ne transite par GitHub ; les seuls secrets du depot sont
   l'acces SSH.
-- **Retour arriere** : `IMAGE_TAG=sha-<precedent> docker compose -f
-  docker-compose.prod.yml up -d seo-engine` depuis `/opt/seo-engine`.
+- **Retour arriere** : `IMAGE=ghcr.io/cnxsolutions/seo-engine
+  IMAGE_TAG=sha-<precedent> docker compose -f docker-compose.prod.yml up -d
+  seo-engine` depuis `/opt/seo-engine` (le compose exige les deux variables).
   Instantane, l'image est deja sur le disque. `seo-engine` seul : une version
   anterieure au L10b n'a pas d'image `indexer-…`.
 - **Indexer** (`seo-engine-indexer`, L10b) : Chrome connecte au compte Google du
