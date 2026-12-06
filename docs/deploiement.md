@@ -227,7 +227,7 @@ ssh deploy@<VPS_HOST>
 cd /opt/seo-engine
 docker image ls ghcr.io/cnxsolutions/seo-engine        # les tags disponibles
 IMAGE=ghcr.io/cnxsolutions/seo-engine IMAGE_TAG=sha-a1b2c3d \
-  docker compose -f docker-compose.prod.yml up -d
+  docker compose -f docker-compose.prod.yml up -d seo-engine
 ```
 
 C'est instantane : l'image est deja sur le disque. Le menage du script en garde
@@ -273,3 +273,92 @@ Dit franchement, pour que personne ne compte dessus :
   ce qui couvre le cas courant, mais un plantage silencieux du cron passera
   inapercu. Un UptimeRobot gratuit sur `https://seo.mondomaine.fr` est le
   premier filet a ajouter.
+
+---
+
+## 8. L'indexer — « Demander l'indexation » (L10)
+
+Google n'a pas d'API pour le bouton « Demander l'indexation ». Le conteneur
+`seo-engine-indexer` le clique, dans un Google Chrome connecte au compte Google
+du proprietaire. L'application l'appelle trois fois par jour pour les pages que
+Google n'a jamais explorees, trois demandes par site et par jour au plus
+(`docs/cadrage.md`, § IDX et decisions 28 a 32).
+
+Il n'expose **aucun port** : seule l'application, sur le reseau du compose, le
+joint. Son profil Chrome **est** la session Google : il vit dans
+`/opt/seo-engine/indexer/profile` (dossier 700 de `deploy`), et nulle part
+ailleurs — ni dans le depot, ni dans l'image, ni dans GitHub.
+
+### 8.1 Mise en place — une seule fois
+
+1. Dans `/opt/seo-engine/.env`, ajouter :
+
+   ```bash
+   INDEXER_URL=http://indexer:8080
+   INDEXER_TOKEN=<sortie de : openssl rand -hex 32>
+   ```
+
+2. Deployer (un merge sur `main`), ou relancer la version en service comme au
+   § 2.2 pour que l'application relise le `.env`. `deploy.sh` cree les dossiers
+   de l'indexer.
+3. Se connecter a Google (§ 8.2).
+
+Sans ces deux variables, l'application ecrit `[demande-indexation] desactivee`
+dans son journal et ne demande rien ; l'indexer refuse toute demande.
+
+### 8.2 Se connecter, ou se reconnecter, a Google
+
+A faire la premiere fois, puis chaque fois que l'outil dit la session perdue :
+
+```bash
+# sur le VPS
+bash /opt/seo-engine/indexer-login.sh
+
+# sur le poste, dans un autre terminal
+ssh -N -L 6080:127.0.0.1:6080 deploy@<VPS_HOST>
+```
+
+Puis ouvrir `http://localhost:6080/vnc.html?autoconnect=1&resize=scale` dans le
+navigateur du poste. Ce Chrome-la tourne sur le VPS :
+
+1. se connecter au compte Google (double authentification comprise) ;
+2. verifier que les sites apparaissent dans Search Console ;
+3. menu ⋮ de Chrome > **Quitter**. Le script relance l'indexer tout seul.
+
+Le port 6080 n'est publie que sur la boucle locale du VPS : il ne s'atteint
+que par le tunnel. Aucun pare-feu, aucun vhost nginx n'est touche.
+
+### 8.3 Apres un arret — session perdue, captcha, verification d'identite
+
+Au premier de ces signes, l'application **arrete toute demande, sur tous les
+sites**, et ne reessaie jamais seule : le compte en jeu est le compte
+principal. Pour reprendre :
+
+1. se reconnecter (§ 8.2) — c'est la que l'on voit ce que Google demande ;
+2. remettre la session en service. En attendant le bouton « Reprendre » de
+   l'ecran Indexation (L10c), dans l'editeur SQL de Supabase :
+
+   ```sql
+   update public.index_request_session set status = 'ok', detail = null, changed_at = now();
+   ```
+
+### 8.4 Verifier
+
+```bash
+cd /opt/seo-engine
+docker compose -f docker-compose.prod.yml ps indexer                     # « healthy »
+docker compose -f docker-compose.prod.yml logs --tail 50 indexer         # [indexer] requested en 15 s
+docker compose -f docker-compose.prod.yml logs seo-engine | grep demande-indexation
+ls -t indexer/screens | head                                             # captures des reponses autres que « demandee »
+```
+
+Une page « not_offered » ou « failed » laisse une capture dans
+`indexer/screens` (les trente dernieres sont gardees) : c'est par la qu'on voit
+que Google a change son ecran, et quels libelles ajouter a
+`indexer/src/screen.ts`.
+
+### 8.5 Couper
+
+Retirer `INDEXER_URL` du `.env` et relancer l'application (§ 2.2) : plus
+aucune demande. Pour arreter aussi Chrome :
+`docker compose -f docker-compose.prod.yml stop indexer`.

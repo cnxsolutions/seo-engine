@@ -1,0 +1,15 @@
+{
+  "name": "seo-engine-indexer",
+  "private": true,
+  "description": "Clique « Demander l'indexation » dans Search Console pour le moteur (L10b). Voir docs/deploiement.md.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/server.ts"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

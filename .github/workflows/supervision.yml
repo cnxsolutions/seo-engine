@@ -161,7 +161,7 @@ jobs:
           \`\`\`bash
           docker image ls ghcr.io/${{ github.repository }}
           IMAGE=ghcr.io/${{ github.repository }} IMAGE_TAG=sha-<precedent> \\
-            docker compose -f docker-compose.prod.yml up -d
+            docker compose -f docker-compose.prod.yml up -d seo-engine
           \`\`\`
 
           Cette issue se fermera **toute seule** des que le site repondra a

@@ -61,6 +61,17 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # L'indexer (L10b) : Google Chrome et Playwright, dans sa propre image.
+      # Son cache a sa propre portee : partager celle de l'application ferait
+      # s'ecraser les deux index de cache a chaque build.
+      - name: Build de l'indexer
+        uses: docker/build-push-action@v7
+        with:
+          context: indexer
+          push: false
+          cache-from: type=gha,scope=indexer
+          cache-to: type=gha,mode=max,scope=indexer
+
   db:
     name: Base locale, tests d'integration
     runs-on: ubuntu-latest

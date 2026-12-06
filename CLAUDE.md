@@ -147,8 +147,14 @@ node scripts/db-baseline.mjs --prod=<ref>
   cle applicative ne transite par GitHub ; les seuls secrets du depot sont
   l'acces SSH.
 - **Retour arriere** : `IMAGE_TAG=sha-<precedent> docker compose -f
-  docker-compose.prod.yml up -d` depuis `/opt/seo-engine`. Instantane, l'image
-  est deja sur le disque.
+  docker-compose.prod.yml up -d seo-engine` depuis `/opt/seo-engine`.
+  Instantane, l'image est deja sur le disque. `seo-engine` seul : une version
+  anterieure au L10b n'a pas d'image `indexer-…`.
+- **Indexer** (`seo-engine-indexer`, L10b) : Chrome connecte au compte Google du
+  proprietaire, pour « Demander l'indexation ». Aucun port publie. Se
+  reconnecter a Google : `bash /opt/seo-engine/indexer-login.sh` sur le VPS
+  (`docs/deploiement.md`). Une seule instance, comme l'application : deux
+  Chrome sur le meme profil se bloquent.
 
 ---
 

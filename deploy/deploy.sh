@@ -55,7 +55,12 @@ else
   echo "[deploy] aucun conteneur en service (premier deploiement)"
 fi
 
-echo "[deploy] telechargement de $IMAGE:$IMAGE_TAG"
+# Le profil Chrome de l'indexer EST la session Google du proprietaire : un
+# dossier de `deploy` (uid 1000, celui du conteneur), ferme a tout autre. Sans
+# lui, Docker le creerait au nom de root et Chrome ne pourrait pas y ecrire.
+install -d -m 700 indexer indexer/profile indexer/screens
+
+echo "[deploy] telechargement de $IMAGE:$IMAGE_TAG (application et indexer)"
 docker compose -f "$COMPOSE_FILE" pull
 
 # `up -d` recree le conteneur : il l'arrete puis le redemarre, il ne le double
@@ -86,8 +91,11 @@ if [[ "$healthy" -ne 1 ]]; then
   echo ""
 
   if [[ -n "$PREVIOUS_TAG" ]]; then
+    # L'application SEULE : une version anterieure au L10b n'a pas d'image
+    # `indexer-…`, et son absence ne doit jamais empecher de remettre le site
+    # en service. L'indexer garde la version qu'il a.
     echo "[deploy] retour arriere vers $PREVIOUS_TAG"
-    IMAGE="$IMAGE" IMAGE_TAG="$PREVIOUS_TAG" docker compose -f "$COMPOSE_FILE" up -d
+    IMAGE="$IMAGE" IMAGE_TAG="$PREVIOUS_TAG" docker compose -f "$COMPOSE_FILE" up -d "$CONTAINER"
     echo "[deploy] $PREVIOUS_TAG remis en service. Le deploiement est ANNULE."
   else
     echo "[deploy] aucune version precedente : le service reste indisponible."
@@ -96,6 +104,10 @@ if [[ "$healthy" -ne 1 ]]; then
 fi
 
 echo "[deploy] $IMAGE_TAG est healthy"
+
+# L'indexer ne conditionne pas le deploiement (sa panne n'arrete pas le site) :
+# son etat est seulement affiche. « unhealthy » ou absent : voir docs/deploiement.md.
+echo "[deploy] indexer : $(docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' seo-engine-indexer 2>/dev/null || echo absent)"
 
 # ─── Menage ──────────────────────────────────────────────────────────────────
 # On garde une semaine d'images : c'est ce qui rend un retour arriere instantane

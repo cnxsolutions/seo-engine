@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Deploiement production — un seul VPS, un seul conteneur
+# Deploiement production — un seul VPS, une seule instance de l'application (et son indexer, L10b)
 #
 # Chaine : qualite -> build + publication sur GHCR -> le VPS tire l'image.
 #
@@ -91,6 +91,18 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # L'indexer (L10b), sous le meme paquet GHCR et la meme etiquette prefixee
+      # (`indexer-sha-…`) : un commit, deux images coherentes, un seul retour
+      # arriere. Pas de `latest` : rien ne le deploie.
+      - name: Build et push de l'indexer
+        uses: docker/build-push-action@v7
+        with:
+          context: indexer
+          push: true
+          tags: ghcr.io/${{ github.repository }}:indexer-${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=indexer
+          cache-to: type=gha,mode=max,scope=indexer
+
   deploy:
     name: Deployer sur le VPS
     needs: build
@@ -163,10 +175,10 @@ jobs:
           chmod 600 ~/.ssh/config
 
       # Le VPS ne contient AUCUN clone du depot : il n'heberge que son .env et
-      # les deux fichiers televerses ici. Rien a maintenir a jour a la main,
-      # rien qui puisse deriver silencieusement d'une version a l'autre.
-      - name: Televerser le compose et le script de deploiement
-        run: scp docker-compose.prod.yml deploy/deploy.sh vps:/opt/seo-engine/
+      # les fichiers televerses ici. Rien a maintenir a jour a la main, rien qui
+      # puisse deriver silencieusement d'une version a l'autre.
+      - name: Televerser le compose et les scripts
+        run: scp docker-compose.prod.yml deploy/deploy.sh deploy/indexer-login.sh vps:/opt/seo-engine/
 
       # Le jeton part par STDIN, jamais en argument : un argument serait visible
       # dans la table des process du VPS. Il est de toute facon ephemere — il
@@ -209,6 +221,6 @@ jobs:
             echo ""
             echo "Retour arriere depuis le VPS :"
             echo '```bash'
-            echo "cd /opt/seo-engine && IMAGE=ghcr.io/${{ github.repository }} IMAGE_TAG=sha-<precedent> docker compose -f docker-compose.prod.yml up -d"
+            echo "cd /opt/seo-engine && IMAGE=ghcr.io/${{ github.repository }} IMAGE_TAG=sha-<precedent> docker compose -f docker-compose.prod.yml up -d seo-engine"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

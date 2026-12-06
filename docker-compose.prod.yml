@@ -109,3 +109,66 @@ services:
       options:
         max-size: "10m"
         max-file: "5"
+
+  # ─── indexer — « Demander l'indexation » (L10b, docs/cadrage.md § IDX) ─────
+  #
+  # Google Chrome connecte au compte Google du proprietaire, pilote par
+  # Playwright. Il n'expose qu'UNE action, `POST /request-indexing`, au seul
+  # reseau de ce compose : AUCUN port publie, et jamais le pilotage de Chrome.
+  # L'application l'appelle trois fois par jour (lib/indexing/request.ts).
+  #
+  # Meme etiquette que l'application (`indexer-sha-…`) : un deploiement, un
+  # retour arriere, deux images coherentes. Sa panne n'arrete pas l'application :
+  # deploy.sh n'attend que le healthcheck de `seo-engine`.
+  #
+  # Se reconnecter a Google : bash /opt/seo-engine/indexer-login.sh (docs/deploiement.md).
+  indexer:
+    image: "${IMAGE:?IMAGE manquant - ex. ghcr.io/cnxsolutions/seo-engine}:indexer-${IMAGE_TAG:?IMAGE_TAG manquant - ex. sha-a1b2c3d}"
+    container_name: seo-engine-indexer
+    # Fixe : Chrome nomme le verrou de son profil d'apres la machine. Un nom qui
+    # change a chaque conteneur ferait croire le profil ouvert « ailleurs ».
+    hostname: indexer
+    restart: unless-stopped
+    init: true
+
+    # Le jeton SEUL, lu dans /opt/seo-engine/.env par l'interpolation de compose :
+    # l'indexer ne recoit aucune autre cle de l'application (base, IA, Google OAuth).
+    environment:
+      INDEXER_TOKEN: "${INDEXER_TOKEN:-}"
+      TZ: Europe/Paris
+
+    # Le profil Chrome EST la session Google : il ne quitte jamais le VPS
+    # (dossier 700 de `deploy`, cree par deploy.sh). Les captures des reponses
+    # autres que « demandee » servent a suivre un changement d'ecran de Google.
+    volumes:
+      - ./indexer/profile:/profile
+      - ./indexer/screens:/screens
+
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+    # Chrome partage sa memoire par /dev/shm, 64 Mo par defaut : trop peu.
+    shm_size: 1g
+    # Un Chrome ouvert le temps d'une demande, quelques fois par jour. Le
+    # plafond protege la voisine de production en cas d'emballement.
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 1.0
+    pids_limit: 512
+
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - "-e"
+        - 'fetch("http://127.0.0.1:8080/health").then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))'
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
