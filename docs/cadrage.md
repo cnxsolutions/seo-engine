@@ -163,6 +163,21 @@ reprendre · ❌ absent · ❓ à vérifier.
 | CFG-5 | « Revenir à la valeur du serveur » (modale de confirmation) ; changer de client Google demande confirmation, chaque site devant être reconnecté | décision 25 | ✅ L8 | L8 |
 | CFG-6 | Le moteur lit la valeur en vigueur à chaque appel (cache d'une minute vidé à l'enregistrement, partagé par les routes et le planificateur) : rien à redémarrer ni à redéployer | décision 25 | ✅ L8 (`lib/settings/store.ts`) | L8 |
 
+### IDX — Demander l'indexation automatiquement (L10, demandé le 05/12)
+
+Google n'a pas d'API pour le bouton « Demander l'indexation ». Le moteur le clique lui-même, dans un Chrome
+connecté au compte Google principal du propriétaire. Essai du 05/12 sur cnx-solutions.fr : 5 demandes sur 5
+acceptées (« Indexing requested »), 12 à 18 s chacune, sans captcha.
+
+| ID | Fonctionnalité | Source | État | Lot |
+|---|---|---|---|---|
+| IDX-1 | Les pages que Google n'a **jamais explorées** reçoivent « Demander l'indexation », cliqué dans Search Console via le lien d'inspection que l'API a rendu (`page_indexing.inspection_link`) | demande du 05/12, décisions 28, 29 | 🟡 L10a (tâche, migration 029) ; conteneur au L10b | L10 |
+| IDX-2 | Rythme : trois passages par jour (10 h, 14 h, 17 h 30, chacun décalé de 0 à 20 min), **une** demande par site et par passage, **3 par site et par jour** au plus, 20 à 45 s entre deux demandes, une même page au plus une fois tous les 14 jours | décisions 30, 31 | ✅ L10a (`lib/indexing/request.ts`) | L10 |
+| IDX-3 | Quota de Google atteint sur une propriété : ce site attend 24 h, les autres continuent | demande du 05/12 | ✅ L10a | L10 |
+| IDX-4 | Session Google perdue, captcha ou vérification d'identité : **tout s'arrête**, sur tous les sites, jusqu'à ce qu'une personne se reconnecte et relance ; jamais de nouvel essai automatique | décision 28 | 🟡 L10a (arrêt, `index_request_session`) ; alerte et reprise au L10c | L10 |
+| IDX-5 | Conteneur `indexer` : Chrome et Playwright, **une seule action** HTTP derrière un jeton, sur le réseau Docker seulement ; session conservée sur le VPS seulement (dossier 700) ; mode « connexion » joignable par tunnel SSH uniquement | décision 32 | ❌ | L10b |
+| IDX-6 | Écran Indexation : date de la demande sur chaque page, état de la session Google, bouton « Reprendre » (modale de confirmation) et marche à suivre pour se reconnecter | décision 28 | ❌ | L10c |
+
 ---
 
 ## 3. Règles métier
@@ -561,6 +576,7 @@ Ordonnés par **risque** (sécurité d'abord, planificateur ensuite), puis par *
 | **L7** | E-mails : file d'envoi asynchrone traitée par le planificateur, modèles à la DA, désinscription des notifications | KW-12 | L3, SMTP | S · 2 j — ✅ L7 (#49), migration 027 |
 | **L8** | Paramètres de l'outil : e-mails, clés d'IA, SerpApi et identifiants Google modifiables depuis l'outil, chiffrés en base, le serveur en secours, avec leurs boutons de vérification | CFG-1 à CFG-6 | L7 | S · 2 j — ✅ L8 (#51), migration 028 |
 | **L9** | IA de secours : Claude prend le relais des tâches de fond quand OpenAI ne répond pas ; l'analyse faite sans IA le dit ; extraction des mots-clés réparée | IA-1 à IA-3 | L8 | S · 1 j — ✅ L9 (#53) |
+| **L10** | Demande d'indexation automatique, en trois PR : **L10a** migration `029`, règles, tâche et cron, inactive tant que `INDEXER_URL` manque ; **L10b** conteneur `indexer` (Chrome, Playwright, une action HTTP, mode connexion par tunnel SSH), construit par la CI et ajouté au compose ; **L10c** écran Indexation (dates de demande, état de la session, « Reprendre ») | IDX-1 à IDX-6 | — | M · 3 j — 🟡 L10a |
 
 **Après la V1** : relecture des pages par le client avant publication, connexion opérateur par compte (fin de la
 barrière Basic), « voir comme le client » pour le support, mode sombre.
@@ -609,6 +625,11 @@ Une recommandation non contestée s'applique par défaut. Une décision tranché
 | 25 | Quand l'écran et le serveur ont chacun une valeur, laquelle l'emporte ? | ✅ **L'écran, le serveur en secours**, groupe par groupe et sans mélange ; « Revenir à la valeur du serveur » sur chaque groupe (décidé le 30/11) |
 | 26 | « Le fournisseur d'IA » se choisit-il dans Paramètres ? | ✅ **Les clés seulement** : le modèle de rédaction reste choisi par campagne (décidé le 30/11). **Révisée le 30/11 (L9)** : les tâches de fond restent sur OpenAI, mais **Claude prend le relais** quand OpenAI ne peut pas répondre (clé absente, refusée, crédit épuisé) ; la mémoire des sites reste sur OpenAI, Anthropic n'ayant pas de fonction équivalente |
 | 27 | Paramètres avant ou après les comptes opérateur ? | ✅ **Avant**, derrière la barrière actuelle, avec les protections de la décision 24 ; les comptes opérateur suivent (décidé le 30/11) |
+| 28 | « Demander l'indexation » se fait-il automatiquement ? | ✅ **Oui**, par un Chrome piloté sur le VPS, connecté au **compte Google principal** du propriétaire (son choix). Révise le choix du 17/11 de s'en tenir à ce que Google offre par API. Au premier captcha ou à la première reconnexion demandée, tout s'arrête jusqu'à une reprise manuelle (décidé le 05/12) |
+| 29 | Quelles pages ? | ✅ **Celles que Google n'a jamais explorées**, seulement : une page explorée puis écartée a été jugée sur son contenu, la redemander n'y change rien (décidé le 05/12) |
+| 30 | Combien ? | ✅ **3 par site et par jour** au plus, une même page au plus une fois tous les 14 jours (décidé le 05/12) |
+| 31 | Quand ? | ✅ **En journée, étalé** : 10 h, 14 h et 17 h 30, chaque passage décalé de 0 à 20 min, une demande par site et par passage (décidé le 05/12) |
+| 32 | Où tourne Chrome ? | Dans un conteneur à part, `indexer`, qui n'expose qu'**une action** (« demander l'indexation de ce lien ») sur le réseau Docker, derrière un jeton : jamais le navigateur lui-même, connecté au compte Google principal. L'image de l'application ne grossit pas |
 
 ---
 
@@ -638,3 +659,7 @@ Une recommandation non contestée s'applique par défaut. Une décision tranché
 | OpenAI sans crédit arrête les analyses et les plans de tous les sites (vu le 30/11) | Claude prend le relais des tâches de fond (IA-1) ; une analyse faite sans IA le dit et reste hors du plan (IA-2) ; « Vérifier la clé » dans Paramètres distingue clé refusée et crédit épuisé |
 | La clé de chiffrement du serveur est perdue ou changée | Les valeurs de l'écran deviennent illisibles : le moteur reprend celles du serveur, l'écran le dit, on les ressaisit. La clé se sauvegarde avec le reste du `.env` |
 | Un réglage changé n'est pas pris par le planificateur, qui tourne dans un autre graphe de modules | Le cache vit sur `globalThis`, partagé par les routes et le planificateur du même processus, vidé à l'enregistrement, et ne dure qu'une minute |
+| Google vérifie ou restreint le compte principal : ses conditions interdisent l'usage automatisé de ses interfaces, et ce compte porte toutes les propriétés Search Console | Volume minime (3 par site et par jour), en journée, pauses de 20 à 45 s ; arrêt total au premier captcha ou à la première reconnexion demandée, sans nouvel essai ; reprise manuelle seulement (décision 28) |
+| La session Google expire | Reconnue (`login_required`) : tout s'arrête et l'écran le dit (L10c) ; reconnexion en cinq minutes par tunnel SSH, sans port ouvert |
+| Google change l'écran de Search Console | Une page sans bouton reconnu passe en `not_offered` et attend 14 jours ; le reste du moteur n'en dépend pas ; libellés reconnus en français et en anglais |
+| La session Google (profil Chrome) fuit | Sur le VPS seulement, dossier 700 ; jamais dans le dépôt, l'image ou GitHub ; le conteneur n'expose ni port publié ni le pilotage de Chrome, une seule action derrière un jeton |
