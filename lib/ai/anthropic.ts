@@ -31,6 +31,11 @@ export async function generateWithAnthropic(opts: {
    * (provider.ts) decides whether the target model accepts one.
    */
   temperature?: number
+  /**
+   * How hard a Claude 5 model thinks before it answers. Omitted when undefined:
+   * Haiku 4.5 rejects the parameter. The caller (provider.ts) decides.
+   */
+  effort?: Anthropic.OutputConfig['effort']
 }): Promise<string> {
   const {
     systemPrompt,
@@ -38,12 +43,14 @@ export async function generateWithAnthropic(opts: {
     model = DEFAULT_ANTHROPIC_MODEL,
     maxTokens = 4096,
     temperature,
+    effort,
   } = opts
 
   const response = await (await getAnthropicClient()).messages.create({
     model,
     max_tokens: maxTokens,
     ...(temperature === undefined ? {} : { temperature }),
+    ...(effort ? { output_config: { effort } } : {}),
     system: systemPrompt,
     messages: [{ role: 'user', content: userPrompt }],
   })

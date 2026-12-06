@@ -4,8 +4,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { afterEach, describe, it, expect, vi } from 'vitest'
-import { generateJson, isAnthropicModel, openAiTokenSettings, resolveAnthropicModel, supportsTemperature } from './provider'
+import { anthropicTokenSettings, generateJson, isAnthropicModel, openAiTokenSettings, resolveAnthropicModel, STAND_IN_MAX_TOKENS, supportsTemperature } from './provider'
 import * as openai from './openai'
+import * as anthropic from './anthropic'
 import { DEFAULT_ANTHROPIC_MODEL } from './anthropic'
 
 describe('isAnthropicModel()', () => {
@@ -76,6 +77,56 @@ describe('openAiTokenSettings()', () => {
   it('leaves non-reasoning models exactly as asked', () => {
     // gpt-4o-mini rejects `reasoning_effort`: sending it would 400 the gap analysis.
     expect(openAiTokenSettings('gpt-4o-mini', 2000)).toEqual({ max_completion_tokens: 2000 })
+  })
+})
+
+// The Claude 5 generation thinks unasked, out of the same `max_tokens`:
+// "Reponse Anthropic tronquee (claude-sonnet-5) : la limite de 9800 tokens",
+// on every Sonnet slot of the week of 01/12, while Haiku 4.5 published.
+
+describe('anthropicTokenSettings()', () => {
+  it('lowers the effort and adds headroom for the Claude 5 generation', () => {
+    expect(anthropicTokenSettings('claude-sonnet-5', 9800)).toEqual({ maxTokens: 17_800, effort: 'low' })
+    expect(anthropicTokenSettings('claude-opus-5', 6300).effort).toBe('low')
+    expect(anthropicTokenSettings('claude-sonnet-5-5', 6300).effort).toBe('low')
+    expect(anthropicTokenSettings('claude-haiku-5-5', 6300).effort).toBe('low')
+  })
+
+  it('never asks for more than the SDK accepts without streaming', () => {
+    expect(anthropicTokenSettings('claude-sonnet-5', 18_900).maxTokens).toBe(STAND_IN_MAX_TOKENS)
+  })
+
+  it('leaves Haiku 4.5 exactly as asked: it rejects the effort parameter', () => {
+    expect(anthropicTokenSettings('claude-haiku-4-5', 6300)).toEqual({ maxTokens: 6300 })
+    expect(anthropicTokenSettings('claude-haiku-4-5-20251001', 6300)).toEqual({ maxTokens: 6300 })
+  })
+})
+
+describe('generateJson() — Claude request', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('a Claude Sonnet campaign writes its page with low effort and the headroom', async () => {
+    const claude = vi.spyOn(anthropic, 'generateWithAnthropic').mockResolvedValue('{"ok":true}')
+
+    await generateJson({ systemPrompt: 's', userPrompt: 'u', model: 'claude-sonnet', maxTokens: 9800, temperature: 0.6 })
+
+    expect(claude).toHaveBeenCalledWith(expect.objectContaining({
+      model: 'claude-sonnet-5',
+      maxTokens: 17_800,
+      effort: 'low',
+      temperature: undefined,
+    }))
+  })
+
+  it('a Claude Haiku campaign is sent as before', async () => {
+    const claude = vi.spyOn(anthropic, 'generateWithAnthropic').mockResolvedValue('{"ok":true}')
+
+    await generateJson({ systemPrompt: 's', userPrompt: 'u', model: 'claude-haiku', maxTokens: 6300, temperature: 0.6 })
+
+    expect(claude).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-haiku-4-5', maxTokens: 6300, temperature: 0.6 }))
+    expect(claude.mock.calls[0][0].effort).toBeUndefined()
   })
 })
 

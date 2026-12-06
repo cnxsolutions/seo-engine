@@ -53,6 +53,28 @@ export function openAiTokenSettings(model: string, outputTokens: number): {
 }
 
 /**
+ * Claude 5 models: the same trap, on the Anthropic side.
+ *
+ * Without a `thinking` parameter they think anyway (adaptive, effort `high` by
+ * default), and the thinking comes out of the SAME `max_tokens` as the answer.
+ * Every Claude Sonnet 5 page of the week of 01/12 came back cut — 9 800 tokens
+ * for an 800-word page, 20 000 when standing in for gpt-5.5 — while Haiku 4.5,
+ * which does not think unasked, published. Same two levers as OpenAI: `low`
+ * effort, and headroom up to the SDK's non-streamed ceiling. Haiku 4.5 rejects
+ * the effort parameter: it is left exactly as asked.
+ */
+const CLAUDE_THINKS_BY_DEFAULT = /^claude-(opus|sonnet|haiku|fable|mythos)-5/
+
+/** The token settings for one Claude call, `outputTokens` being the visible answer's budget. */
+export function anthropicTokenSettings(apiModelId: string, outputTokens: number): {
+  maxTokens: number
+  effort?: 'low'
+} {
+  if (!CLAUDE_THINKS_BY_DEFAULT.test(apiModelId)) return { maxTokens: outputTokens }
+  return { maxTokens: Math.min(outputTokens + REASONING_HEADROOM_TOKENS, STAND_IN_MAX_TOKENS), effort: 'low' }
+}
+
+/**
  * Models offered for page generation, in the order the UI shows them.
  *
  * Declared once and imported by every selector: the three dropdowns that used to
@@ -258,11 +280,13 @@ async function generateClaudeJson(opts: GenerateJsonOptions): Promise<string> {
   const { systemPrompt, userPrompt, model, maxTokens = 4096, temperature = 0.65 } = opts
   const anthropicModel = resolveAnthropicModel(model)
   const jsonSystemPrompt = `${systemPrompt}\n\nIMPORTANT: Reponds UNIQUEMENT en JSON valide. Pas de markdown, pas de backticks, pas de texte avant ou apres le JSON.`
+  const tokens = anthropicTokenSettings(anthropicModel, maxTokens)
   const text = await generateWithAnthropic({
     systemPrompt: jsonSystemPrompt,
     userPrompt,
     model: anthropicModel,
-    maxTokens,
+    maxTokens: tokens.maxTokens,
+    effort: tokens.effort,
     temperature: supportsTemperature(anthropicModel) ? temperature : undefined,
   })
   return unfence(text)

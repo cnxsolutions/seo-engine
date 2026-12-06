@@ -84,6 +84,11 @@ describe('generateJson — Claude prend le relais des tâches de fond', () => {
     expect(claude).not.toHaveBeenCalled()
   })
 
+  it('Sonnet, qui remplace gpt-5.5 pour écrire une page, réfléchit peu et a toute la marge', async () => {
+    await generateJson({ ...ASK, model: 'gpt-5.5', maxTokens: 6300, standIn: true })
+    expect(claude).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-sonnet-5', maxTokens: STAND_IN_MAX_TOKENS, effort: 'low' }))
+  })
+
   it('dit à l’appelant quel Claude a répondu, et pourquoi', async () => {
     const onStandIn = vi.fn()
     await generateJson({ ...ASK, model: 'gpt-5.5', standIn: true, onStandIn })
