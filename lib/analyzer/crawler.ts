@@ -72,6 +72,12 @@ export interface CrawledPage {
    * `site_pages.robots_noindex`.
    */
   robotsNoindex: boolean
+  /**
+   * The whole main text, blocks kept apart by line breaks. Only when the caller
+   * asks (`crawlPage(…, { keepMainText: true })`): the vocabulary of the pages
+   * that rank is measured on it (SERP-3). Held in memory, never persisted.
+   */
+  mainText?: string
 }
 
 /**
@@ -404,7 +410,11 @@ function timeOf(lastmod: string | null): number {
  * Returns null on any failure — a competitor that blocks us, times out or serves
  * a PDF is one missing measurement, never a broken plan.
  */
-export async function crawlPage(url: string, baseUrl: string): Promise<CrawledPage | null> {
+export async function crawlPage(
+  url: string,
+  baseUrl: string,
+  opts: { keepMainText?: boolean } = {}
+): Promise<CrawledPage | null> {
   try {
     const res = await fetch(url, {
       signal: AbortSignal.timeout(15000),
@@ -420,13 +430,13 @@ export async function crawlPage(url: string, baseUrl: string): Promise<CrawledPa
     if (!contentType.includes('text/html') && !contentType.includes('text/xml') && !contentType.includes('application/xhtml')) return null
 
     const html = await res.text()
-    return parsePage(html, res.url || url, baseUrl)
+    return parsePage(html, res.url || url, baseUrl, opts.keepMainText ?? false)
   } catch {
     return null
   }
 }
 
-function parsePage(html: string, url: string, baseUrl: string): CrawledPage {
+function parsePage(html: string, url: string, baseUrl: string, keepMainText = false): CrawledPage {
   // LE CHEMIN PASSE PAR LA MEME REGLE QUE TOUT LE RESTE.
   //
   // Ce calcul etait `url.replace(baseUrl, '') || '/'` : un remplacement de
@@ -470,7 +480,8 @@ function parsePage(html: string, url: string, baseUrl: string): CrawledPage {
   // The excerpt and the main word count drop navigation, header, footer and
   // asides on top of that: every page of a site shares them, and embedding them
   // makes every page look like every other one.
-  const mainText = htmlToPlainText(stripChrome(bodyHtml))
+  const mainHtml = stripChrome(bodyHtml)
+  const mainText = htmlToPlainText(mainHtml)
   const mainWordCount = mainText.split(/\s+/).filter(Boolean).length
   const textExcerpt = mainText.slice(0, CONTENT_EXCERPT_MAX_CHARS)
 
@@ -528,6 +539,7 @@ function parsePage(html: string, url: string, baseUrl: string): CrawledPage {
     textExcerpt,
     canonicalPath,
     robotsNoindex,
+    ...(keepMainText ? { mainText: htmlToBlockText(mainHtml) } : {}),
   }
 }
 
@@ -592,6 +604,22 @@ function stripChrome(html: string): string {
     .replace(/<nav[\s\S]*?<\/nav>/gi, ' ')
     .replace(/<footer[\s\S]*?<\/footer>/gi, ' ')
     .replace(/<aside[\s\S]*?<\/aside>/gi, ' ')
+}
+
+/**
+ * Like `htmlToPlainText`, but a heading, a paragraph or a list item ends a line:
+ * a term of the vocabulary must not run from one title into the next sentence.
+ */
+function htmlToBlockText(html: string): string {
+  return decodeEntities(
+    html
+      .replace(/<\/(p|h[1-6]|li|td|th|tr|div|section|article|blockquote|dt|dd)>/gi, '\n')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<[^>]+>/g, ' ')
+  )
+    .replace(/[ \t\f\v\r]+/g, ' ')
+    .replace(/\s*\n\s*/g, '\n')
+    .trim()
 }
 
 function htmlToPlainText(html: string): string {

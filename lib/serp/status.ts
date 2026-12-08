@@ -154,7 +154,7 @@ export function describeSerpStatus(status: SerpStatus): { tone: 'good' | 'warnin
   if (status.account?.searchesLeft === 0) {
     return {
       tone: 'critical',
-      text: `Quota SerpApi épuisé${status.account.plan ? ` (plan ${status.account.plan})` : ''} : les plans sont construits sans SERP jusqu’au renouvellement.`,
+      text: `Quota SerpApi épuisé${status.account.plan ? ` (plan ${status.account.plan})` : ''} : les plans et les pages s’écrivent sans lire Google ni Bing jusqu’au renouvellement.`,
     }
   }
   if (status.lastFailure && (!status.lastSuccessAt || status.lastFailure.at > status.lastSuccessAt)) {

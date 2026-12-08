@@ -112,14 +112,16 @@ describe('measureLength', () => {
 })
 
 describe('resolveTargetWordCount', () => {
-  it('prefers the brief, then the adjusted page length, then the campaign', () => {
-    expect(resolveTargetWordCount({ briefWordCount: 1200, pageTargetLength: 800, campaignTargetLength: 600 })).toBe(1200)
-    expect(resolveTargetWordCount({ pageTargetLength: 800, campaignTargetLength: 600 })).toBe(800)
+  it('prefers the length the page was written to, then the brief, then the campaign', () => {
+    // L12a: the page's own competitors set 800; the brief's 1 200 came from the
+    // plan's root query. The page is judged on what it was asked to be.
+    expect(resolveTargetWordCount({ briefWordCount: 1200, pageTargetLength: 800, campaignTargetLength: 600 })).toBe(800)
+    expect(resolveTargetWordCount({ briefWordCount: 1200, campaignTargetLength: 600 })).toBe(1200)
     expect(resolveTargetWordCount({ campaignTargetLength: 600 })).toBe(600)
   })
 
   it('skips values that carry no information', () => {
-    expect(resolveTargetWordCount({ briefWordCount: 0, pageTargetLength: 800 })).toBe(800)
+    expect(resolveTargetWordCount({ pageTargetLength: 0, briefWordCount: 800 })).toBe(800)
     expect(resolveTargetWordCount({ briefWordCount: Number.NaN, campaignTargetLength: 600 })).toBe(600)
     expect(resolveTargetWordCount({})).toBe(0)
   })

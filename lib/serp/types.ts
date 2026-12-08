@@ -3,6 +3,8 @@
 // SEO Engine - What a search result page yields, and what we make of it.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import type { SearchEngine } from '@/src/core/domain/serp/research'
+
 export interface SerpOrganicResult {
   /** 1-based rank among organic results, after Google's own surfaces are dropped. */
   position: number
@@ -24,6 +26,7 @@ export interface SerpParseResult {
 
 export interface SerpSnapshot extends SerpParseResult {
   query: string
+  engine: SearchEngine
   /** ISO date of the fetch. Drives cache expiry. */
   fetchedAt: string
   /** True when this came from the cache rather than from a live fetch. */

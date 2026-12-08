@@ -693,6 +693,29 @@ isolation, RLS, transaction), et le parcours complet en recette.
 - GEN-4 : le groupe « Identifiants Google » reste dans les Paramètres, son libellé dit qu'il ne sert plus à
   l'envoi des pages. Le retirer touche une dizaine de fichiers : lot à part, si on le décide.
 
+**Écarts assumés au L12a** (08/12) :
+
+- Sans page de résultats lue (clé absente, quota épuisé, panne), les **suggestions de saisie** entrent quand même dans
+  la consigne, sous leur propre titre : elles sont gratuites et disent ce que les gens tapent. Ni questions ni
+  couverture dans ce cas, comme prévu au § 3.10.
+- Une recherche associée ou une suggestion est retirée quand elle nomme une autre commune de la campagne, comme une
+  question, ou une ville et une marque hors campagne : Google écrit ses recherches associées avec leurs majuscules
+  (« Couvreur Reims »), et un mot à majuscule qui n'est ni dans la requête ni un lieu de la campagne les signale. Elle
+  reste si elle nomme aussi la ville de la page (« Tarif taxi Gare de Troyes »). Les questions, elles, restent au
+  rédacteur, qui écarte avec un motif.
+- Google muet et Bing lu : les premiers résultats de Bing servent de concurrents (longueur, vocabulaire).
+- Une page de résultats est attendue **45 s** au plus par moteur, sans nouvel essai : au-delà, la page s'écrit sans.
+- Le contrôle de longueur juge la page sur la longueur qu'on lui a demandée (`targetLength` de la page) avant celle
+  du brief : une page écrite sur la médiane de ses propres concurrents serait sinon jugée sur l'estimation du plan.
+- Vocabulaire (SERP-3) : les noms propres se repèrent à la majuscule (60 % au moins des emplois hors début de
+  phrase) ; les mots du nom du client sont exclus un par un, sauf ceux de la requête ; un impératif (« téléchargez »)
+  et une courte liste de mots passe-partout n'en sont pas ; un terme contenu dans un terme plus long employé par
+  autant de pages n'est pas repris seul (« gratuit » derrière « devis gratuit »).
+- L'index unique de `serp_snapshots` garde son nom (`idx_serp_snapshots_query_locale`), redéfini sur
+  `(query, locale, engine)` : sous un autre nom, la 011 rejouée recréerait l'ancien index.
+- `relevantSuggestions` passe du plan à `lib/serp/suggest.ts` : le plan et la fiche s'en servent, et le laisser dans
+  le plan créait un cycle d'imports.
+
 **Recette**, sur le Supabase local et le site de démonstration (aucun identifiant de publication) : une page de
 chaque type rédigée à la main, avec une vraie clé SerpApi et une vraie clé d'IA — environ deux recherches et un
 appel de modèle par page, coût réel. On vérifie la fiche (Google et Bing), la consigne envoyée, la couverture

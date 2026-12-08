@@ -12,8 +12,11 @@
 // this query average 1 500" is a decision; "write 1 500 words" alone is a guess.
 
 import { crawlPage } from '@/lib/analyzer/crawler'
+import { median } from '@/src/core/domain/serp/research'
 import { getSerpSnapshot, type GetSerpOptions } from './cache'
-import type { RankingPageMeasurement, SerpEvidence, SerpSnapshot } from './types'
+import type { RankingPageMeasurement, SerpEvidence, SerpOrganicResult, SerpSnapshot } from './types'
+
+export { median }
 
 /**
  * Ranking pages measured per query.
@@ -69,61 +72,70 @@ async function measureRankingPages(
   snapshot: SerpSnapshot,
   opts: BuildSerpEvidenceOptions
 ): Promise<RankingPageMeasurement[]> {
+  const pages = await crawlRankingPages(snapshot.organic, {
+    excludeHost: opts.excludeHost,
+    limit: opts.measuredResults ?? MEASURED_RESULTS,
+  })
+  return pages.map((page) => page.measurement)
+}
+
+export interface CrawledRankingPage {
+  measurement: RankingPageMeasurement
+  /** The main text, only when asked: held in memory for the vocabulary, never stored. */
+  mainText: string | null
+}
+
+/**
+ * The first `limit` results that are not our own site, crawled and measured.
+ * A page that blocks, times out or is not HTML is one missing measurement.
+ */
+export async function crawlRankingPages(
+  organic: readonly SerpOrganicResult[],
+  opts: { excludeHost?: string; limit?: number; keepMainText?: boolean } = {}
+): Promise<CrawledRankingPage[]> {
   const exclude = opts.excludeHost ? normalizeHost(opts.excludeHost) : null
-  const limit = opts.measuredResults ?? MEASURED_RESULTS
-
-  const targets = snapshot.organic
+  const targets = organic
     .filter((r) => !exclude || !normalizeHost(r.host).endsWith(exclude))
-    .slice(0, limit)
+    .slice(0, opts.limit ?? MEASURED_RESULTS)
 
-  const measured: RankingPageMeasurement[] = []
+  const measured: CrawledRankingPage[] = []
 
   for (let i = 0; i < targets.length; i += CRAWL_CONCURRENCY) {
     const batch = targets.slice(i, i + CRAWL_CONCURRENCY)
     const pages = await Promise.all(
-      batch.map(async (result) => {
+      batch.map(async (result): Promise<CrawledRankingPage | null> => {
         const origin = originOf(result.url)
         if (!origin) return null
 
-        const page = await crawlPage(result.url, origin)
+        const page = await crawlPage(result.url, origin, { keepMainText: opts.keepMainText })
         if (!page) return null
 
         return {
-          url: result.url,
-          host: result.host,
-          position: result.position,
-          // The main text, not the body: a competitor's menus and footer are
-          // not the length its article has (GEN-3).
-          wordCount: page.mainWordCount,
-          title: page.title || result.title,
-          h1: page.h1,
-          h2s: page.h2s,
-          hasFaq: page.hasFaq,
-          hasSchema: page.hasSchema,
-        } satisfies RankingPageMeasurement
+          measurement: {
+            url: result.url,
+            host: result.host,
+            position: result.position,
+            // The main text, not the body: a competitor's menus and footer are
+            // not the length its article has (GEN-3).
+            wordCount: page.mainWordCount,
+            title: page.title || result.title,
+            h1: page.h1,
+            h2s: page.h2s,
+            hasFaq: page.hasFaq,
+            hasSchema: page.hasSchema,
+          },
+          mainText: page.mainText ?? null,
+        }
       })
     )
 
-    measured.push(...pages.filter((p): p is RankingPageMeasurement => p !== null))
+    measured.push(...pages.filter((p): p is CrawledRankingPage => p !== null))
   }
 
   return measured
 }
 
 // ─── Aggregation ────────────────────────────────────────────────────────────────
-
-/**
- * Median, not mean: one 6 000-word pillar among four 900-word pages would drag a
- * mean to a target no one on that SERP actually meets.
- */
-export function median(values: number[]): number | null {
-  if (values.length === 0) return null
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 0
-    ? Math.round((sorted[mid - 1] + sorted[mid]) / 2)
-    : sorted[mid]
-}
 
 /**
  * H2 wordings several ranking pages share.

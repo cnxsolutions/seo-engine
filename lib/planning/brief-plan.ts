@@ -10,7 +10,7 @@ import {
 import { queryTokens } from '@/lib/google/query-match'
 import { buildSerpEvidence, type SerpEvidence } from '@/lib/serp'
 import { boundTargetLength } from '@/lib/pipeline/word-count'
-import { fetchSuggestionsFor, type QuerySuggestions } from '@/lib/serp/suggest'
+import { fetchSuggestionsFor, relevantSuggestions, type QuerySuggestions } from '@/lib/serp/suggest'
 import { loadSiteInventory } from '@/lib/existing/inventory'
 import { generateEditorialCalendar } from '@/lib/scheduler/editorial'
 import { campaignDepartment, isNationalCampaign, plannablePageTypes, resolveTargetCity, targetCommunes } from '@/lib/geo/scope'
@@ -679,32 +679,6 @@ async function resolveSuggestions(opts: PlanningKnowledgeOptions): Promise<Query
     console.warn(`[plan] suggestions indisponibles : ${error instanceof Error ? error.message : error}`)
     return []
   }
-}
-
-/**
- * What the search boxes said that is about THIS query, in THIS territory.
- *
- * Google completes a prefix, Bing matches loosely: asked « referencement site
- * internet Troyes », Bing answered « logo ville de troyes » and « référencement
- * site internet tarbes ». Two rules, both on words with the cities left out:
- *
- *   - a suggestion shares a word with the query (Google), half its words (Bing);
- *   - when the query names one of the campaign's places, the suggestion names
- *     one too — « création site internet lyon » is not a subject for Troyes.
- */
-export function relevantSuggestions(entry: QuerySuggestions, cityWords: ReadonlySet<string>): QuerySuggestions {
-  const rootTokens = queryTokens(entry.query)
-  const subject = new Set(rootTokens.filter((word) => !cityWords.has(word)))
-  const local = rootTokens.some((word) => cityWords.has(word))
-
-  const keep = (minShared: number) => (suggestion: string) => {
-    const tokens = queryTokens(suggestion)
-    if (local && !tokens.some((word) => cityWords.has(word))) return false
-    return tokens.filter((word) => subject.has(word)).length >= minShared
-  }
-
-  const half = Math.max(1, Math.ceil(subject.size / 2))
-  return { ...entry, google: entry.google.filter(keep(1)), bing: entry.bing.filter(keep(half)) }
 }
 
 /**

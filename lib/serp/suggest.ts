@@ -15,6 +15,8 @@
 // module treats them as enrichment and NEVER throws: a changed response, a
 // block or a timeout yields an empty list, and the plan is written without it.
 
+import { queryTokens } from '@/lib/google/query-match'
+
 const GOOGLE_ENDPOINT = 'https://suggestqueries.google.com/complete/search'
 const BING_ENDPOINT = 'https://api.bing.com/osjson.aspx'
 
@@ -111,6 +113,32 @@ export function cleanSuggestions(query: string, suggestions: readonly string[]):
   }
 
   return kept
+}
+
+/**
+ * What the search boxes said that is about THIS query, in THIS territory.
+ *
+ * Google completes a prefix, Bing matches loosely: asked « referencement site
+ * internet Troyes », Bing answered « logo ville de troyes » and « référencement
+ * site internet tarbes ». Two rules, both on words with the cities left out:
+ *
+ *   - a suggestion shares a word with the query (Google), half its words (Bing);
+ *   - when the query names one of the campaign's places, the suggestion names
+ *     one too — « création site internet lyon » is not a subject for Troyes.
+ */
+export function relevantSuggestions(entry: QuerySuggestions, cityWords: ReadonlySet<string>): QuerySuggestions {
+  const rootTokens = queryTokens(entry.query)
+  const subject = new Set(rootTokens.filter((word) => !cityWords.has(word)))
+  const local = rootTokens.some((word) => cityWords.has(word))
+
+  const keep = (minShared: number) => (suggestion: string) => {
+    const tokens = queryTokens(suggestion)
+    if (local && !tokens.some((word) => cityWords.has(word))) return false
+    return tokens.filter((word) => subject.has(word)).length >= minShared
+  }
+
+  const half = Math.max(1, Math.ceil(subject.size / 2))
+  return { ...entry, google: entry.google.filter(keep(1)), bing: entry.bing.filter(keep(half)) }
 }
 
 /** Reads the OpenSearch shape both endpoints answer with: `[query, [suggestions], …]`. */
