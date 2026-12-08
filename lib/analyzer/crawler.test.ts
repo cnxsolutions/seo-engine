@@ -205,6 +205,22 @@ describe('crawlPage', () => {
     expect(page?.canonicalPath).toBeNull()
     expect(page?.robotsNoindex).toBe(false)
   })
+
+  it("counts a competitor's main text apart from its menus and footer (GEN-3)", async () => {
+    // Body: 4 + 4 + 4 + 4 + 3 = 19 words. Main text: the 4 of the article.
+    vi.stubGlobal('fetch', vi.fn(async () => htmlResponse(`<!doctype html><html><head><title>t</title></head><body>
+<header>Logo Accueil Services Contact</header>
+<nav>Plomberie Chauffage Dépannage Devis</nav>
+<main><p>Le plombier intervient vite.</p></main>
+<aside>Nos derniers articles parus</aside>
+<footer>Mentions légales Plan</footer>
+</body></html>`)))
+
+    const page = await crawlPage(`${BASE}/plombier`, BASE)
+
+    expect(page?.wordCount).toBe(19)
+    expect(page?.mainWordCount).toBe(4)
+  })
 })
 
 // ─── The cap, and the flag that admits it ────────────────────────────────────

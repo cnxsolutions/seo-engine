@@ -5,25 +5,11 @@
 // (`btoa`): `=` padding, `+` and `/`, which Google rejects before reading the
 // signature. These tests sign with a real RSA key generated on the spot and
 // check what Google checks — base64url segments, claims, a signature the public
-// key verifies — then the two answers the publication cares about: accepted,
-// or refused with a reason the notes can show. No network.
+// key verifies — then what the « Vérifier » button of Paramètres sees: a token,
+// or Google's refusal with its reason. No network.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-
-// The service account as the server's .env gives it, read at each call: the
-// settings store (lib/settings/store.ts) caches for a minute on `globalThis`,
-// which `vi.resetModules` does not reset, and has no database here.
-vi.mock('@/lib/settings/values', async () => {
-  const { serverValues } = await import('@/lib/settings/server-env')
-  const { parseServiceAccount } = await import('@/src/core/domain/settings/groups')
-  return {
-    googleServiceAccount: async () => {
-      const raw = serverValues('google_indexing').credentials
-      return raw ? parseServiceAccount(String(raw)) : null
-    },
-  }
-})
 
 let privateKeyPem = ''
 let publicKey: CryptoKey
@@ -43,11 +29,8 @@ beforeAll(async () => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.unstubAllEnvs()
-  vi.resetModules()
 })
 
-/** A fresh module each time: the access token is cached at module level. */
 async function load() {
   return import('./indexing-api')
 }
@@ -95,88 +78,44 @@ describe('signServiceAccountJwt', () => {
   })
 })
 
-describe('submitUrlToIndexingApi', () => {
-  function credentials() {
-    vi.stubEnv('GOOGLE_INDEXING_CREDENTIALS', JSON.stringify({
-      type: 'service_account',
-      client_email: 'indexing@projet.iam.gserviceaccount.com',
-      private_key: privateKeyPem,
-    }))
-  }
+describe('getServiceAccountAccessToken', () => {
+  // A function, not a constant: the key only exists once beforeAll has run.
+  const account = () => ({ client_email: 'indexing@projet.iam.gserviceaccount.com', private_key: privateKeyPem })
 
-  it('exchanges the JWT for a token, then notifies the URL', async () => {
-    credentials()
+  it('exchanges a signed JWT for a token', async () => {
     const calls: Array<{ url: string; init?: RequestInit }> = []
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url, init })
-      return url.startsWith('https://oauth2.googleapis.com/token')
-        ? new Response(JSON.stringify({ access_token: 'jeton', expires_in: 3600 }), { status: 200 })
-        : new Response(JSON.stringify({ urlNotificationMetadata: {} }), { status: 200 })
+      return new Response(JSON.stringify({ access_token: 'jeton', expires_in: 3600 }), { status: 200 })
     }))
-    const { submitUrlToIndexingApi } = await load()
+    const { getServiceAccountAccessToken, INDEXING_SCOPE } = await load()
 
-    expect(await submitUrlToIndexingApi('https://example.fr/taxi-lyon')).toEqual({ success: true })
+    expect(await getServiceAccountAccessToken(account(), INDEXING_SCOPE)).toBe('jeton')
 
-    const token = new URLSearchParams(String(calls[0].init?.body))
-    expect(token.get('grant_type')).toBe('urn:ietf:params:oauth:grant-type:jwt-bearer')
-    expect(token.get('assertion')?.split('.')).toHaveLength(3)
-
-    expect(calls[1].url).toBe('https://indexing.googleapis.com/v3/urlNotifications:publish')
-    expect((calls[1].init?.headers as Record<string, string>).Authorization).toBe('Bearer jeton')
-    expect(JSON.parse(String(calls[1].init?.body))).toEqual({ url: 'https://example.fr/taxi-lyon', type: 'URL_UPDATED' })
+    const form = new URLSearchParams(String(calls[0].init?.body))
+    expect(calls[0].url).toBe('https://oauth2.googleapis.com/token')
+    expect(form.get('grant_type')).toBe('urn:ietf:params:oauth:grant-type:jwt-bearer')
+    expect(form.get('assertion')?.split('.')).toHaveLength(3)
   })
 
-  it('reuses the token across a batch instead of signing for every URL', async () => {
-    credentials()
-    const fetchMock = vi.fn(async (url: string) =>
-      url.startsWith('https://oauth2.googleapis.com/token')
-        ? new Response(JSON.stringify({ access_token: 'jeton', expires_in: 3600 }), { status: 200 })
-        : new Response('{}', { status: 200 })
-    )
+  it('asks Google every time: the « Vérifier » button tests the account, not a cache', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ access_token: 'jeton' }), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
-    const { submitUrlToIndexingApi } = await load()
+    const { getServiceAccountAccessToken, INDEXING_SCOPE } = await load()
 
-    await submitUrlToIndexingApi('https://example.fr/a')
-    await submitUrlToIndexingApi('https://example.fr/b')
+    await getServiceAccountAccessToken(account(), INDEXING_SCOPE)
+    await getServiceAccountAccessToken(account(), INDEXING_SCOPE)
 
-    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('oauth2'))).toHaveLength(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
-  it('returns Google’s refusal as a reason — a service account that does not own the property', async () => {
-    credentials()
-    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
-      url.startsWith('https://oauth2.googleapis.com/token')
-        ? new Response(JSON.stringify({ access_token: 'jeton', expires_in: 3600 }), { status: 200 })
-        : new Response(JSON.stringify({ error: { message: 'Permission denied. Failed to verify the URL ownership.' } }), { status: 403 })
-    ))
-    const { submitUrlToIndexingApi } = await load()
-
-    expect(await submitUrlToIndexingApi('https://example.fr/a')).toEqual({
-      success: false,
-      error: 'Indexing API 403: Permission denied. Failed to verify the URL ownership.',
-    })
-  })
-
-  it('returns a refused authentication instead of throwing', async () => {
-    credentials()
+  it('names Google’s refusal', async () => {
     vi.stubGlobal('fetch', vi.fn(async () =>
       new Response(JSON.stringify({ error: 'invalid_grant', error_description: 'Invalid JWT Signature.' }), { status: 400 })
     ))
-    const { submitUrlToIndexingApi } = await load()
+    const { getServiceAccountAccessToken, INDEXING_SCOPE } = await load()
 
-    expect(await submitUrlToIndexingApi('https://example.fr/a')).toEqual({
-      success: false,
-      error: 'Google service account auth failed: Invalid JWT Signature.',
-    })
-  })
-
-  it('says so when the credentials are missing or unreadable', async () => {
-    vi.stubEnv('GOOGLE_INDEXING_CREDENTIALS', '{pas du json')
-    const { submitUrlToIndexingApi } = await load()
-
-    expect(await submitUrlToIndexingApi('https://example.fr/a')).toEqual({
-      success: false,
-      error: 'compte de service Google absent ou illisible (Paramètres)',
-    })
+    await expect(getServiceAccountAccessToken(account(), INDEXING_SCOPE))
+      .rejects.toThrow('Google service account auth failed: Invalid JWT Signature.')
   })
 })

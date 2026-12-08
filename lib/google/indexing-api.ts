@@ -19,90 +19,32 @@
 // Result: authentication failed every time, and `submitGoogleIndexingApi`
 // swallowed the failure into an error string nobody read.
 //
-// Scope note: the Indexing API is officially limited to JobPosting and
-// BroadcastEvent pages. Calls for other URL types are accepted and then ignored,
-// so this must be treated as a bonus, never as the indexing strategy.
+// No URL is submitted any more (GEN-4, 08/12/2026). Google limits the Indexing
+// API to JobPosting and BroadcastEvent pages and withdraws access when it is
+// used for anything else; the engine publishes neither, yet called it on every
+// publication. What remains is the token exchange, which the « Vérifier »
+// button of Paramètres uses to test a service account.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { googleServiceAccount } from '@/lib/settings/values'
 import type { ServiceAccount } from '@/src/core/domain/settings/groups'
 
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
-const INDEXING_API_URL = 'https://indexing.googleapis.com/v3/urlNotifications:publish'
 export const INDEXING_SCOPE = 'https://www.googleapis.com/auth/indexing'
-
-/** Refresh a minute early: a token that expires in flight reads as a 401. */
-const TOKEN_SAFETY_MARGIN_SECONDS = 60
 
 type ServiceAccountCredentials = ServiceAccount
 
-interface CachedToken {
-  /** The service account it was issued to: an account replaced in « Paramètres » gets its own. */
-  account: string
-  accessToken: string
-  expiresAt: number
-}
-
-// Single process, single instance — a module-level cache is enough, and it saves
-// an RSA signature plus a round trip on every URL of a batch publish.
-let cachedToken: CachedToken | null = null
-
 // ─── Public API ──────────────────────────────────────────────────────────────
-
-export interface IndexingSubmission {
-  success: boolean
-  error?: string
-}
-
-/**
- * Notifies Google that a URL was created, updated or removed.
- * Returns a failure rather than throwing: indexing is best-effort and must
- * never turn a successful publication into an error.
- */
-export async function submitUrlToIndexingApi(
-  pageUrl: string,
-  type: 'URL_UPDATED' | 'URL_DELETED' = 'URL_UPDATED'
-): Promise<IndexingSubmission> {
-  const credentials = await googleServiceAccount()
-  if (!credentials) return { success: false, error: 'compte de service Google absent ou illisible (Paramètres)' }
-
-  try {
-    const token = await getServiceAccountAccessToken(credentials, INDEXING_SCOPE)
-
-    const res = await fetch(INDEXING_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ url: pageUrl, type }),
-    })
-
-    if (res.ok) return { success: true }
-
-    const body = await res.json().catch(() => ({}))
-    return {
-      success: false,
-      error: `Indexing API ${res.status}: ${(body as { error?: { message?: string } }).error?.message || 'erreur inconnue'}`,
-    }
-  } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : 'Indexing API error' }
-  }
-}
 
 /**
  * Exchanges a signed JWT for an access token, per the OAuth 2.0 JWT bearer flow.
- * Cached until shortly before expiry; `fresh` asks Google again (the « Vérifier »
- * button of Paramètres, which tests the account, not the cache).
+ * Never cached: its one caller, the « Vérifier » button of Paramètres, tests the
+ * account itself, and a cached token would prove nothing about it.
  */
 export async function getServiceAccountAccessToken(
   credentials: ServiceAccountCredentials,
   scope: string,
-  { fresh = false } = {},
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000)
-  if (!fresh && cachedToken?.account === credentials.client_email && cachedToken.expiresAt > now) return cachedToken.accessToken
-
   const assertion = await signServiceAccountJwt(credentials, scope, now)
 
   const res = await fetch(GOOGLE_TOKEN_URL, {
@@ -125,14 +67,8 @@ export async function getServiceAccountAccessToken(
     throw new Error(`Google service account auth failed: ${detail}`)
   }
 
-  const token = (data as { access_token?: string; expires_in?: number }).access_token
+  const token = (data as { access_token?: string }).access_token
   if (!token) throw new Error('Google service account auth failed: aucun access_token retourne')
-
-  cachedToken = {
-    account: credentials.client_email,
-    accessToken: token,
-    expiresAt: now + ((data as { expires_in?: number }).expires_in || 3600) - TOKEN_SAFETY_MARGIN_SECONDS,
-  }
 
   return token
 }

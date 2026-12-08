@@ -18,6 +18,7 @@ import {
 import { createFullRagContextBuilder, type RagGenerationContext } from './full-rag-context'
 import { buildExistingAwarenessBlock } from '@/lib/existing/prompt-block'
 import { AUDIT_THRESHOLDS } from '@/lib/pipeline/seo-audit'
+import { MIN_LENGTH_RATIO, boundTargetLength } from '@/lib/pipeline/word-count'
 import type { EditorialAction } from '@/src/core/domain/existing/action'
 import type { InventoryEntry, InventoryFreshness } from '@/src/core/domain/existing/inventory'
 
@@ -387,16 +388,21 @@ function formatLengthPlan(plan: SectionBudget[]): string {
  *
  * The multiplier still applies when there is no brief (a manual run, a site with
  * no SERP evidence): a pillar page genuinely warrants more room than a child one.
+ *
+ * Either way the result stays within the page type's bounds (GEN-3): a brief
+ * planned before them asked 2 800 to 3 500 words of pages whose competitors
+ * run ≈ 1 100, and the page written to that figure was refused as too short.
  */
 export function resolveGenerationLength(
   briefWordCount: number | undefined,
   campaignTargetLength: number,
-  pageTypeMultiplier: number
+  pageTypeMultiplier: number,
+  pageType: PageType
 ): number {
-  if (briefWordCount && briefWordCount >= MIN_CREDIBLE_BRIEF_WORDS) {
-    return Math.round(briefWordCount)
-  }
-  return Math.round(campaignTargetLength * pageTypeMultiplier)
+  const words = briefWordCount && briefWordCount >= MIN_CREDIBLE_BRIEF_WORDS
+    ? briefWordCount
+    : campaignTargetLength * pageTypeMultiplier
+  return boundTargetLength(words, pageType)
 }
 
 /**
@@ -431,7 +437,7 @@ export async function generateSeoPage(opts: PageTypeGenerateOptions): Promise<Ge
   } = opts
 
   const config = PAGE_TYPE_CONFIG[pageType]
-  const adjustedLength = resolveGenerationLength(planBrief?.estimated_word_count, targetLength, config.targetLengthMultiplier)
+  const adjustedLength = resolveGenerationLength(planBrief?.estimated_word_count, targetLength, config.targetLengthMultiplier, pageType)
   const mainKeyword = planBrief?.target_keyword || `${businessType} ${city}`.trim()
   const searchIntent = resolveSearchIntent(planBrief?.search_intent, mainKeyword, pageType)
 
@@ -612,7 +618,8 @@ export function buildUserPrompt(opts: {
   const year = new Date().getFullYear()
   const isoDate = opts.today ?? todayIso()
   const lengthPlan = buildLengthPlan(opts.adjustedLength, opts.requiredSections)
-  const minimumWords = Math.round(opts.adjustedLength * 0.85)
+  // The threshold the check before publication applies, said as it is.
+  const minimumWords = Math.round(opts.adjustedLength * MIN_LENGTH_RATIO)
   // Upper bound stated to the model, kept below the gate's 150% warning so a
   // page that follows the prompt never trips it. The instruction used to be a
   // floor with no ceiling — written when the problem was a model that
@@ -897,6 +904,45 @@ Toutes les autres consignes ci-dessus restent valables.`
 // ─── Normalization ─────────────────────────────────────────────────────────
 
 /**
+ * The model's sources that can become a link: an absolute http(s) address and
+ * words to put it on (GEN-2).
+ *
+ * Kept raw, a source with an empty anchor was rendered as `<a href="…"></a>` at
+ * the foot of the page, and one with an empty URL as `<a href="">` — both
+ * refused as « lien vide » (07-08/12/2026) on a page whose text was fine. The
+ * smart linker trusts this list, so it is cleaned once, here, where the answer
+ * becomes a page.
+ */
+export function usableExternalLinks(raw: unknown): GeneratedSeoPage['externalLinks'] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== 'object') return []
+    const { url, anchor, domain, relevance } = item as Record<string, unknown>
+    const href = typeof url === 'string' ? url.trim() : ''
+    const text = typeof anchor === 'string' ? anchor.trim() : ''
+    const host = httpHost(href)
+    if (!text || !host) return []
+    return [{
+      url: href,
+      anchor: text,
+      domain: typeof domain === 'string' && domain.trim() ? domain.trim() : host,
+      relevance: typeof relevance === 'string' ? relevance.trim() : '',
+    }]
+  })
+}
+
+/** The host of an absolute http(s) URL, or null for anything a browser could not follow. */
+function httpHost(value: string): string | null {
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+    return url.hostname.includes('.') ? url.hostname.replace(/^www\./, '') : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * Turn a parsed model answer into a page, reporting what is missing.
  *
  * The previous version filled every hole with `?? ''`, so a model that skipped
@@ -982,6 +1028,16 @@ export function normalizeResponse(
     }
   }
 
+  const externalLinks = usableExternalLinks(p.externalLinks)
+  const droppedLinks = (Array.isArray(p.externalLinks) ? p.externalLinks.length : 0) - externalLinks.length
+  if (droppedLinks > 0) {
+    anomalies.push({
+      field: 'externalLinks',
+      severity: 'warning',
+      reason: `${droppedLinks} source(s) ecartee(s) : sans adresse http(s) valide ou sans texte d'ancre.`,
+    })
+  }
+
   const faqItems = Array.isArray(p.faqItems) ? p.faqItems : []
   const minFaq = PAGE_TYPE_CONFIG[opts.pageType].minFaq
   if (faqItems.length < minFaq) {
@@ -1058,7 +1114,7 @@ export function normalizeResponse(
     searchIntent,
     anomalies,
     pageType: opts.pageType,
-    externalLinks: Array.isArray(p.externalLinks) ? p.externalLinks : [],
+    externalLinks,
     parentSlug: opts.pillarSlug,
     relatedSlugs: Array.isArray(p.relatedSlugs) ? p.relatedSlugs : [],
     // RAG stats

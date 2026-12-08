@@ -92,7 +92,9 @@ async function measureRankingPages(
           url: result.url,
           host: result.host,
           position: result.position,
-          wordCount: page.wordCount,
+          // The main text, not the body: a competitor's menus and footer are
+          // not the length its article has (GEN-3).
+          wordCount: page.mainWordCount,
           title: page.title || result.title,
           h1: page.h1,
           h2s: page.h2s,

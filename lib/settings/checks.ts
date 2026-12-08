@@ -148,7 +148,7 @@ async function checkIndexing(raw: string): Promise<CheckResult> {
   const account = parseServiceAccount(raw)
   if (!account) return { ok: false, message: 'Ce n’est pas la clé JSON d’un compte de service Google.' }
   try {
-    await getServiceAccountAccessToken(account, INDEXING_SCOPE, { fresh: true })
+    await getServiceAccountAccessToken(account, INDEXING_SCOPE)
   } catch (error) {
     return { ok: false, message: `Google refuse ce compte : ${error instanceof Error ? error.message : String(error)}` }
   }

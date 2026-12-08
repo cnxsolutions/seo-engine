@@ -13,6 +13,7 @@ import {
   hasBlockingAnomaly,
   normalizeResponse,
   resolveSearchIntent,
+  usableExternalLinks,
   type PageTypeGenerateOptions,
 } from './page-types'
 import { frenchLongDate } from './openai'
@@ -170,8 +171,8 @@ describe('buildUserPrompt()', () => {
     expect(prompt).toContain('BUDGET DE LONGUEUR PAR SECTION')
     expect(prompt).toMatch(/- hero : ~\d+ mots/)
     expect(prompt).toContain('RAPPEL FINAL')
-    // 85 % of 1200 — the floor another job enforces after the fact.
-    expect(prompt).toContain('1020 mots')
+    // 70 % of 1200 — the floor the check before publication enforces (GEN-3).
+    expect(prompt).toContain('840 mots')
 
     // The end of a prompt weighs more: the reminder must sit in its last quarter.
     const reminderPosition = prompt.indexOf('RAPPEL FINAL')
@@ -363,29 +364,39 @@ describe('resolveGenerationLength', () => {
   it('honours the brief, because that figure is a SERP measurement', () => {
     // The regression this locks: a query whose ranking pages run ~1 100 words
     // produced a 2 692-word page, because 800 x 2.5 overrode the measurement.
-    expect(resolveGenerationLength(1100, 800, 2.5)).toBe(1100)
+    expect(resolveGenerationLength(1100, 800, 1.0, 'child')).toBe(1100)
   })
 
   it('falls back to campaign x page-type multiplier without a brief', () => {
     // Manual runs and sites with no SERP evidence: a pillar page genuinely
     // warrants more room than a child one.
-    expect(resolveGenerationLength(undefined, 800, 2.5)).toBe(2000)
-    expect(resolveGenerationLength(undefined, 800, 1.0)).toBe(800)
+    expect(resolveGenerationLength(undefined, 800, 2.5, 'pillar')).toBe(2000)
+    expect(resolveGenerationLength(undefined, 800, 1.0, 'child')).toBe(800)
   })
 
   it('ignores an implausibly small brief figure', () => {
     // A malformed plan item or a SERP of directory one-liners must not order a
     // page too thin to rank — exactly what the quality gate exists to stop.
-    expect(resolveGenerationLength(120, 800, 1.5)).toBe(1200)
+    expect(resolveGenerationLength(120, 800, 1.5, 'comparative')).toBe(1200)
   })
 
-  it('keeps a brief figure at the credibility floor', () => {
-    expect(resolveGenerationLength(300, 800, 2.5)).toBe(300)
+  it('keeps a brief figure at the credibility floor, raised to the type minimum', () => {
+    // 300 is still the brief's figure (the campaign would give 1 500), but no
+    // child page is ordered under 600 words.
+    expect(resolveGenerationLength(300, 2000, 1.0, 'child')).toBe(600)
+  })
+
+  it('keeps a brief planned before the bounds within its page type (GEN-3)', () => {
+    // 07-08/12/2026: 2 800 to 3 500 words asked, ≈ 1 700 written, page refused.
+    expect(resolveGenerationLength(3500, 800, 1.0, 'child')).toBe(1500)
+    expect(resolveGenerationLength(2800, 800, 2.5, 'pillar')).toBe(2500)
+    expect(resolveGenerationLength(undefined, 1000, 2.5, 'pillar')).toBe(2500)
+    expect(resolveGenerationLength(undefined, 300, 1.2, 'local_pack')).toBe(500)
   })
 
   it('rounds to whole words', () => {
-    expect(resolveGenerationLength(undefined, 850, 1.8)).toBe(1530)
-    expect(Number.isInteger(resolveGenerationLength(1100.6, 800, 2.5))).toBe(true)
+    expect(resolveGenerationLength(undefined, 850, 1.8, 'comparative')).toBe(1530)
+    expect(Number.isInteger(resolveGenerationLength(1100.6, 800, 2.5, 'child'))).toBe(true)
   })
 })
 
@@ -509,5 +520,39 @@ describe('aucune photo', () => {
   it('ne demande au modele ni photo ni description de photo', () => {
     const prompt = buildPrompt()
     expect(prompt).not.toMatch(/imagePrompt|IMAGES:|photo/i)
+  })
+})
+
+// ─── GEN-2 : sources du modèle ───────────────────────────────────────────────
+
+describe('usableExternalLinks()', () => {
+  const source = { url: 'https://www.service-public.fr/particuliers', anchor: 'droits du consommateur', domain: 'service-public.fr', relevance: 'Source officielle' }
+
+  it('garde une source à l adresse http(s) et au texte d ancre présents', () => {
+    expect(usableExternalLinks([source])).toEqual([source])
+  })
+
+  it('écarte une source sans ancre, sans adresse ou à l adresse inutilisable', () => {
+    expect(usableExternalLinks([
+      { ...source, anchor: '  ' },
+      { ...source, url: '' },
+      { ...source, url: '#' },
+      { ...source, url: '/particuliers' },
+      { ...source, url: 'javascript:alert(1)' },
+      { ...source, url: 'https://localhost/' },
+      null,
+      'https://www.service-public.fr/',
+    ])).toEqual([])
+  })
+
+  it('nettoie les espaces et déduit le domaine absent', () => {
+    expect(usableExternalLinks([{ url: ' https://www.legifrance.gouv.fr/ ', anchor: ' code civil ' }])).toEqual([
+      { url: 'https://www.legifrance.gouv.fr/', anchor: 'code civil', domain: 'legifrance.gouv.fr', relevance: '' },
+    ])
+  })
+
+  it('rend une liste vide pour une réponse qui n en a pas', () => {
+    expect(usableExternalLinks(undefined)).toEqual([])
+    expect(usableExternalLinks({})).toEqual([])
   })
 })

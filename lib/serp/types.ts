@@ -41,6 +41,7 @@ export interface RankingPageMeasurement {
   url: string
   host: string
   position: number
+  /** Words of the main text, menus, header, footer and sidebars left out (GEN-3). */
   wordCount: number
   title: string
   h1: string

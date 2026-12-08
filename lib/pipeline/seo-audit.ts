@@ -43,6 +43,7 @@
 // INVALID_JSON_LD) and reporting them twice would only double the feedback.
 
 import { countWords, stripHtml } from './word-count'
+import { emptyLinkKind } from './internal-links'
 
 // ─── Contract ───────────────────────────────────────────────────────────────
 
@@ -665,16 +666,9 @@ function checkDuplicateParagraphs(page: PageAnalysis, add: Add): void {
 }
 
 function checkEmptyLinks(page: PageAnalysis, add: Add): void {
-  const empty = page.anchors.filter(anchor => {
-    // No href at all is a named anchor (`<a id="faq"></a>`), a jump target and
-    // not a link: there is nothing for a crawler to follow, nor to find empty.
-    if (anchor.href === null) return false
-    const href = anchor.href.trim()
-    const noTarget = href === '' || href === '#'
-    const hasImageText = /<img\b[^>]*\balt\s*=\s*["'][^"']*\S[^"']*["']/i.test(anchor.inner)
-    const noText = stripHtml(anchor.inner).trim() === '' && !hasImageText
-    return noTarget || noText
-  }).length
+  // The same definition the pipeline repairs with (removeEmptyLinks): what
+  // reaches this rule is an empty link the repair step never saw.
+  const empty = page.anchors.filter(anchor => emptyLinkKind(anchor.href, anchor.inner) !== null).length
 
   if (empty > 0) {
     add('EMPTY_LINK', 'seo', 'blocking',

@@ -7,6 +7,8 @@ import { describe, it, expect } from 'vitest'
 import {
   buildKnownPathSet,
   classifyHref,
+  emptyLinkKind,
+  removeEmptyLinks,
   extractInternalHrefs,
   normalizePath,
   pruneUnresolvedInternalLinks,
@@ -172,5 +174,46 @@ describe('extractInternalHrefs', () => {
   it('lists only what has to resolve', () => {
     const html = '<a href="/a">a</a><a href="https://ailleurs.fr">b</a><a href="#c">c</a>'
     expect(extractInternalHrefs(html, SITE)).toEqual(['/a'])
+  })
+})
+
+// ─── GEN-2 : liens vides ─────────────────────────────────────────────────────
+//
+// Refusés le 07-08/12/2026 (« lien vide ») sur des pages dont le texte était
+// bon : un appel à l'action vers `#`, une source sans ancre.
+
+describe('removeEmptyLinks()', () => {
+  it('garde les mots d un lien sans destination', () => {
+    const { html, removed } = removeEmptyLinks('<p>Pour un devis, <a href="#">contactez-nous</a> dès aujourd hui.</p>')
+    expect(html).toBe('<p>Pour un devis, contactez-nous dès aujourd hui.</p>')
+    expect(removed).toBe(1)
+  })
+
+  it('garde la mise en forme d un lien à l adresse vide', () => {
+    const { html } = removeEmptyLinks('<p><a href=""><strong>Appelez</strong> le salon</a>.</p>')
+    expect(html).toBe('<p><strong>Appelez</strong> le salon.</p>')
+  })
+
+  it('retire un lien sans aucun mot', () => {
+    const { html, removed } = removeEmptyLinks('<p>Source : <a href="https://www.service-public.fr/"> </a></p>')
+    expect(html).toBe('<p>Source :  </p>')
+    expect(removed).toBe(1)
+  })
+
+  it('laisse les vrais liens, les ancres nommées et les liens d image', () => {
+    const page = [
+      '<p><a href="https://www.service-public.fr/">service-public.fr</a></p>',
+      '<h2><a id="faq"></a>Questions</h2>',
+      '<p><a href="#faq">Aller à la FAQ</a></p>',
+      '<p><a href="/contact"><img src="x.webp" alt="Nous contacter"></a></p>',
+    ].join('')
+    expect(removeEmptyLinks(page)).toEqual({ html: page, removed: 0 })
+  })
+
+  it('n en laisse aucun que l audit refuserait', () => {
+    const { html } = removeEmptyLinks('<a href="#">a</a><a href="">b</a><a href="/x"></a><a href=" # ">c</a>')
+    const left = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)]
+      .filter((match) => emptyLinkKind(/href="([^"]*)"/.exec(match[1])?.[1] ?? null, match[2]) !== null)
+    expect(left).toEqual([])
   })
 })

@@ -1,6 +1,7 @@
 import OpenAI from 'openai'
 import { generateJson } from './provider'
 import { buildPageSlug } from '@/lib/seo/slug'
+import { MIN_LENGTH_RATIO } from '@/lib/pipeline/word-count'
 import { openAiKey } from '@/lib/settings/values'
 import { OpenAiKeyMissingError } from './availability'
 
@@ -621,7 +622,7 @@ Contraintes critiques :
 7. ${includeEntities ? 'Inclure adresse, horaires, zones desservies et entites metier concretes UNIQUEMENT si elles sont fournies ci-dessus ; sinon rester generique.' : 'Les entites metier peuvent rester legeres si inconnues.'}
 
 RAPPEL FINAL — LONGUEUR : le texte reel de htmlContent (hors balises) doit atteindre AU MOINS
-${words} mots. En dessous de ${Math.round(words * 0.85)} mots, la page est rejetee. Developpe les
+${words} mots. En dessous de ${Math.round(words * MIN_LENGTH_RATIO)} mots, la page est rejetee. Developpe les
 sections trop courtes avec du contenu utile ; ne rallonge jamais par de la repetition ou du remplissage.
 `.trim()
 }
