@@ -212,7 +212,7 @@ Les refus du 07 et du 08/12 relus un par un : trois viennent du code, pas du mod
 | GEN-1 | Le contrôle ne compare **jamais une page à elle-même** : la génération contrôlée (par son identifiant) sort de l'inventaire, en création comme en mise à jour. Le contrôle de la tâche de publication ne passe pas d'intention, retrouve la page dans l'inventaire du site et la juge doublon d'elle-même | refus du 07/12 (page coiffeur Flowyne) ; `lib/pipeline/index.ts:571` (`isComparable`), `lib/scheduler/cron.ts:1201` | ❌ | L11 |
 | GEN-2 | Aucun **lien vide** publié : un lien externe proposé par le modèle sans adresse http(s) valide ou sans texte est écarté avant la mise en page, et le journal le dit | refus « lien vide » du 07–08/12 ; `lib/seo/smart-linking.ts:195` | ❌ | L11 |
 | GEN-3 | La **longueur visée** se mesure sur le texte principal des concurrents (sans menus, en-tête, pied de page ni barres latérales), bornée par type de page ; l'estimation du modèle de planification ne l'emporte plus ; refus sous **70 %** de la cible (85 % aujourd'hui) — § 3.9 | refus du 07–08/12 (2 800 à 3 500 mots visés, ≈ 1 700 écrits) ; décision 34 ; `lib/analyzer/crawler.ts:457`, `lib/planning/brief-plan.ts:1495`, `lib/pipeline/word-count.ts:104` | ❌ | L11 |
-| GEN-4 | Plus d'appel à l'**API Google Indexing** à la publication : Google la réserve aux offres d'emploi et aux diffusions en direct. IndexNow et « Demander l'indexation » (L10) restent ; les identifiants Google aussi (l'inspection d'URL s'en sert) | audit du 08/12 ; `lib/seo/indexing.ts:44`, appelée par `lib/publishing/record.ts:120` | ❌ | L11 |
+| GEN-4 | Plus d'appel à l'**API Google Indexing** à la publication : Google la réserve aux offres d'emploi et aux diffusions en direct. IndexNow et « Demander l'indexation » (L10) restent. Le compte de service Google ne sert plus qu'au bouton « Vérifier » des Paramètres : l'inspection d'URL passe par la connexion Search Console (OAuth), pas par lui | audit du 08/12 ; `lib/seo/indexing.ts:44`, appelée par `lib/publishing/record.ts:120` | ❌ | L11 |
 | GEN-5 | Une page dont le **contrôle plante** n'est plus publiée sans contrôle, ni à la rédaction (`cron.ts:1737` : la page brute partait en ligne) ni juste avant la publication (`cron.ts:1208` : « publishing unchecked ») : elle reste rédigée, avec la cause, et le passage suivant la reprend | audit du 08/12 | ❌ | L11 |
 
 ### SERP — Ce que les gens cherchent, dans chaque page (L12, demandé le 08/12)
@@ -670,7 +670,7 @@ isolation, RLS, transaction), et le parcours complet en recette.
 
 | Élément | Garde | Ajoute |
 |---|---|---|
-| Domaine pur (`src/core/domain/serp/`, nouveau) | — | Cible de longueur et ses bornes ; choix des questions, recherches et suggestions ; vocabulaire du top ; verdict de couverture. Sans réseau ni base, testé seul |
+| Domaine pur (`src/core/domain/serp/`, nouveau) | — | Cible de longueur (ses bornes sont posées au L11 dans `lib/pipeline/word-count.ts`) ; choix des questions, recherches et suggestions ; vocabulaire du top ; verdict de couverture. Sans réseau ni base, testé seul |
 | `lib/serp/fetch.ts` | Client SerpApi, file d'attente, erreurs nommées | Paramètre `engine` (`google` · `bing`) ; lecture des `related_questions` et `related_searches` de Bing |
 | `lib/serp/cache.ts` + migration `030` | 7 jours de fraîcheur, 90 de rétention | Colonne `engine` (`'google'` par défaut, les lignes existantes le restent) ; index unique `(query, locale, engine)` à la place de `(query, locale)` |
 | `lib/serp/evidence.ts`, `lib/analyzer/crawler.ts` | Exploration des 5 premiers, médiane, sections communes | Mots du texte principal ; texte gardé **en mémoire** pour le vocabulaire, jamais en base |
@@ -681,6 +681,17 @@ isolation, RLS, transaction), et le parcours complet en recette.
 | `lib/seo/indexing.ts` | IndexNow, notes de publication | Retrait de l'appel à l'API Google Indexing (GEN-4) ; la route `app/api/indexing` le perd aussi |
 | `app/(dashboard)/sites/[id]/publication/GenerationPanel.tsx` | Le panneau de la page | Fiche de recherche et couverture (SERP-7), aux jetons CNX, sans jargon (« questions traitées », jamais « gate » ni « PAA ») |
 | Données | `generations.page_payload` (JSON) | `searchResearch` et `questionCoverage` dans ce JSON ; aucune colonne (décision 39) |
+
+**Écarts assumés au L11** (08/12) :
+
+- Les bornes de longueur par type (`PAGE_LENGTH_BOUNDS`) vivent dans `lib/pipeline/word-count.ts`, à côté du
+  plancher de 70 % : le plan, la rédaction et le contrôle les lisent déjà là. Le domaine `serp` du L12a les reprend.
+- « Requête racine la plus proche » : celle qui partage le plus de mots avec le mot-clé et le titre du brief, villes
+  exclues (même règle que les suggestions). Un brief qui n'en partage aucun garde sa longueur, ramenée dans les bornes.
+- GEN-2 retire aussi les liens vides écrits dans le texte même (« # », lien sans texte), après le maillage, avec la
+  même définition que la règle du contrôle qui les refuse.
+- GEN-4 : le groupe « Identifiants Google » reste dans les Paramètres, son libellé dit qu'il ne sert plus à
+  l'envoi des pages. Le retirer touche une dizaine de fichiers : lot à part, si on le décide.
 
 **Recette**, sur le Supabase local et le site de démonstration (aucun identifiant de publication) : une page de
 chaque type rédigée à la main, avec une vraie clé SerpApi et une vraie clé d'IA — environ deux recherches et un
@@ -705,7 +716,7 @@ fonctions du domaine se testent sans réseau ; `fetch.ts` et `research.ts` contr
 | Lien « Confidentialité » (traitement de l'e-mail des membres) sur cnx-solutions.fr | RGPD | CNX | L1 |
 | Logo : `cnx-solutions/brand/logo/cnx-mark.svg` et lockups | UX-3 | disponible | L0 |
 | Quota SerpApi suffisant : deux recherches par page en plus des 5 du plan, soit environ 19 par cycle de 7 pages et par campagne, moins le cache | SERP-1 | CNX (« Vérifier » du groupe SerpApi dans Paramètres donne le restant) | avant le merge du L12a |
-| Relevé, en lecture seule, des notes de publication en production (« API Indexing : … », `describeIndexingResult`) : l'API Google Indexing était-elle vraiment appelée, et que répondait-elle ? | GEN-4, recette du L11 | Claude | L11 |
+| Relevé, en lecture seule, des notes de publication en production (« API Indexing : … », `describeIndexingResult`) : l'API Google Indexing était-elle vraiment appelée, et que répondait-elle ? ✅ **Fait le 08/12** : elle était appelée et refusait (« Invalid keyData », la clé du compte de service est illisible) ; 4 des 36 dernières pages publiées portent cette note, la dernière le 08/12 à 08:01 | GEN-4, recette du L11 | Claude | L11 |
 | Migration `030` appliquée en production juste avant le merge du L12a | SERP-2 | CNX, accompagné | L12a |
 
 ---
