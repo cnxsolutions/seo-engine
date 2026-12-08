@@ -15,6 +15,11 @@ Chantier demandé par CNX Solutions le 25/11/2026. Ce document est à valider av
 4. **La DA de CNX**, pour toute valeur visuelle : `cnx-solutions/brand/README.md`,
    `cnx-solutions/wp-content/themes/cnx-solutions/assets/css/theme.css` (jetons `:root`), et
    `cnx-videos/film-presentation/SPEC.md` + `assets/cnx.css` (le registre des films).
+5. **La demande du 08/12/2026** et l'audit qui l'a précédée (« Audit SEO du moteur », 08/12) : que les recherches
+   réellement faites sur Google et Bing (questions « Autres questions posées », recherches associées, suggestions de
+   saisie) soient prises en compte dans chaque page, selon les règles officielles de Google et les pratiques de
+   Semrush ; corriger d'abord les défauts qui font refuser des pages (L11, L12). Code : `origin/main` à `7837e3e`
+   (#62), relevé le 08/12/2026.
 
 En cas d'écart, la demande l'emporte sur ce document, et le thème du site l'emporte sur toute valeur visuelle
 recopiée ici.
@@ -64,6 +69,26 @@ Documents liés : [design.md](design.md) (identité visuelle, composants, écran
 **Conséquences techniques** (YAGNI) : pas de route d'inscription ; pas de rôle au-delà de « membre d'un client » ;
 l'opérateur garde la barrière HTTP Basic actuelle en V1 (décision 7) ; pas de temps réel (un rafraîchissement
 suffit) ; pas de framework i18n (un module de libellés centralisé, comme `lib/publishing/refusal-labels.ts`).
+
+### Extension du 08/12 : la génération et les recherches des clients (L11, L12)
+
+| Élément | Valeur |
+|---|---|
+| Objectif | Chaque page répond aux questions que les gens posent **réellement** sur son mot-clé (Google et Bing), et n'est plus refusée pour un défaut du moteur |
+| Référence figée | `origin/main` `7837e3e` (#62), 08/12/2026 |
+| Constat de départ | Le moteur lit déjà Google (SerpApi) et les suggestions de Google et Bing, mais une fois par plan, sur 5 requêtes construites avec la première commune, et seulement pour choisir les sujets : rien n'en arrive à la rédaction ni au contrôle. Les refus du 07–08/12 viennent de trois défauts du code (longueur gonflée, page comparée à elle-même, lien vide) |
+| Données | Une migration, `030` (le moteur de recherche entre dans la clé du cache `serp_snapshots`). La fiche de recherche et la couverture vivent dans `generations.page_payload` (décision 39) |
+| Coût ajouté | Deux recherches SerpApi par page (Google, Bing), mises en cache 7 jours ; quelques centaines de jetons de consigne |
+
+**Hors périmètre** — les lots C, D et E de l'audit, chacun une demande à part : les pages par ville (plafond, faits
+locaux vérifiés, repli sur les communes de l'Aube) ; les données structurées (Article, fil d'Ariane, avis
+auto-attribués, LocalBusiness) ; la mesure après publication (PageSpeed, Core Web Vitals) ; la **mise à jour des
+pages existantes**, que la décision du 17/10 exclut toujours ; une source de volume de recherche ; d'autres moteurs
+que Google et Bing (décision 40). Le client ne voit toujours aucune donnée SERP brute.
+
+**Conséquences techniques** : le plan ne change pas (ses 5 requêtes racines servent toujours à choisir les sujets) ;
+aucune nouvelle tâche du planificateur, la lecture se fait dans la rédaction existante ; aucune colonne ajoutée à
+`generations`.
 
 ---
 
@@ -177,6 +202,35 @@ acceptées (« Indexing requested »), 12 à 18 s chacune, sans captcha.
 | IDX-4 | Session Google perdue, captcha ou vérification d'identité : **tout s'arrête**, sur tous les sites, jusqu'à ce qu'une personne se reconnecte et relance ; jamais de nouvel essai automatique | décision 28 | ✅ L10a (arrêt, `index_request_session`) ; L10c (bandeau, « Reprendre ») | L10 |
 | IDX-5 | Conteneur `indexer` : Chrome et Playwright, **une seule action** HTTP derrière un jeton, sur le réseau Docker seulement ; session conservée sur le VPS seulement (dossier 700) ; mode « connexion » joignable par tunnel SSH uniquement | décision 32 | ✅ L10b (`indexer/`, compose, CI ; essai de bout en bout le 05/12 : « requested » en 17 à 20 s) | L10b |
 | IDX-6 | Écran Indexation : date de la demande sur chaque page, état de la session Google, bouton « Reprendre » (modale de confirmation) et marche à suivre pour se reconnecter | décision 28 | ✅ L10c (`IndexingStatus.tsx`, `POST /api/indexing/session`) | L10c |
+
+### GEN — Une page refusée l'est pour une vraie raison (L11, demandé le 08/12)
+
+Les refus du 07 et du 08/12 relus un par un : trois viennent du code, pas du modèle.
+
+| ID | Fonctionnalité | Source | État | Lot |
+|---|---|---|---|---|
+| GEN-1 | Le contrôle ne compare **jamais une page à elle-même** : la génération contrôlée (par son identifiant) sort de l'inventaire, en création comme en mise à jour. Le contrôle de la tâche de publication ne passe pas d'intention, retrouve la page dans l'inventaire du site et la juge doublon d'elle-même | refus du 07/12 (page coiffeur Flowyne) ; `lib/pipeline/index.ts:571` (`isComparable`), `lib/scheduler/cron.ts:1201` | ❌ | L11 |
+| GEN-2 | Aucun **lien vide** publié : un lien externe proposé par le modèle sans adresse http(s) valide ou sans texte est écarté avant la mise en page, et le journal le dit | refus « lien vide » du 07–08/12 ; `lib/seo/smart-linking.ts:195` | ❌ | L11 |
+| GEN-3 | La **longueur visée** se mesure sur le texte principal des concurrents (sans menus, en-tête, pied de page ni barres latérales), bornée par type de page ; l'estimation du modèle de planification ne l'emporte plus ; refus sous **70 %** de la cible (85 % aujourd'hui) — § 3.9 | refus du 07–08/12 (2 800 à 3 500 mots visés, ≈ 1 700 écrits) ; décision 34 ; `lib/analyzer/crawler.ts:457`, `lib/planning/brief-plan.ts:1495`, `lib/pipeline/word-count.ts:104` | ❌ | L11 |
+| GEN-4 | Plus d'appel à l'**API Google Indexing** à la publication : Google la réserve aux offres d'emploi et aux diffusions en direct. IndexNow et « Demander l'indexation » (L10) restent ; les identifiants Google aussi (l'inspection d'URL s'en sert) | audit du 08/12 ; `lib/seo/indexing.ts:44`, appelée par `lib/publishing/record.ts:120` | ❌ | L11 |
+| GEN-5 | Une page dont le **contrôle plante** n'est plus publiée sans contrôle, ni à la rédaction (`cron.ts:1737` : la page brute partait en ligne) ni juste avant la publication (`cron.ts:1208` : « publishing unchecked ») : elle reste rédigée, avec la cause, et le passage suivant la reprend | audit du 08/12 | ❌ | L11 |
+
+### SERP — Ce que les gens cherchent, dans chaque page (L12, demandé le 08/12)
+
+Aujourd'hui, le moteur lit Google et les suggestions de Google et Bing une fois par plan, pour choisir les sujets.
+Ce domaine lit, pour **chaque page** et juste avant sa rédaction, ce que Google et Bing montrent sur **son** mot-clé,
+le donne au rédacteur, puis vérifie qu'il en a tenu compte.
+
+| ID | Fonctionnalité | Source | État | Lot |
+|---|---|---|---|---|
+| SERP-1 | **Fiche de recherche** d'une page, lue juste avant sa rédaction, sur son mot-clé final et sa ville : pages de résultats Google et Bing (SerpApi) — questions « Autres questions posées », recherches associées, 10 premiers résultats — ; suggestions de saisie Google et Bing ; texte principal des 5 premiers concurrents — § 3.10 | demande du 08/12, décisions 33, 36 | 🟡 les sources existent (`lib/serp/fetch.ts`, `suggest.ts`, `evidence.ts`), mais par plan et pour Google seul | L12a |
+| SERP-2 | Lectures en cache 7 jours par requête, langue **et moteur** (migration `030`) : une relance ou une page voisine sur la même requête ne coûte rien | — | 🟡 cache Google seul (`lib/serp/cache.ts`) | L12a |
+| SERP-3 | **Vocabulaire du top** : les termes d'un à trois mots présents dans le texte principal d'au moins 3 des 5 concurrents, comme les « mots-clés recommandés » de Semrush ; sans mots vides, noms de villes ni marques des concurrents | pratique Semrush (SEO Writing Assistant) | ❌ | L12a |
+| SERP-4 | **Consigne de rédaction** « Ce que les gens cherchent » : les questions à couvrir (chacune devient un titre ou une entrée de FAQ, la réponse en tête de section), les recherches associées comme sous-thèmes, le vocabulaire à employer naturellement ; la FAQ part des vraies questions avant d'en inventer. Le rédacteur rend, pour chaque question, le titre qui y répond ou le motif de l'écart — § 3.11 | demande du 08/12 | ❌ (seule la trame du plan arrive : `lib/ai/page-types.ts:647`) | L12a |
+| SERP-5 | **Contrôle de couverture** : chaque question est couverte ou écartée avec un motif ; seuil de départ, 2/3 couvertes — § 3.11. **Observé** pendant un cycle complet : mesuré, journalisé, affiché, jamais un refus | décision 35 | ❌ | L12b |
+| SERP-6 | **Révision ciblée** : une page sous le plancher de longueur, ou sous le seuil de couverture une fois la règle bloquante, reçoit seulement les sections manquantes, insérées à leur place ; le reste ne bouge pas. Doublon, titre ou méta trop proches : réécriture complète, comme aujourd'hui — § 3.12 | décision 37 | ❌ (réécriture complète : `buildRevisionBlock`) | L12b |
+| SERP-7 | **Écran de la page** (Publication) : la fiche de recherche (questions et recherches associées de Google et de Bing, vocabulaire, date de lecture) et la couverture (« 5 questions sur 6 traitées », chaque question et son titre, les écarts et leur motif) | demande du 08/12 | ❌ (le plan montre déjà « Ce que les gens tapent » : `components/PlanBriefList.tsx:403`) | L12c |
+| SERP-8 | Après un cycle complet observé : seuil réglé sur les chiffres relevés, puis la couverture **fait refuser** et déclenche la révision ciblée | décision 35 | ❌ | L12d |
 
 ---
 
@@ -333,6 +387,78 @@ l'opérateur de décider, pas au client de deviner.
 | Codes saisis | 10 / 15 min par e-mail et par IP | un code à 6 chiffres se devine ; laisse la place aux fautes de frappe (ajouté au L1) |
 
 Les valeurs sont des constantes nommées du domaine, modifiables en une ligne.
+
+### 3.9 La longueur d'une page (GEN-3, décision 34)
+
+1. **Mesure d'un concurrent** : les mots de son texte principal, c'est-à-dire la page sans `nav`, `header`,
+   `footer`, `aside`, scripts ni styles — la découpe que l'extrait de l'inventaire fait déjà (`stripChrome`,
+   `lib/analyzer/crawler.ts`). Le compte du corps entier reste pour l'inventaire du site, qui en dépend.
+2. **Cible** = médiane des concurrents mesurés, bornée par type de page. Valeurs proposées, constantes nommées du
+   domaine :
+
+   | Type | Cible au moins | Cible au plus |
+   |---|---|---|
+   | Pilier | 1 200 | 2 500 |
+   | Fille | 600 | 1 500 |
+   | Comparatif, alternative | 800 | 1 800 |
+   | Pack local | 500 | 1 200 |
+
+3. **D'où vient la médiane** : au L11, de la requête racine du plan la plus proche du sujet ; l'estimation du modèle
+   de planification est ramenée dans ces bornes, et à 120 % de cette médiane au plus. Dès le L12a, de la fiche de
+   recherche de la page elle-même, sur son propre mot-clé.
+4. **Sans mesure** (aucun concurrent lisible) : longueur de la campagne × multiplicateur du type (règle actuelle,
+   `resolveGenerationLength`), dans les mêmes bornes.
+5. **Refus sous 70 %** de la cible (`MIN_LENGTH_RATIO`, 0,85 aujourd'hui). Au-dessus de 150 %, rien ne change.
+   Google ne fixe aucune longueur : le plancher sert à écarter une page manifestement incomplète, pas à imposer un
+   volume.
+
+### 3.10 La fiche de recherche d'une page (SERP-1 à SERP-3, décisions 33, 36)
+
+- **Quand** : dans la rédaction d'une page, juste avant l'appel au modèle. Pour une page planifiée, une demande de
+  client et une relance (IA-5) : un seul endroit, toujours sur ce qui va être écrit.
+- **Sur quoi** : le `target_keyword` du brief, avec la ville **de la page** quand la campagne est locale et que le
+  mot-clé ne la contient pas. Même règle que `rootQueries`, mais avec la ville de la page et non la première commune.
+- **Ce qui est lu** : une recherche Google et une recherche Bing (SerpApi, payantes) ; les suggestions de Google et
+  Bing (gratuites) ; les 5 premiers résultats Google hors site du client, explorés comme aujourd'hui
+  (`buildSerpEvidence`). Cache de 7 jours par requête, langue et moteur.
+- **Ce qui entre dans la consigne**, plafonné par des constantes nommées : jusqu'à **6 questions** (Google d'abord,
+  puis Bing, dédoublonnées sans casse ni accents), **8 recherches associées**, **15 termes** de vocabulaire,
+  **8 suggestions**. Une question qui nomme une autre commune de la campagne est retirée avant la consigne.
+- **Quand la lecture échoue** (clé absente, quota épuisé, panne, réponse vide) : la page s'écrit comme aujourd'hui,
+  sans bloc ni contrôle de couverture, et la fiche porte la cause, que l'écran montre. **Une page n'est jamais bloquée
+  parce que Google ou Bing n'ont pas répondu.** Google répond et Bing non : la fiche se fait avec Google seul.
+- **Où elle vit** : `generations.page_payload.searchResearch` (JSON). La page garde la preuve de ce qu'on lui a
+  demandé, et l'écran la lit sans nouvelle lecture.
+
+### 3.11 La couverture des questions (SERP-4, SERP-5, SERP-8, décision 35)
+
+- Le rédacteur rend, dans sa réponse JSON, `questionCoverage` : pour chaque question de la consigne, soit le titre
+  qui y répond, soit un motif d'écart (question hors sujet, autre ville, marque d'un concurrent, information que le
+  site n'a pas).
+- **Couverte** : le titre déclaré existe dans la page (H2, H3 ou question de FAQ), il partage au moins un mot
+  significatif avec la question (mots vides, villes et nom du client retirés), et la section qui le suit compte au
+  moins 40 mots (pour une FAQ : sa réponse).
+- **Écartée** : un motif non vide. Une question ni couverte ni écartée compte comme **manquante**.
+- **Seuil de départ** : au moins 2/3 des questions couvertes, et au plus 1/3 écartées. Moins de 3 questions lues :
+  aucune règle (rien de significatif à mesurer).
+- **Mode** : observé au premier cycle complet de chaque campagne en service (mesure, journal, écran, aucun refus) ;
+  puis le L12d règle le seuil sur les chiffres relevés et rend la règle bloquante (décision 38). Fonctions pures du
+  domaine, testées sans réseau.
+
+### 3.12 La révision ciblée (SERP-6, décision 37)
+
+- **Ce qui la déclenche** : une longueur sous le plancher (dès le L12b) ; une couverture sous le seuil (dès que la
+  règle bloque, L12d). Doublon, titre ou méta trop proches, cannibalisation : réécriture complète, comme aujourd'hui
+  (`buildRevisionBlock`).
+- **Ce que reçoit le modèle** : la page entière et la liste des manques, en français et précise (« La question
+  "Combien coûte… ?" n'a pas de section : ajoute un H2 qui y répond », « Il manque environ 400 mots : développe les
+  sections X et Y »). Il rend seulement les sections à ajouter, chacune avec le titre après lequel l'insérer.
+- **Ce qui suit** : les sections sont insérées à leur place (avant la FAQ si le titre est introuvable), puis la page
+  repasse **tout** le contrôle, pas seulement le motif : une insertion peut créer un titre en double ou alourdir la
+  densité du mot-clé.
+- **Budget** : la révision ciblée compte comme une tentative, dans le budget actuel (deux de plus après la première,
+  `cron.ts:1477`). Réponse inexploitable (JSON invalide, aucune section) : la tentative suivante est une réécriture
+  complète.
 
 ---
 
@@ -540,6 +666,28 @@ isolation, RLS, transaction), et le parcours complet en recette.
 | `.env.local` | Pointe sur le local (URL et clés données par `npx supabase status`). Les accès à la production vivent dans un fichier séparé, ignoré par git, que seuls les scripts de migration lisent, et seulement avec `--prod` (décision 19) |
 | Ce que le planificateur peut faire en local | Rien chez un vrai client : les sites de démonstration n'ont aucun identifiant de publication et les campagnes sont inactives. Une génération de test se lance à la main, et coûte des jetons d'IA réels |
 
+### 4.9 L11 et L12 : ce qu'on garde, ce qu'on ajoute
+
+| Élément | Garde | Ajoute |
+|---|---|---|
+| Domaine pur (`src/core/domain/serp/`, nouveau) | — | Cible de longueur et ses bornes ; choix des questions, recherches et suggestions ; vocabulaire du top ; verdict de couverture. Sans réseau ni base, testé seul |
+| `lib/serp/fetch.ts` | Client SerpApi, file d'attente, erreurs nommées | Paramètre `engine` (`google` · `bing`) ; lecture des `related_questions` et `related_searches` de Bing |
+| `lib/serp/cache.ts` + migration `030` | 7 jours de fraîcheur, 90 de rétention | Colonne `engine` (`'google'` par défaut, les lignes existantes le restent) ; index unique `(query, locale, engine)` à la place de `(query, locale)` |
+| `lib/serp/evidence.ts`, `lib/analyzer/crawler.ts` | Exploration des 5 premiers, médiane, sections communes | Mots du texte principal ; texte gardé **en mémoire** pour le vocabulaire, jamais en base |
+| `lib/serp/research.ts` (nouveau, service) | — | Compose la fiche d'une page à partir des modules ci-dessus ; ne lève jamais d'erreur (§ 3.10) |
+| `lib/ai/page-types.ts` | Brief, consignes de contrôle, réécriture pour doublon | Bloc « Ce que les gens cherchent » ; champ `questionCoverage` dans la réponse ; consigne de révision ciblée |
+| `lib/pipeline/` | Mesure, maillage, contrôle, doublons | Inventaire sans la page contrôlée (GEN-1) ; liens vides écartés (GEN-2) ; plancher à 70 % (GEN-3) ; couverture observée puis bloquante (SERP-5, SERP-8) ; insertion des sections révisées (SERP-6) |
+| `lib/scheduler/cron.ts` | Tentatives, refus enregistrés, file de publication | Fiche lue avant `generateSeoPage` ; contrôle planté → page gardée au lieu de publiée (GEN-5) |
+| `lib/seo/indexing.ts` | IndexNow, notes de publication | Retrait de l'appel à l'API Google Indexing (GEN-4) ; la route `app/api/indexing` le perd aussi |
+| `app/(dashboard)/sites/[id]/publication/GenerationPanel.tsx` | Le panneau de la page | Fiche de recherche et couverture (SERP-7), aux jetons CNX, sans jargon (« questions traitées », jamais « gate » ni « PAA ») |
+| Données | `generations.page_payload` (JSON) | `searchResearch` et `questionCoverage` dans ce JSON ; aucune colonne (décision 39) |
+
+**Recette**, sur le Supabase local et le site de démonstration (aucun identifiant de publication) : une page de
+chaque type rédigée à la main, avec une vraie clé SerpApi et une vraie clé d'IA — environ deux recherches et un
+appel de modèle par page, coût réel. On vérifie la fiche (Google et Bing), la consigne envoyée, la couverture
+rendue, une révision ciblée provoquée (cible relevée pour l'essai), puis l'écran à 375 px et à 1 440 px. Les
+fonctions du domaine se testent sans réseau ; `fetch.ts` et `research.ts` contre des réponses SerpApi enregistrées.
+
 ---
 
 ## 5. Ce qu'il faut obtenir
@@ -556,6 +704,9 @@ isolation, RLS, transaction), et le parcours complet en recette.
 | Relecture des libellés de verdict et des textes de l'espace | ton CNX, aucune promesse intenable | CNX | L3 |
 | Lien « Confidentialité » (traitement de l'e-mail des membres) sur cnx-solutions.fr | RGPD | CNX | L1 |
 | Logo : `cnx-solutions/brand/logo/cnx-mark.svg` et lockups | UX-3 | disponible | L0 |
+| Quota SerpApi suffisant : deux recherches par page en plus des 5 du plan, soit environ 19 par cycle de 7 pages et par campagne, moins le cache | SERP-1 | CNX (« Vérifier » du groupe SerpApi dans Paramètres donne le restant) | avant le merge du L12a |
+| Relevé, en lecture seule, des notes de publication en production (« API Indexing : … », `describeIndexingResult`) : l'API Google Indexing était-elle vraiment appelée, et que répondait-elle ? | GEN-4, recette du L11 | Claude | L11 |
+| Migration `030` appliquée en production juste avant le merge du L12a | SERP-2 | CNX, accompagné | L12a |
 
 ---
 
@@ -577,6 +728,11 @@ Ordonnés par **risque** (sécurité d'abord, planificateur ensuite), puis par *
 | **L8** | Paramètres de l'outil : e-mails, clés d'IA, SerpApi et identifiants Google modifiables depuis l'outil, chiffrés en base, le serveur en secours, avec leurs boutons de vérification | CFG-1 à CFG-6 | L7 | S · 2 j — ✅ L8 (#51), migration 028 |
 | **L9** | IA de secours : Claude prend le relais des tâches de fond quand OpenAI ne répond pas ; l'analyse faite sans IA le dit ; extraction des mots-clés réparée | IA-1 à IA-3 | L8 | S · 1 j — ✅ L9 (#53) |
 | **L10** | Demande d'indexation automatique, en trois PR : **L10a** migration `029`, règles, tâche et cron, inactive tant que `INDEXER_URL` manque ; **L10b** conteneur `indexer` (Chrome, Playwright, une action HTTP, mode connexion par tunnel SSH), construit par la CI et ajouté au compose ; **L10c** écran Indexation (dates de demande, état de la session, « Reprendre ») | IDX-1 à IDX-6 | — | M · 3 j — ✅ L10a (#59, migration 029), L10b (#60), L10c (#61) |
+| **L11** | Génération corrigée, une PR : jamais comparée à elle-même, liens vides écartés, longueur sur la médiane du texte principal (bornes, plancher 70 %), API Google Indexing retirée, page gardée quand le contrôle plante | GEN-1 à GEN-5 | — | S · 2-3 j |
+| **L12a** | Fiche de recherche et consigne : Google et Bing sur le mot-clé final et la ville de la page (migration `030`), vocabulaire du top, bloc « Ce que les gens cherchent », couverture rendue par le rédacteur et rangée avec la page ; longueur calée sur les concurrents de la page | SERP-1 à SERP-4 | L11 | M · 3-4 j |
+| **L12b** | Couverture contrôlée en mode observé ; révision ciblée (longueur dès maintenant, questions au L12d) | SERP-5, SERP-6 | L12a | M · 3 j |
+| **L12c** | Écran de la page : fiche de recherche et couverture | SERP-7 | L12a | S · 1-2 j |
+| **L12d** | Après un cycle complet observé (environ 14 jours) : chiffres relevés et joints à la PR, seuil ajusté, couverture bloquante | SERP-8 | L12b, L12c, un cycle | XS · ½ j |
 
 **Après la V1** : relecture des pages par le client avant publication, connexion opérateur par compte (fin de la
 barrière Basic), « voir comme le client » pour le support, mode sombre.
@@ -584,11 +740,14 @@ barrière Basic), « voir comme le client » pour le support, mode sombre.
 **Ce qu'on coupe si le délai serre** : L6 se livre par écran, dans l'ordre d'usage ; L7 attend (l'espace client
 suffit à informer) ; l'envoi de plusieurs mots-clés d'un coup et la date souhaitée (KW-1) passent après la V1 ;
 ESP-3 se réduit à une liste sans détail ; ESP-5 se réduit aux deux chiffres et à la courbe (les classements de
-pages et de recherches attendent).
+pages et de recherches attendent). Pour L11-L12 : le vocabulaire du top (SERP-3), le plus long à régler, passe
+après ; L12c se réduit au chiffre « 5 questions sur 6 traitées », sans le détail.
 
 **Ce qui ne se coupe jamais** : le cloisonnement et ses tests (ACC-3, QA-2) ; la vérification RLS (QA-1) ; la
 barrière fermée par défaut ; la transaction de `swap_plan_item` ; l'instance unique ; le Supabase local et les
-tests d'intégration (QA-6, QA-7) ; aucun secret ni jargon dans ce que voit le client ; le contraste AA.
+tests d'intégration (QA-6, QA-7) ; aucun secret ni jargon dans ce que voit le client ; le contraste AA. Pour
+L11-L12 : aucune page publiée sans contrôle (GEN-5) ; une page jamais bloquée parce que Google ou Bing n'ont pas
+répondu (§ 3.10) ; le cycle observé avant que la couverture fasse refuser (décision 35).
 
 ---
 
@@ -630,6 +789,15 @@ Une recommandation non contestée s'applique par défaut. Une décision tranché
 | 30 | Combien ? | ✅ **3 par site et par jour** au plus, une même page au plus une fois tous les 14 jours (décidé le 05/12) |
 | 31 | Quand ? | ✅ **En journée, étalé** : 10 h, 14 h et 17 h 30, chaque passage décalé de 0 à 20 min, une demande par site et par passage (décidé le 05/12) |
 | 32 | Où tourne Chrome ? | Dans un conteneur à part, `indexer`, qui n'expose qu'**une action** (« demander l'indexation de ce lien ») sur le réseau Docker, derrière un jeton : jamais le navigateur lui-même, connecté au compte Google principal. L'image de l'application ne grossit pas |
+| 33 | Quand le moteur lit-il Google et Bing pour une page ? | ✅ **Juste avant la rédaction**, sur le mot-clé final et la ville de la page ; le plan garde ses 5 requêtes racines pour choisir les sujets (décidé le 08/12) |
+| 34 | Comment fixer la longueur d'une page ? | ✅ **Médiane du texte principal des concurrents**, bornée par type de page, refus sous **70 %** de la cible (décidé le 08/12) |
+| 35 | Une page qui ne couvre pas les questions réellement posées est-elle refusée ? | ✅ **Observée pendant un cycle complet, puis bloquante**, seuil réglé sur les chiffres relevés (décidé le 08/12) |
+| 36 | Bing : suggestions seulement, ou aussi sa page de résultats ? | ✅ **Aussi sa page de résultats** (questions et recherches associées) : demandée le 08/12 (« Google, Bing ou autre »). Une recherche SerpApi de plus par page |
+| 37 | Comment corriger une page refusée ? | ✅ **Réviser la seule partie en cause** (longueur, question non couverte) ; réécriture complète pour un doublon (décidé le 08/12) |
+| 38 | La bascule de « observé » à « bloquant » : variable du serveur ou code ? | **Code** : une constante du domaine, changée par la PR du L12d, qui porte les chiffres du cycle observé. La variable `SEO_DUPLICATE_GATE` existe parce qu'un doublon devait pouvoir repasser en observation sans déployer ; ici la bascule est une décision unique, tracée dans l'historique |
+| 39 | Où ranger la fiche de recherche et la couverture ? | Dans `generations.page_payload` (JSON) : aucune colonne, aucune autre migration que `030`. Une colonne viendra le jour où l'on voudra des statistiques de couverture par site |
+| 40 | « Ou autre » : d'autres moteurs ou surfaces (aperçus IA de Google, autres moteurs) ? | **Pas dans ce chantier** : Google et Bing d'abord. Google indique que ses aperçus IA ne demandent rien de plus que les bonnes pratiques habituelles, que ce chantier renforce |
+| 41 | Livraison de ces documents | Branche `docs/cadrage-L11-L12` (créée depuis `main` le 08/12), PR « docs: cadrage L11-L12 » après validation |
 
 ---
 
@@ -663,3 +831,14 @@ Une recommandation non contestée s'applique par défaut. Une décision tranché
 | La session Google expire | Reconnue (`login_required`) : tout s'arrête et l'écran le dit (L10c) ; reconnexion en cinq minutes par tunnel SSH, sans port ouvert |
 | Google change l'écran de Search Console | Une page sans bouton reconnu passe en `not_offered` et attend 14 jours ; le reste du moteur n'en dépend pas ; libellés reconnus en français et en anglais |
 | La session Google (profil Chrome) fuit | Sur le VPS seulement, dossier 700 ; jamais dans le dépôt, l'image ou GitHub ; le conteneur n'expose ni port publié ni le pilotage de Chrome, une seule action derrière un jeton |
+| La lecture de Google et Bing allonge la rédaction d'une page | Deux recherches, espacées par la file de `lib/serp/fetch.ts`, et 5 explorations par trois : quelques dizaines de secondes, dans une tâche de fond ; cache de 7 jours |
+| Quota SerpApi épuisé en cours de cycle | La page s'écrit sans fiche, jamais bloquée (§ 3.10) ; l'écran et le journal disent pourquoi ; « Vérifier » dans Paramètres donne le restant ; quota relevé avant le merge du L12a (§ 5) |
+| Le rédacteur déclare couverte une question qu'il n'a pas traitée | Le contrôle vérifie le titre dans la page, un mot commun et une section non vide ; le cycle observé mesure l'écart avant que la règle fasse refuser |
+| Les questions et le vocabulaire poussent au bourrage de mots-clés | Consigne d'emploi naturel, jamais de liste à recopier ; les contrôles de densité existants (`keywordDensityMax`) restent bloquants |
+| La consigne grossit et coûte plus de jetons | Bloc plafonné (6 questions, 8 recherches associées, 15 termes, 8 suggestions) : quelques centaines de jetons par page |
+| La révision ciblée casse la structure de la page (titre en double, hiérarchie sautée) | La page révisée repasse tout le contrôle ; réponse inexploitable → réécriture complète à la tentative suivante (§ 3.12) |
+| Le plancher à 70 % laisse passer des pages trop courtes | La cible vient de concurrents réels, dans des bornes par type ; la couverture des questions mesure le fond ; Google ne fixe aucune longueur |
+| Un contrôle qui plante à chaque passage garde une page indéfiniment | Le contrôle ne coûte aucun appel de modèle ; chaque plantage est journalisé avec sa cause et visible à l'écran de la page ; c'est un bug à corriger, jamais une raison de publier sans contrôle |
+| Retirer l'API Google Indexing ralentit l'indexation | Elle n'était pas autorisée pour ces pages ; IndexNow, le plan du site et « Demander l'indexation » (L10) restent |
+| Migration `030` : entre son application et le déploiement, l'ancien code n'écrit plus dans le cache SERP | Quelques minutes : l'écriture du cache échoue sans bruit (`writeCache`) et la lecture n'en dépend pas ; appliquée juste avant le merge |
+| SerpApi change la forme de sa réponse Bing | Lecture défensive comme pour Google (champs absents → listes vides) ; réponses enregistrées dans les tests ; Bing absent → fiche Google seule |
