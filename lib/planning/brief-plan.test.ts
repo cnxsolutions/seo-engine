@@ -17,6 +17,7 @@ import type { GscPlanningSignals } from '@/lib/google/performance'
 import type { InventoryEntry, SiteInventory } from '@/src/core/domain/existing/inventory'
 import type { Campaign, PlanItemBrief } from '@/lib/types'
 import {
+  alignWordCountsWithSerp,
   attachSearchEvidence,
   buildPrompt,
   decideForSlot,
@@ -618,5 +619,65 @@ describe('page ecrite a la main : son titre vise deja le sujet seme', () => {
   it('laisse passer la page de Sainte-Savine', () => {
     const subject = decide(slot({ target_keyword: 'plombier', target_city: 'Sainte-Savine' }), inventory([handWritten]))
     expect(subject.avoid).toBeNull()
+  })
+})
+
+// ─── GEN-3 : la longueur commandee ──────────────────────────────────────────
+//
+// 07-08/12/2026 : le modele de planification demandait 2 800 a 3 500 mots la ou
+// les pages qui se positionnent en comptaient ≈ 1 100 ; la page ecrite (≈ 1 700)
+// etait refusee comme trop courte.
+
+describe('longueur commandee par le plan (GEN-3)', () => {
+  const evidence = (query: string, medianWordCount: number | null) => ({
+    query, fetchedAt: '2026-12-08', competitors: [], relatedSearches: [], peopleAlsoAsk: [],
+    medianWordCount, commonSections: [], faqShare: 0,
+  })
+
+  it("ramene l'estimation du modele dans les bornes du type de page", () => {
+    const site = inventory([])
+    const [long, short, text] = normalize(
+      [decide(slot(), site), decide(slot({ target_keyword: 'plombier pas cher' }), site), decide(slot({ target_keyword: 'plombier urgence' }), site)],
+      [
+        { target_keyword: 'plombier troyes', estimated_word_count: 3500 },
+        { target_keyword: 'plombier pas cher troyes', estimated_word_count: 250 },
+        { target_keyword: 'plombier urgence troyes', estimated_word_count: 'environ 1500' as unknown as number },
+      ],
+      site
+    )
+
+    expect(long.estimated_word_count).toBe(1500)
+    expect(short.estimated_word_count).toBe(600)
+    // Pas un nombre : la longueur de la campagne (900) pour une page fille.
+    expect(text.estimated_word_count).toBe(900)
+  })
+
+  it('plafonne a 120 % de la mediane mesuree sur la requete racine la plus proche', () => {
+    const [plombier, chauffage] = alignWordCountsWithSerp(
+      [
+        { id: 'a', page_type: 'child', target_keyword: 'plombier urgence troyes', proposed_title: '', estimated_word_count: 1500, action: { kind: 'create' } },
+        { id: 'b', page_type: 'pillar', target_keyword: 'chauffagiste troyes', proposed_title: '', estimated_word_count: 2500, action: { kind: 'create' } },
+      ] as unknown as PlanItemBrief[],
+      { serpEvidence: [evidence('plombier troyes', 1100), evidence('chauffagiste troyes', 700)], cityTokens: CITY_TOKENS }
+    )
+
+    expect(plombier.estimated_word_count).toBe(1320)
+    // 120 % de 700 = 840, mais aucun pilier sous 1 200 mots.
+    expect(chauffage.estimated_word_count).toBe(1200)
+  })
+
+  it("laisse sa longueur au brief qu'aucune mesure ne concerne, et ne rallonge jamais", () => {
+    const [unrelated, shorter, skipped] = alignWordCountsWithSerp(
+      [
+        { id: 'a', page_type: 'child', target_keyword: 'electricien troyes', proposed_title: 'Électricien à Troyes', estimated_word_count: 1400, action: { kind: 'create' } },
+        { id: 'b', page_type: 'child', target_keyword: 'plombier troyes', proposed_title: '', estimated_word_count: 800, action: { kind: 'create' } },
+        { id: 'c', page_type: 'child', target_keyword: 'plombier troyes', proposed_title: '', estimated_word_count: 0, action: { kind: 'skip', reasons: ['deja porte'] } },
+      ] as unknown as PlanItemBrief[],
+      { serpEvidence: [evidence('plombier troyes', 1100), evidence('plombier sainte-savine', null)], cityTokens: CITY_TOKENS }
+    )
+
+    expect(unrelated.estimated_word_count).toBe(1400)
+    expect(shorter.estimated_word_count).toBe(800)
+    expect(skipped.estimated_word_count).toBe(0)
   })
 })

@@ -29,6 +29,14 @@ export interface CrawledPage {
   h1: string
   h2s: string[]
   wordCount: number
+  /**
+   * Words of the main text alone: no navigation, header, footer or sidebar.
+   *
+   * What a competitor's length means (GEN-3). Counting the whole body measured
+   * menus and footers as prose, and a SERP median built on it asked pages longer
+   * than anything that ranks. `wordCount` stays the inventory's figure.
+   */
+  mainWordCount: number
   internalLinks: string[]
   externalLinks: string[]
   images: { src: string; alt: string }[]
@@ -459,10 +467,12 @@ function parsePage(html: string, url: string, baseUrl: string): CrawledPage {
   const bodyText = htmlToPlainText(bodyHtml)
   const wordCount = bodyText.split(/\s+/).filter(Boolean).length
 
-  // The excerpt drops navigation, header, footer and asides on top of that:
-  // every page of a site shares them, and embedding them makes every page look
-  // like every other one.
-  const textExcerpt = htmlToPlainText(stripChrome(bodyHtml)).slice(0, CONTENT_EXCERPT_MAX_CHARS)
+  // The excerpt and the main word count drop navigation, header, footer and
+  // asides on top of that: every page of a site shares them, and embedding them
+  // makes every page look like every other one.
+  const mainText = htmlToPlainText(stripChrome(bodyHtml))
+  const mainWordCount = mainText.split(/\s+/).filter(Boolean).length
+  const textExcerpt = mainText.slice(0, CONTENT_EXCERPT_MAX_CHARS)
 
   // Links
   const allLinks = extractLinks(html)
@@ -505,6 +515,7 @@ function parsePage(html: string, url: string, baseUrl: string): CrawledPage {
     h1: stripTags(h1),
     h2s: h2s.map(stripTags),
     wordCount,
+    mainWordCount,
     internalLinks: [...new Set(internalLinks)].slice(0, 20),
     externalLinks: [...new Set(externalLinks)].slice(0, 10),
     images,

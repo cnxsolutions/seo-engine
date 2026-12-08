@@ -12,6 +12,8 @@
 // Everything here is pure. The set of existing paths is read from the database
 // by the caller (see repository.ts) and handed in.
 
+import { stripHtml } from './word-count'
+
 export type HrefKind = 'internal' | 'external' | 'ignored'
 
 export interface ClassifiedHref {
@@ -137,6 +139,48 @@ function readHref(attributes: string): string | null {
 /** Inner text of an anchor, so unwrapping a dead link keeps the sentence intact. */
 function anchorText(inner: string): string {
   return inner.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+}
+
+// ─── Empty links (GEN-2) ────────────────────────────────────────────────────
+
+/**
+ * Why a link is empty, or null when it is a real link.
+ *
+ * ONE definition for the audit rule that refuses (EMPTY_LINK, seo-audit.ts) and
+ * for the step that repairs (`removeEmptyLinks`): two copies would drift, and a
+ * page would be repaired to one meaning of « vide » and refused by the other.
+ * No href at all is a named anchor (`<a id="faq"></a>`), a jump target with
+ * nothing to follow: never empty.
+ */
+export function emptyLinkKind(href: string | null, inner: string): 'no-target' | 'no-text' | null {
+  if (href === null) return null
+  const target = href.trim()
+  if (target === '' || target === '#') return 'no-target'
+  const hasImageText = /<img\b[^>]*\balt\s*=\s*["'][^"']*\S[^"']*["']/i.test(inner)
+  return stripHtml(inner).trim() === '' && !hasImageText ? 'no-text' : null
+}
+
+/**
+ * Remove the links the audit would refuse as empty (GEN-2).
+ *
+ * The model writes them itself — a call to action pointing at `#`, a source with
+ * no anchor — and the page was refused for them (« lien vide », 07-08/12/2026)
+ * although nothing about its content was wrong. A link with no destination keeps
+ * its words, since the sentence was written around them; a link with no words
+ * keeps nothing but its spacing.
+ */
+export function removeEmptyLinks(html: string): { html: string; removed: number } {
+  let removed = 0
+  const cleaned = (html || '').replace(
+    /<a\b([^>]*)>([\s\S]*?)<\/a>/gi,
+    (match, attributes: string, inner: string) => {
+      const kind = emptyLinkKind(readHref(attributes), inner)
+      if (kind === null) return match
+      removed++
+      return kind === 'no-target' ? inner : inner.replace(/<[^>]+>/g, '')
+    }
+  )
+  return { html: cleaned, removed }
 }
 
 /**

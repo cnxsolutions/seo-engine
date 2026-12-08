@@ -9,6 +9,7 @@ import {
 } from '@/lib/google/performance'
 import { queryTokens } from '@/lib/google/query-match'
 import { buildSerpEvidence, type SerpEvidence } from '@/lib/serp'
+import { boundTargetLength } from '@/lib/pipeline/word-count'
 import { fetchSuggestionsFor, type QuerySuggestions } from '@/lib/serp/suggest'
 import { loadSiteInventory } from '@/lib/existing/inventory'
 import { generateEditorialCalendar } from '@/lib/scheduler/editorial'
@@ -351,9 +352,12 @@ export async function writePlanBriefs(
         departments,
       })
 
-  const items = attachSearchEvidence(
-    normalizeBriefs({ subjects, rawItems, campaign, takenPaths: knowledge.takenPaths, inventory, signals, existingKeywords, departments }),
-    { suggestions, serpEvidence, cityTokens: knowledge.cityTokens }
+  const items = alignWordCountsWithSerp(
+    attachSearchEvidence(
+      normalizeBriefs({ subjects, rawItems, campaign, takenPaths: knowledge.takenPaths, inventory, signals, existingKeywords, departments }),
+      { suggestions, serpEvidence, cityTokens: knowledge.cityTokens }
+    ),
+    { serpEvidence, cityTokens: knowledge.cityTokens }
   )
 
   // Le modele a pu rendre un sujet qui ne se distingue pas de la page a eviter,
@@ -715,16 +719,14 @@ export function attachSearchEvidence(
   items: PlanItemBrief[],
   evidence: { suggestions: readonly QuerySuggestions[]; serpEvidence: readonly SerpEvidence[]; cityTokens: readonly string[] }
 ): PlanItemBrief[] {
-  const cityWords = new Set(evidence.cityTokens.flatMap((city) => queryTokens(city)))
+  const cityWords = cityWordsOf(evidence.cityTokens)
   const suggestions = dedupe(evidence.suggestions.flatMap((entry) => [...entry.google, ...entry.bing]))
   const questions = dedupe(evidence.serpEvidence.flatMap((entry) => entry.peopleAlsoAsk))
   if (suggestions.length === 0 && questions.length === 0) return items
 
   return items.map((item) => {
     if (item.action?.kind === 'skip') return item
-    const words = new Set(
-      [...queryTokens(item.target_keyword), ...queryTokens(item.proposed_title)].filter((word) => !cityWords.has(word))
-    )
+    const words = subjectWords(item, cityWords)
     const rank = (lines: string[], limit: number) =>
       lines
         .map((line) => ({ line, score: queryTokens(line).filter((word) => words.has(word)).length }))
@@ -741,6 +743,59 @@ export function attachSearchEvidence(
       ...(peopleAlsoAsk.length > 0 ? { people_also_ask: peopleAlsoAsk } : {}),
     }
   })
+}
+
+/**
+ * Room a planned length may take above the competitors' median (GEN-3). The
+ * prompt already asks the planning model to stay within 20 % of it; this is
+ * where that is held instead of hoped for.
+ */
+export const SERP_MEDIAN_HEADROOM = 1.2
+
+/**
+ * Each brief's length, capped at 120 % of the median measured on the root query
+ * closest to its subject (GEN-3, décision 34).
+ *
+ * The planning model was shown that median and told to stay within 20 % of it;
+ * on 07-08/12/2026 it asked 2 800 to 3 500 words where the ranking pages ran
+ * ≈ 1 100, and the pages written were refused as too short. Closest = the root
+ * query sharing the most words with the brief's keyword and title, city names
+ * left out as in `attachSearchEvidence`. A brief that shares none keeps its
+ * length: no measurement concerns it. From L12a the median comes from the
+ * page's own keyword.
+ */
+export function alignWordCountsWithSerp(
+  items: PlanItemBrief[],
+  evidence: { serpEvidence: readonly SerpEvidence[]; cityTokens: readonly string[] }
+): PlanItemBrief[] {
+  const measured = evidence.serpEvidence.filter((entry) => (entry.medianWordCount ?? 0) > 0)
+  if (measured.length === 0) return items
+  const cityWords = cityWordsOf(evidence.cityTokens)
+
+  return items.map((item) => {
+    if (item.action?.kind === 'skip') return item
+    const words = subjectWords(item, cityWords)
+    let closest: { median: number; score: number } | null = null
+    for (const entry of measured) {
+      const score = queryTokens(entry.query).filter((word) => words.has(word)).length
+      if (score > 0 && (!closest || score > closest.score)) closest = { median: entry.medianWordCount ?? 0, score }
+    }
+    if (!closest) return item
+
+    const ceiling = boundTargetLength(closest.median * SERP_MEDIAN_HEADROOM, item.page_type)
+    return item.estimated_word_count > ceiling ? { ...item, estimated_word_count: ceiling } : item
+  })
+}
+
+function cityWordsOf(cityTokens: readonly string[]): Set<string> {
+  return new Set(cityTokens.flatMap((city) => queryTokens(city)))
+}
+
+/** What a brief is about, in query words, its city left out: every query of a local campaign names it. */
+function subjectWords(item: PlanItemBrief, cityWords: ReadonlySet<string>): Set<string> {
+  return new Set(
+    [...queryTokens(item.target_keyword), ...queryTokens(item.proposed_title)].filter((word) => !cityWords.has(word))
+  )
 }
 
 function hostOfSite(siteUrl: string | undefined): string | null {
@@ -1492,8 +1547,7 @@ function buildBrief(draft: {
       ...(draft.extraLinks ?? []),
     ]),
     competitor_insights: asStringArray(item.competitor_insights, []),
-    estimated_word_count:
-      action.kind === 'skip' ? 0 : item.estimated_word_count || estimatedWords(pageType, campaign.target_length),
+    estimated_word_count: action.kind === 'skip' ? 0 : plannedWordCount(item.estimated_word_count, pageType, campaign.target_length),
     rationale: draft.rationale,
     action,
     ...(subject.requestId ? { client_request_id: subject.requestId } : {}),
@@ -1641,6 +1695,16 @@ function defaultRules(pageType: PageType, keyword: string) {
       ? "Donner les informations pratiques de proximite : zones desservies, acces, avis reels s'il y en a."
       : 'Prevoir un maillage interne coherent.',
   ]
+}
+
+/**
+ * The length a brief orders, within its page type's bounds (GEN-3). The model's
+ * estimate counts only as a number: a JSON answer may carry « 1500 » as text,
+ * or « environ 1500 », which says nothing.
+ */
+function plannedWordCount(estimate: unknown, pageType: PageType, baseLength: number): number {
+  const words = Number(estimate)
+  return boundTargetLength(Number.isFinite(words) && words > 0 ? words : estimatedWords(pageType, baseLength), pageType)
 }
 
 function estimatedWords(pageType: PageType, baseLength: number) {

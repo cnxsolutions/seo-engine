@@ -543,6 +543,10 @@ function logPipelineReport(job: string, report: PipelineReport, context: Record<
     })
   }
 
+  if (report.links.emptyRemoved > 0) {
+    log('WARN', job, `${report.links.emptyRemoved} empty link(s) removed — no destination or no words`, context)
+  }
+
   for (const reason of report.degraded) {
     log('WARN', job, `Pipeline degraded: ${reason}`, context)
   }
@@ -1205,19 +1209,36 @@ async function publishGeneration(gen: PendingPublishGeneration, config: JobConfi
     siteId: gen.site_id,
     siteUrl: site.url,
     campaign: gen.campaign,
-  }).catch(error => {
-    // Fail open, and loudly. The row is already claimed in `publishing`; making
-    // the gate's own crash strand it there would lose a finished page, which is
-    // a worse failure than publishing one that was not re-checked.
-    log('ERROR', 'publish', `Pre-publish gate crashed for generation ${gen.id} — publishing unchecked`, {
+  }).catch((error: unknown) => (error instanceof Error ? error : new Error(String(error))))
+
+  // A crashed check keeps the page; it never publishes it (GEN-5). This used to
+  // fail open — « publishing unchecked » — on the grounds that stranding the
+  // claimed row would lose a finished page. Handing it back to `generated` loses
+  // nothing: the next tick claims it again and re-runs this check, which costs
+  // no model call. A check that crashes on every tick is a bug to fix, and the
+  // execution log says so each time; it is never a reason to push unchecked.
+  if (gate instanceof Error) {
+    const message = `Contrôle avant publication indisponible, page gardée : ${gate.message}`.slice(0, 2000)
+    log('ERROR', 'publish', `Pre-publish gate crashed for generation ${gen.id} — page kept, not published`, {
       siteId: gen.site_id,
-    }, error instanceof Error ? error : new Error(String(error)))
-    return null
-  })
+    }, gate)
 
-  if (gate) logPipelineReport('publish', gate, { generationId: gen.id, siteId: gen.site_id })
+    await updateGeneration(gen.id, { status: 'generated' }).catch(() => null)
+    await logJobExecution({
+      job_type: 'publish',
+      job_id: gen.id,
+      campaign_id: gen.campaign_id || undefined,
+      generation_id: gen.id,
+      status: 'failed',
+      error_message: message,
+      duration_ms: Date.now() - startTime,
+    })
+    return
+  }
 
-  if (gate && !gate.publishable) {
+  logPipelineReport('publish', gate, { generationId: gen.id, siteId: gen.site_id })
+
+  if (!gate.publishable) {
     const outcome = await markGenerationRejected(gen.id, gate.reasons).catch(async error => {
       log('ERROR', 'publish', `Generation ${gen.id} refused but could not be marked rejected`, {
         reasons: gate.reasons,
@@ -1247,7 +1268,7 @@ async function publishGeneration(gen: PendingPublishGeneration, config: JobConfi
     return
   }
 
-  const page = gate?.page ?? storedPage
+  const page = gate.page
 
   // Deliberately ONE attempt, only a timeout — no retry loop around the push.
   // A retry loop cannot tell "the push failed" from "the push worked and the
@@ -1734,8 +1755,9 @@ export async function runCampaignNow(
     // The `catch` is the last line of defence for the rule that governs this
     // whole file: an unexpected failure must never lose a page that has already
     // been generated and paid for. If the pipeline itself breaks on the FIRST
-    // attempt, the raw page is stored and published exactly as it was before
-    // the pipeline existed.
+    // attempt, the raw page is stored — and NOT published from here (GEN-5): it
+    // waits in `generated` for the publishing job, whose own check runs before
+    // any push. It used to go online unchecked.
     const judge = (candidate: GeneratedSeoPage, attempt: number) => runPostGenerationPipeline({
       page: candidate,
       generationId,
@@ -1784,8 +1806,8 @@ export async function runCampaignNow(
     //   - the regeneration itself throws (provider down, unusable JSON): the last
     //     refused version is kept and rejected, as before this loop existed;
     //   - its pipeline crashes: the refused predecessor is kept rather than the
-    //     newcomer published UNCHECKED — the fail-open above protects a first
-    //     attempt that has nothing else, not a correction of a refused page;
+    //     newcomer stored UNCHECKED — the fallback above keeps a first attempt
+    //     that has nothing else, not a correction of a refused page;
     //   - the run is past REGENERATION_DEADLINE_MS: a new attempt would most
     //     likely outlive the scheduler's timeout and leave the slot to the reaper.
     while (report && !report.publishable && attempts <= MAX_REGENERATIONS) {
@@ -1966,8 +1988,13 @@ export async function runCampaignNow(
     // is stored, so re-running the caller would pay for a second generation and
     // risk a second article. Leaving the row in `generated` hands it to the
     // deferred publishing job, which retries the push alone.
-    if (campaign.auto_publish && campaign.site) {
+    if (campaign.auto_publish && campaign.site && report) {
       publishClaimed = await claimGenerationForPublishing(generationId).catch(() => false)
+    } else if (campaign.auto_publish && campaign.site) {
+      log('WARN', 'campaign', 'Contrôle planté à la rédaction — page gardée, contrôlée avant publication par la tâche de publication', {
+        generationId,
+        campaignId: campaign.id,
+      })
     }
 
     if (publishClaimed && campaign.site) {

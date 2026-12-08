@@ -9,6 +9,8 @@
 // HTML it describes, so a page half the requested length shipped announcing the
 // requested length. Everything below counts what is actually in the document.
 
+import type { PageType } from '@/lib/types'
+
 /** Content of these elements is markup or data, never prose. */
 const NON_PROSE_ELEMENTS = ['script', 'style', 'template', 'noscript', 'svg']
 
@@ -100,8 +102,35 @@ export function countHtmlWords(html: string): number {
  * A page shorter than this fraction of its target is not the page that was
  * ordered. Below it the model has skipped sections, and publishing it burns the
  * URL on thin content that will not rank.
+ *
+ * 0.70 since GEN-3 (décision 34), 0.85 before. Google sets no length: this floor
+ * only turns away a page that is plainly unfinished. At 0.85 it refused pages of
+ * ≈ 1 700 words, complete and on topic, measured against targets of 2 800 to
+ * 3 500 that nothing on their SERP justified (07-08/12/2026).
  */
-export const MIN_LENGTH_RATIO = 0.85
+export const MIN_LENGTH_RATIO = 0.7
+
+/**
+ * The range a page's target length is kept in, per page type (GEN-3).
+ *
+ * A target outside it is a measurement gone wrong, not a page that needs it:
+ * the planning model's own estimate, or a competitor counted with its menus and
+ * footer. Every place that sets or checks a target — the plan, the generator,
+ * the check before publication — passes through `boundTargetLength`, so the
+ * page is written and judged against the same figure.
+ */
+export const PAGE_LENGTH_BOUNDS: Readonly<Record<PageType, { readonly min: number; readonly max: number }>> = {
+  pillar: { min: 1200, max: 2500 },
+  child: { min: 600, max: 1500 },
+  comparative: { min: 800, max: 1800 },
+  alternative: { min: 800, max: 1800 },
+  local_pack: { min: 500, max: 1200 },
+}
+
+export function boundTargetLength(words: number, pageType: PageType): number {
+  const { min, max } = PAGE_LENGTH_BOUNDS[pageType]
+  return Math.min(max, Math.max(min, Math.round(words)))
+}
 
 /**
  * Above this fraction of its target, a page is padded rather than thorough.
@@ -167,17 +196,22 @@ export function measureLength(opts: {
  * already applies the pillar/child multiplier — the raw `campaign.target_length`
  * is the last resort because it ignores that multiplier and would let a pillar
  * page pass at a child page's length.
+ *
+ * With a page type, the figure is kept within that type's bounds, as the
+ * generator keeps it (GEN-3): a brief planned before them still asks 3 500
+ * words, and the page written to 1 500 must not be measured against 3 500.
  */
 export function resolveTargetWordCount(opts: {
   briefWordCount?: number
   pageTargetLength?: number
   campaignTargetLength?: number
+  pageType?: PageType
 }): number {
   const candidates = [opts.briefWordCount, opts.pageTargetLength, opts.campaignTargetLength]
 
   for (const candidate of candidates) {
     if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0) {
-      return Math.round(candidate)
+      return opts.pageType ? boundTargetLength(candidate, opts.pageType) : Math.round(candidate)
     }
   }
 

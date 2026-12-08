@@ -461,32 +461,25 @@ describe('Search Console', () => {
   })
 })
 
-describe('API Indexing Google', () => {
-  it('note qu elle a accepte la notification', async () => {
-    indexingAnswer = { indexNow: { success: true }, googleIndexingApi: { success: true } }
-
+describe('Notification des moteurs', () => {
+  it('note qu IndexNow a reçu l adresse', async () => {
     await publishPage({ site: NEXTJS_SITE, page: PAGE, intent: 'publie', generationId: 'gen-1' })
 
-    expect(updated.at(-1)?.publish_notes).toEqual(expect.arrayContaining(['API Indexing Google : notification acceptee', 'IndexNow : URL transmise']))
+    expect(updated.at(-1)?.publish_notes).toContain('IndexNow : URL transmise')
   })
 
   it('note son refus au lieu de le taire — la publication reste reussie', async () => {
-    indexingAnswer = {
-      indexNow: { success: false, error: 'No IndexNow key configured' },
-      googleIndexingApi: { success: false, error: 'Indexing API 403: Permission denied. Failed to verify the URL ownership.' },
-    }
+    indexingAnswer = { indexNow: { success: false, error: 'No IndexNow key configured' } }
 
     const result = await publishPage({ site: NEXTJS_SITE, page: PAGE, intent: 'publie', generationId: 'gen-1' })
 
     expect(result.outcome.ok).toBe(true)
-    expect(updated.at(-1)?.publish_notes).toContain(
-      'API Indexing Google : refusee (Indexing API 403: Permission denied. Failed to verify the URL ownership.)'
-    )
+    expect(updated.at(-1)?.publish_notes).toContain('IndexNow : non transmise (No IndexNow key configured)')
   })
 
-  it('dit quand elle n est pas configuree, pour que l absence se voie', async () => {
+  it('ne parle plus de l API Indexing de Google, qui n est plus appelée (GEN-4)', async () => {
     await publishPage({ site: NEXTJS_SITE, page: PAGE, intent: 'publie', generationId: 'gen-1' })
 
-    expect(updated.at(-1)?.publish_notes).toContain('API Indexing Google : non configuree (compte de service absent)')
+    expect(String(updated.at(-1)?.publish_notes)).not.toMatch(/API Indexing/)
   })
 })

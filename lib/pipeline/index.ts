@@ -12,7 +12,7 @@
 //
 //   1. MEASURE the length. `estimatedWordCount` is what the model claims;
 //      nothing had ever compared it to the HTML. The measured value replaces it
-//      in the payload, and a page under 85 % of its target does not ship.
+//      in the payload, and a page under 70 % of its target does not ship.
 //   2. LINK, then PROVE the links. Smart linking is applied, then every internal
 //      href is resolved against the pages that really exist — `site_pages` and
 //      already published `generations`. Anything that does not resolve is taken
@@ -60,7 +60,7 @@ import {
   runValidationGate,
   type GateFinding,
 } from './gate'
-import { buildKnownPathSet, normalizePath, pruneUnresolvedInternalLinks } from './internal-links'
+import { buildKnownPathSet, normalizePath, pruneUnresolvedInternalLinks, removeEmptyLinks } from './internal-links'
 import { deriveLinkContext, loadSiteInventory, nearestExistingEntries } from '@/lib/existing/inventory'
 import { duplicateGateMode, type DuplicateGateMode } from '@/lib/existing/mode'
 import {
@@ -165,6 +165,8 @@ export interface PipelineLinkReport {
   kept: number
   removed: number
   removedHrefs: string[]
+  /** Links with no destination or no words, taken out before the audit (GEN-2). */
+  emptyRemoved: number
 }
 
 export interface PipelineReport<P extends GeneratedPage = GeneratedPage> {
@@ -245,6 +247,7 @@ async function runPipeline<P extends GeneratedPage>(
       briefWordCount: context.planBrief?.estimated_word_count,
       pageTargetLength: context.page.targetLength,
       campaignTargetLength: context.campaign?.target_length,
+      pageType: context.pageType,
     }),
   })
 
@@ -257,6 +260,7 @@ async function runPipeline<P extends GeneratedPage>(
     kept: 0,
     removed: 0,
     removedHrefs: [],
+    emptyRemoved: 0,
   }
   let internalLinksHtml = context.page.internalLinksHtml ?? []
 
@@ -352,6 +356,15 @@ async function runPipeline<P extends GeneratedPage>(
     degraded.push(`maillage interne non verifie : ${error instanceof Error ? error.message : String(error)}`)
   }
 
+  // ─── 2b. Empty links, whoever wrote them (GEN-2) ──────────────────────
+  //
+  // Outside the try above on purpose: it needs no site, no inventory and no
+  // read, so a page generated for a site nobody has crawled — or re-checked by
+  // the publishing job, which does not re-link — is cleaned all the same.
+  const emptied = removeEmptyLinks(html)
+  html = emptied.html
+  links.emptyRemoved = emptied.removed
+
   // ─── 3. What the site already carries, weighed against what was written ───
   //
   // The second consumer of the ONE inventory read above. Everything the
@@ -386,7 +399,7 @@ async function runPipeline<P extends GeneratedPage>(
         context.page.focusKeyword,
       )
 
-      const candidates = neighbours.filter(entry => isComparable(entry, targetPath, intent))
+      const candidates = neighbours.filter(entry => isComparable(entry, targetPath, intent, context.generationId))
 
       // The body is stripped of its markup before it is compared or read for
       // intent: an inventory body is plain text (`site_pages.content_excerpt`),
@@ -567,12 +580,20 @@ const MAX_DUPLICATE_CANDIDATES = 30
  *    lexical detector cannot, because the orchestrator gives its target the fixed
  *    id 'new' (ValidationPipelineOrchestrator.ts:263), so its own
  *    `candidate.id === target.id` skip never fires.
+ *  - ALWAYS, the generation under review (GEN-1). The publishing job loads a
+ *    fresh inventory, and by then this generation's own row holds its slug,
+ *    title and focus keyword: it came back as a neighbour sharing all three, and
+ *    a page refused as the duplicate of itself (07/12/2026, « coiffeur »). Only
+ *    the row of THIS generation goes: a crawled page already at the same path is
+ *    another page, and colliding with it is a real refusal.
  */
 function isComparable(
   entry: InventoryEntry,
   targetPath: string,
   intent: 'create' | 'refresh',
+  generationId: string,
 ): boolean {
+  if (entry.generationId === generationId) return false
   if (!entry.coversTopic) return false
   if (entry.noindex) return false
   if (entry.canonicalPath && entry.canonicalPath !== entry.path) return false

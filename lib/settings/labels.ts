@@ -61,7 +61,7 @@ export const GROUP_TEXT: Readonly<Record<SettingGroupId, GroupText>> = {
   },
   google_indexing: {
     title: 'Indexation Google',
-    description: 'Le compte de service qui signale à Google chaque page publiée.',
+    description: 'Le compte de service de l’API Indexing de Google. Le moteur ne s’en sert plus : Google réserve cette API aux offres d’emploi et aux diffusions en direct.',
     fields: {
       credentials: { label: 'Clé du compte de service (JSON)', hint: 'Le fichier téléchargé depuis Google Cloud, collé tel quel' },
     },

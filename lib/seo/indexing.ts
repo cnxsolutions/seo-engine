@@ -2,9 +2,8 @@
  * Automatic indexing module — notifies search engines immediately after publication.
  * Works for both WordPress and Next.js sites.
  *
- * Supports:
- * - IndexNow (Bing, Yandex, Seznam, Naver)
- * - Google Indexing API (optional, requires service account)
+ * Supports IndexNow (Bing, Yandex, Seznam, Naver). Google learns of a page from
+ * the sitemap and from « Demander l'indexation » (lib/indexing, L10).
  *
  * WHAT WAS REMOVED, AND WHY
  *
@@ -15,20 +14,15 @@
  * now belongs to `submitSitemap()` in @/lib/google/gsc, which uses the Search
  * Console API and needs an authenticated connection this module does not hold.
  *
- * The local `getGoogleAccessToken` was also removed: it base64-encoded the JWT
- * header and payload with `btoa`, i.e. standard base64 with `+`, `/` and `=`
- * padding, where JWT requires base64url. Google rejected every assertion, which
- * read from the outside like a bad service-account key. The working
- * implementation is `submitUrlToIndexingApi()` in @/lib/google/indexing-api,
- * which encodes all three segments correctly and caches the token.
+ * The Google Indexing API went next (GEN-4, 08/12/2026). Every publication
+ * submitted its URL there, while Google limits that API to JobPosting and
+ * BroadcastEvent pages and withdraws access for any other use. In production it
+ * was refused anyway (« Invalid keyData »): the call put the account at risk for
+ * nothing.
  */
-
-import { submitUrlToIndexingApi } from '@/lib/google/indexing-api'
-import { indexingAccountConfigured } from '@/lib/settings/values'
 
 export interface IndexingResult {
   indexNow: { success: boolean; error?: string }
-  googleIndexingApi?: { success: boolean; error?: string }
 }
 
 export interface IndexingOptions {
@@ -50,40 +44,21 @@ export async function submitForIndexing(opts: IndexingOptions): Promise<Indexing
     ? await submitIndexNow({ pageUrl, siteUrl, key })
     : { success: false, error: 'No IndexNow key configured' }
 
-  let googleApiResult: IndexingResult['googleIndexingApi']
-  if (await indexingAccountConfigured()) {
-    googleApiResult = await submitUrlToIndexingApi(pageUrl)
-  }
-
-  return {
-    indexNow: indexNowResult,
-    googleIndexingApi: googleApiResult,
-  }
+  return { indexNow: indexNowResult }
 }
 
 /**
  * What the search engines were told, as lines for the publication's notes.
  *
- * Before these lines the result was discarded: `submitUrlToIndexingApi` never
- * throws, so a refused call — typically a service account that is not an owner
- * of the Search Console property — read exactly like a success, and nobody
- * could say whether the Indexing API worked at all. « non configuree » answers
- * the other question: whether it is even switched on in that environment.
+ * Before these lines the result was discarded, and nobody could say whether a
+ * notification had left at all.
  */
 export function describeIndexingResult(result: IndexingResult | null): string[] {
   if (!result) return []
 
-  const google = result.googleIndexingApi
-    ? result.googleIndexingApi.success
-      ? 'API Indexing Google : notification acceptee'
-      : `API Indexing Google : refusee (${result.googleIndexingApi.error ?? 'erreur inconnue'})`
-    : 'API Indexing Google : non configuree (compte de service absent)'
-
-  const indexNow = result.indexNow.success
+  return [result.indexNow.success
     ? 'IndexNow : URL transmise'
-    : `IndexNow : non transmise (${result.indexNow.error ?? 'erreur inconnue'})`
-
-  return [google, indexNow]
+    : `IndexNow : non transmise (${result.indexNow.error ?? 'erreur inconnue'})`]
 }
 
 /**
@@ -102,30 +77,15 @@ export async function submitBatchForIndexing(urls: string[], siteUrl: string): P
     indexNowBatch = await submitIndexNowBatch({ urls, siteUrl, key })
   }
 
-  // Google Indexing API per URL if configured
-  let googleApiResults: Array<{ success: boolean; error?: string }> = []
-  if (await indexingAccountConfigured()) {
-    googleApiResults = await Promise.all(urls.map((url) => submitUrlToIndexingApi(url)))
-  }
-
-  const results: IndexingResult[] = urls.map((_, i) => ({
-    indexNow: indexNowBatch,
-    googleIndexingApi: googleApiResults[i],
-  }))
-
-  // Counted against the channels that can actually succeed. The dead sitemap
-  // ping used to sit in this expression and made `failed` unreadable.
-  const failed = results.filter(
-    (r) => !r.indexNow.success && !r.googleIndexingApi?.success
-  ).length
+  const results: IndexingResult[] = urls.map(() => ({ indexNow: indexNowBatch }))
+  const failed = results.filter((r) => !r.indexNow.success).length
 
   return { submitted: urls.length - failed, failed, results }
 }
 
 /**
  * IndexNow alone, for pages already live that Google has not crawled yet — the
- * daily index check (lib/indexing/check.ts). Deliberately without the Indexing
- * API: Google reserves it to job postings and live streams.
+ * daily index check (lib/indexing/check.ts).
  *
  * Grouped by origin: IndexNow refuses a batch whose URLs do not all belong to
  * its `host`, and the key file is looked up on that same host.
