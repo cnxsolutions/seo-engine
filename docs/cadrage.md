@@ -751,6 +751,31 @@ développer quand la FAQ est en dernier ; une section d'avis proposée). Non cou
 couverture sur de vraies pages, aucune n'ayant encore de fiche de recherche — le premier passage avec la fiche est le
 10/12.
 
+**Écarts assumés au L12c** (09/12) :
+
+- L'« écran de la page » est la **ligne de la page** dans l'onglet Publication, sur ses quatre vues (à publier,
+  refusées, publiées, flux de génération), là où se lit déjà la preuve d'un quasi-doublon : c'est là que la décision de
+  publier se prend. Pas d'écran séparé.
+- La ligne porte le chiffre (« 5 questions sur 6 traitées », vert au seuil, orange en dessous, gris sous 3 questions
+  où la règle ne s'applique pas) ; la fiche est **repliée** sous « Ce que les gens cherchent » et lue à la première
+  ouverture (`GET /api/generations/[id]/research`). Le flux ne transporte que la date et cinq chiffres, extraits par
+  PostgREST de `page_payload` : 62 Ko sans eux, 70 Ko avec, mesuré sur 60 lignes de production.
+- La liste des dix premières adresses n'est pas affichée : le rédacteur ne l'a jamais reçue. Chaque moteur dit s'il
+  a été lu, et quand, ou pourquoi il ne l'a pas été (quota, blocage) ; une lecture en cache peut être plus ancienne que
+  la page.
+- Une page écrite avant le L12b montre les questions transmises, sans verdict ; avant le L12a, rien. Sous le seuil, en
+  observation, la fiche dit que la règle ne bloque pas encore la publication.
+- Les comptes affichés sont refaits sur les questions relues, jamais recopiés du jsonb : une fiche retouchée à la main
+  ne peut pas afficher « 7 sur 6 ».
+
+**Recette du L12c** (09/12), sans Supabase local : le composant rendu dans jsdom avec un serveur simulé (rien n'est lu
+tant que la fiche est repliée, une seule lecture à la première ouverture, une erreur puis « Réessayer »), puis son HTML
+sous les feuilles de style de l'outil à 375 px et à 1 100 px, sans défilement horizontal. Deux défauts trouvés et
+corrigés : aucun repère d'ouverture (le `display: flex` du `<summary>` retire le triangle natif, remplacé par un
+chevron) ; « Google et Bing lus le … » quand Bing n'avait pas pu l'être (devenu « recherche lue le … »). Les deux
+projections PostgREST sont prouvées en CI contre la base locale (`db/generation-research.db.test.ts`). Non couvert :
+de vraies pages — les premières avec une fiche arrivent le 10/12.
+
 **Recette**, sur le Supabase local et le site de démonstration (aucun identifiant de publication) : une page de
 chaque type rédigée à la main, avec une vraie clé SerpApi et une vraie clé d'IA — environ deux recherches et un
 appel de modèle par page, coût réel. On vérifie la fiche (Google et Bing), la consigne envoyée, la couverture

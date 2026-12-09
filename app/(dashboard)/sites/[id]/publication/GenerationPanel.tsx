@@ -64,6 +64,7 @@ import {
   hasDuplicateEvidence,
   rowClass,
 } from './queue-bits'
+import { CoverageBadge, ResearchDisclosure } from './ResearchSheet'
 
 const EMPTY_COUNTS: GenerationCounts = {
   pending: 0,
@@ -407,12 +408,13 @@ function GenerationRow({
   const verdict = g.duplicate_verdict
 
   return (
-    <div className={rowClass(last, (refused && reasons.length > 0) || hasDuplicateEvidence(verdict))}>
+    <div className={rowClass(last, (refused && reasons.length > 0) || hasDuplicateEvidence(verdict) || g.research !== null)}>
       <div className="queue-row__line">
         <RowHead generation={g} extra={new Date(g.created_at).toLocaleDateString('fr-FR')} />
 
         <StatusBadge status={g.status} />
         <DuplicateFlag verdict={verdict} />
+        <CoverageBadge research={g.research} />
 
         {/*
           "Published" covered four different states and showed one badge. A page
@@ -477,6 +479,10 @@ function GenerationRow({
         pouvoir mesurer avant qu'une barrière ne se ferme dessus.
       */}
       {hasDuplicateEvidence(verdict) && <DuplicateEvidence verdict={verdict} />}
+
+      {/* Ce que la page avait sous les yeux en s'écrivant, et ce qu'elle en a
+          fait : lu ici, pas dans un journal du serveur (SERP-7). */}
+      <ResearchDisclosure generationId={g.id} research={g.research} />
 
       {/*
         A refusal is a decision waiting on a human, not an accident waiting on a

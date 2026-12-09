@@ -25,13 +25,14 @@ import { runCampaignNow } from '@/lib/scheduler/cron'
 import { isRefusalKind } from '@/lib/publishing/refusal-labels'
 import { createServiceClient } from '@/lib/supabase'
 import type { GenerationStatus, PageType } from '@/lib/types'
+import { toFeedResearch, type StoredResearchColumns } from '@/lib/serp/research-view'
 import { parseDuplicateVerdict } from '@/src/core/domain/existing/verdict'
 import type { FeedGeneration, GenerationCounts } from './feed-types'
 
 // ─── Projection ──────────────────────────────────────────────────────────────
 
-/** Every field of the contract that is a column here; the rest are embeds. */
-type ProjectedColumn = Exclude<keyof FeedGeneration, 'site' | 'campaign'>
+/** Every field of the contract that is a column here; the rest are embeds or built from aliases. */
+type ProjectedColumn = Exclude<keyof FeedGeneration, 'site' | 'campaign' | 'research'>
 
 /**
  * Every column the two views render, and nothing more.
@@ -88,6 +89,35 @@ type _ProjectionMatchesContract = [
 const _projectionMatchesContract: _ProjectionMatchesContract = true
 void _projectionMatchesContract
 
+/**
+ * Six scalars out of `page_payload`, never the page itself (SERP-7).
+ *
+ * The row needs « 5 questions sur 6 traitées » and the date of the reading; the
+ * sheet behind them is read on demand, one page at a time, by
+ * GET /api/generations/[id]/research. PostgREST extracts these inside Postgres,
+ * so the page body above stays out of the response: measured on 60 production
+ * rows (09/12/2026), 62 KB without them, 70 KB with them.
+ *
+ * Kept out of FEED_COLUMNS because they are aliases, not columns of the
+ * contract; `toFeedGeneration` folds them into `research`.
+ */
+const RESEARCH_PROJECTION =
+  'research_read_at:page_payload->searchResearch->>readAt,coverage_total:page_payload->coverageCheck->total,coverage_covered:page_payload->coverageCheck->covered,coverage_skipped:page_payload->coverageCheck->skipped,coverage_applies:page_payload->coverageCheck->applies,coverage_meets:page_payload->coverageCheck->meetsThreshold'
+
+/** `'alias:page_payload->…'` → `'alias'`. */
+type AliasOf<S extends string> = S extends `${infer Alias}:${string}` ? Alias : never
+type ResearchAlias = AliasOf<SplitOnComma<typeof RESEARCH_PROJECTION>[number]>
+
+/** Same guard, for the aliases: a misspelt one would reach `toFeedResearch` as undefined, and every row would lose its figure. */
+type _ResearchAliasesMatchRow = [
+  | Exclude<keyof StoredResearchColumns, ResearchAlias>
+  | Exclude<ResearchAlias, keyof StoredResearchColumns>,
+] extends [never]
+  ? true
+  : never
+const _researchAliasesMatchRow: _ResearchAliasesMatchRow = true
+void _researchAliasesMatchRow
+
 /** Sites embedded here carry no `wp_app_password` and no `github_token`. */
 const SITE_EMBED = 'site:sites(id,name,type,url)'
 
@@ -124,7 +154,7 @@ export async function GET(req: NextRequest) {
     // builder, which no longer accepts `.eq()`.
     let filtered = supabase
       .from('generations')
-      .select(`${FEED_COLUMNS}, ${SITE_EMBED}, ${CAMPAIGN_EMBED}`)
+      .select(`${FEED_COLUMNS},${RESEARCH_PROJECTION}, ${SITE_EMBED}, ${CAMPAIGN_EMBED}`)
 
     if (siteId) filtered = filtered.eq('site_id', siteId)
     if (statuses.length > 0) filtered = filtered.in('status', statuses)
@@ -248,24 +278,37 @@ export async function POST(req: NextRequest) {
 
 /**
  * A row as PostgREST hands it over: three of its fields are looser than the
- * contract, and the contract is what both views believe.
+ * contract, six aliases stand where the contract has `research`, and the
+ * contract is what both views believe.
  */
-type FeedRow = Omit<FeedGeneration, 'intent' | 'refusal_kind' | 'duplicate_verdict'> & {
-  intent: string | null
-  refusal_kind: string | null
-  duplicate_verdict: unknown
-}
+type FeedRow = Omit<FeedGeneration, 'intent' | 'refusal_kind' | 'duplicate_verdict' | 'research'> &
+  StoredResearchColumns & {
+    intent: string | null
+    refusal_kind: string | null
+    duplicate_verdict: unknown
+  }
 
 /**
- * Settle the three fields the database cannot promise.
+ * Settle the fields the database cannot promise.
  *
  * Not decoration: `FeedGeneration` declares `intent` non-nullable and
  * `refusal_kind` as a closed union, and a DTO that says more than the table can
  * back is a lie the views act on.
  */
 function toFeedGeneration(row: FeedRow): FeedGeneration {
+  // The aliases leave the row here: the contract has `research`, not six loose
+  // jsonb values for the views to second-guess.
+  const {
+    research_read_at,
+    coverage_total,
+    coverage_covered,
+    coverage_skipped,
+    coverage_applies,
+    coverage_meets,
+    ...columns
+  } = row
   return {
-    ...row,
+    ...columns,
     // PostgREST has no `coalesce()` in a select list, so the column default is
     // reapplied here rather than in the projection. A row read before migration
     // 018 landed would otherwise reach the views as `intent: undefined` while
@@ -281,6 +324,14 @@ function toFeedGeneration(row: FeedRow): FeedGeneration {
     // engine, or by hand. This is the domain's only door for it: it never throws
     // and drops every match it cannot recognise.
     duplicate_verdict: parseDuplicateVerdict(row.duplicate_verdict),
+    research: toFeedResearch({
+      research_read_at,
+      coverage_total,
+      coverage_covered,
+      coverage_skipped,
+      coverage_applies,
+      coverage_meets,
+    }),
   }
 }
 

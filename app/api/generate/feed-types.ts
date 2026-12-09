@@ -94,6 +94,15 @@ export interface FeedGeneration {
    * blocked would report 100 % every time.
    */
   duplicate_verdict: DuplicateVerdict | null
+  /**
+   * The search research the page was written from, in two figures (SERP-7).
+   *
+   * NULL when no research sheet was stored: a page written before L12a, or one
+   * whose reading came back empty. The sheet itself is NOT here — six questions,
+   * phrases and vocabulary for sixty rows nobody has opened — but read on demand
+   * from GET /api/generations/[id]/research.
+   */
+  research: FeedResearch | null
   ai_model: string
   /** Why the quality gate refused the page, when it did. */
   error_message: string | null
@@ -101,6 +110,26 @@ export interface FeedGeneration {
   updated_at: string
   site: FeedSite | null
   campaign: { id: string; name: string; auto_publish: boolean; publish_status: string } | null
+}
+
+/** Enough to print « 5 questions sur 6 traitées » on a row without loading the sheet. */
+export interface FeedResearch {
+  /** When Google and Bing were read for this page. */
+  readAt: string
+  /**
+   * The coverage check of the page that is stored. NULL on a page written
+   * before L12b, or whose research found no question to check.
+   */
+  coverage: FeedCoverage | null
+}
+
+export interface FeedCoverage {
+  total: number
+  covered: number
+  skipped: number
+  /** Below three questions the threshold is not applied: the figure is shown, not judged. */
+  applies: boolean
+  meetsThreshold: boolean
 }
 
 export interface GenerationFeedResponse {
