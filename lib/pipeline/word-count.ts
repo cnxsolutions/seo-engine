@@ -190,12 +190,14 @@ export function measureLength(opts: {
 /**
  * The number of words this page was actually ordered to contain.
  *
- * The brief wins when the campaign has a plan: it is the figure the editorial
- * calendar was budgeted on. `pageTargetLength` is the per-page-type adjusted
- * length computed by the generator (`targetLength` on the returned page), which
- * already applies the pillar/child multiplier — the raw `campaign.target_length`
- * is the last resort because it ignores that multiplier and would let a pillar
- * page pass at a child page's length.
+ * `pageTargetLength` wins: it is the figure the generator wrote the page to
+ * (`targetLength` on the returned page), told to the model as its range. It
+ * already comes from the brief when there is one, within the type's bounds and
+ * with the pillar/child multiplier otherwise — and since L12a from the median of
+ * the page's own competitors when they could be measured. Judging the page
+ * against the brief's figure instead would refuse a page for following its
+ * prompt. The brief, then the raw `campaign.target_length`, are fallbacks for a
+ * page stored without one (written before `targetLength` existed).
  *
  * With a page type, the figure is kept within that type's bounds, as the
  * generator keeps it (GEN-3): a brief planned before them still asks 3 500
@@ -207,7 +209,7 @@ export function resolveTargetWordCount(opts: {
   campaignTargetLength?: number
   pageType?: PageType
 }): number {
-  const candidates = [opts.briefWordCount, opts.pageTargetLength, opts.campaignTargetLength]
+  const candidates = [opts.pageTargetLength, opts.briefWordCount, opts.campaignTargetLength]
 
   for (const candidate of candidates) {
     if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0) {

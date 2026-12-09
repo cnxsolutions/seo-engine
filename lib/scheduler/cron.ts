@@ -61,7 +61,9 @@ import {
 import { failedRunUpdate } from './failed-run'
 import type { Campaign, EditorialSlot, PageType, PlanItemBrief, Generation, Site } from '@/lib/types'
 import type { GeneratedPage } from '@/lib/ai/openai'
-import { resolveTargetCity, runnablePageType } from '@/lib/geo/scope'
+import { resolveTargetCity, runnablePageType, targetCommunes } from '@/lib/geo/scope'
+import { readSearchResearch } from '@/lib/serp/research'
+import type { SearchResearch } from '@/src/core/domain/serp/research'
 import { resolveCityDepartment } from '@/lib/geo/departments'
 
 // ─── Scheduler State ───────────────────────────────────────────────────────────────
@@ -1472,6 +1474,25 @@ async function openGeneration(campaign: Campaign, override?: RunOverride): Promi
   return generation.id
 }
 
+/**
+ * The research sheet in one line of the log: what reached the writer, and what
+ * could not be read. A WARN when a source failed, so a missing SerpApi key or
+ * an exhausted quota shows up on every page instead of on none.
+ */
+function logSearchResearch(research: SearchResearch, context: Record<string, unknown>): void {
+  log(research.failures.length > 0 ? 'WARN' : 'INFO', 'campaign', 'Fiche de recherche de la page', {
+    ...context,
+    query: research.query,
+    questions: research.questions.length,
+    relatedSearches: research.relatedSearches.length,
+    suggestions: research.suggestions.length,
+    vocabulary: research.vocabulary.length,
+    competitors: research.competitors.length,
+    medianWordCount: research.medianWordCount,
+    failures: research.failures.map((failure) => `${failure.source}: ${failure.cause}`),
+  })
+}
+
 export interface RunCampaignResult {
   generationId: string
   city: string
@@ -1690,6 +1711,24 @@ export async function runCampaignNow(
     // campaign over Troyes and Reims writes « Reims (Marne) » (lib/geo/departments.ts).
     const department = await resolveCityDepartment(campaign, city)
 
+    // ─── What people search for, on THIS page's keyword (SERP-1 à SERP-4) ─
+    //
+    // Google, Bing, their search boxes and the pages that rank, read on the
+    // final keyword just before writing (décision 33) — never on the plan's
+    // root queries. Read ONCE: every regeneration below is written from the
+    // same sheet. It never throws (§ 3.10): a page is never held back because
+    // Google or Bing did not answer; it is written with what was read, and the
+    // sheet says what was not.
+    const searchResearch = await readSearchResearch({
+      keyword: mainKeyword,
+      city,
+      communes: targetCommunes(campaign.communes),
+      department,
+      siteUrl: campaign.site?.url || '',
+      businessName: campaign.business_name,
+    })
+    logSearchResearch(searchResearch, { generationId, campaignId: campaign.id })
+
     // What every attempt at this page is generated from. Built ONCE: a
     // regeneration differs from the first attempt by its `revisionFeedback` and
     // by nothing else — same reserved slug, same neighbours, same brief, same
@@ -1723,6 +1762,7 @@ export async function runCampaignNow(
       // dead weight on the scheduled path — the one path that matters.
       siteId: campaign.site_id,
       campaignId: campaign.id,
+      searchResearch,
     }
 
     const logGeneration = (candidate: GeneratedSeoPage, attempt: number): void => {

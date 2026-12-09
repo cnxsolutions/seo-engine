@@ -17,6 +17,7 @@
 
 import { recordSerpFailure, recordSerpSuccess } from './status'
 import { serpApiKey } from '@/lib/settings/values'
+import type { SearchEngine } from '@/src/core/domain/serp/research'
 import type { SerpOrganicResult, SerpParseResult } from './types'
 
 const ENDPOINT = 'https://serpapi.com/search.json'
@@ -67,11 +68,17 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
 // ─── Fetch ──────────────────────────────────────────────────────────────────────
 
 export interface FetchSerpOptions {
-  /** Interface language and country. French market by default. */
+  /** Google by default. Bing since L12a (décision 36): its own questions and related searches. */
+  engine?: SearchEngine
+  /** Google: interface language and country. French market by default. */
   hl?: string
   gl?: string
+  /** Bing: the market, language and country in one (`fr-FR`). SerpApi forbids sending `cc` with it. */
+  mkt?: string
   signal?: AbortSignal
 }
+
+const ENGINE_LABEL: Record<SearchEngine, string> = { google: 'Google', bing: 'Bing' }
 
 interface SerpApiOrganic {
   position?: number
@@ -101,18 +108,15 @@ async function readSerp(query: string, opts: FetchSerpOptions): Promise<SerpPars
   const apiKey = await serpApiKey()
   if (!apiKey) {
     throw new SerpUnavailableError(
-      'Clé SerpApi absente (Paramètres) : les briefs seront construits sans preuve SERP.',
+      'Clé SerpApi absente (Paramètres) : aucune page de résultats n’est lue.',
       'config'
     )
   }
 
+  const engine = opts.engine ?? 'google'
+
   return enqueue(async () => {
-    const url = new URL(ENDPOINT)
-    url.searchParams.set('engine', 'google')
-    url.searchParams.set('q', trimmed)
-    url.searchParams.set('hl', opts.hl ?? 'fr')
-    url.searchParams.set('gl', opts.gl ?? 'fr')
-    url.searchParams.set('num', '10')
+    const url = buildSearchUrl(engine, trimmed, opts)
     url.searchParams.set('api_key', apiKey)
 
     let response: Response | undefined
@@ -173,7 +177,7 @@ async function readSerp(query: string, opts: FetchSerpOptions): Promise<SerpPars
     // it from being read as "no competition".
     if (organic.length === 0) {
       throw new SerpUnavailableError(
-        `Aucun resultat organique pour "${trimmed}" — reponse SerpApi vide ou de forme inattendue.`,
+        `Aucun resultat organique ${ENGINE_LABEL[engine]} pour "${trimmed}" — reponse SerpApi vide ou de forme inattendue.`,
         'empty'
       )
     }
@@ -189,6 +193,26 @@ async function readSerp(query: string, opts: FetchSerpOptions): Promise<SerpPars
       blocked: null,
     }
   })
+}
+
+/**
+ * The request for one engine. Both answer in the same shape —
+ * `organic_results`, `related_questions[].question`, `related_searches[].query`
+ * (SerpApi documentation, read on 08/12/2026) — so only the request differs.
+ * Bing has no result-count parameter: its first page is what it shows.
+ */
+export function buildSearchUrl(engine: SearchEngine, query: string, opts: FetchSerpOptions = {}): URL {
+  const url = new URL(ENDPOINT)
+  url.searchParams.set('engine', engine)
+  url.searchParams.set('q', query)
+  if (engine === 'bing') {
+    url.searchParams.set('mkt', opts.mkt ?? 'fr-FR')
+  } else {
+    url.searchParams.set('hl', opts.hl ?? 'fr')
+    url.searchParams.set('gl', opts.gl ?? 'fr')
+    url.searchParams.set('num', '10')
+  }
+  return url
 }
 
 /**

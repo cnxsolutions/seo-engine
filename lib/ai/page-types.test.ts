@@ -7,6 +7,7 @@ import { describe, it, expect } from 'vitest'
 import {
   AiOutputError,
   buildLengthPlan,
+  buildSearchResearchBlock,
   resolveGenerationLength,
   buildSystemPrompt,
   buildUserPrompt,
@@ -18,6 +19,7 @@ import {
 } from './page-types'
 import { frenchLongDate } from './openai'
 import type { PlanItemBrief } from '@/lib/types'
+import type { SearchResearch } from '@/src/core/domain/serp/research'
 
 const baseOptions: PageTypeGenerateOptions = {
   pageType: 'child',
@@ -554,5 +556,154 @@ describe('usableExternalLinks()', () => {
   it('rend une liste vide pour une réponse qui n en a pas', () => {
     expect(usableExternalLinks(undefined)).toEqual([])
     expect(usableExternalLinks({})).toEqual([])
+  })
+})
+
+// ─── L12a : ce que les gens cherchent, sur le mot-clé de la page ────────────
+
+const research: SearchResearch = {
+  query: 'plombier urgence Troyes',
+  readAt: '2026-12-08T07:00:00.000Z',
+  google: { engine: 'google', fetchedAt: '2026-12-08T07:00:00.000Z', questions: [], relatedSearches: [], topResults: [] },
+  bing: { engine: 'bing', fetchedAt: '2026-12-08T07:00:00.000Z', questions: [], relatedSearches: [], topResults: [] },
+  competitors: [{ url: 'https://un.example/', position: 1, words: 950 }],
+  medianWordCount: 950,
+  questions: [
+    { text: 'Combien coûte un plombier en urgence ?', engine: 'google' },
+    { text: 'Un plombier vient-il la nuit ?', engine: 'bing' },
+  ],
+  relatedSearches: ['plombier urgence troyes dimanche'],
+  suggestions: ['plombier urgence troyes pas cher'],
+  vocabulary: ["fuite d'eau", 'chauffe-eau'],
+  failures: [],
+}
+
+describe('buildSearchResearchBlock (SERP-4)', () => {
+  it('donne les vraies questions, à traiter en titres ou en FAQ, réponse en tête', () => {
+    const block = buildSearchResearchBlock(research)
+    expect(block).toContain('CE QUE LES GENS CHERCHENT — lu sur Google et Bing pour « plombier urgence Troyes »')
+    expect(block).toContain('1. Combien coûte un plombier en urgence ?')
+    expect(block).toContain('2. Un plombier vient-il la nuit ?')
+    expect(block).toContain('titre H2 ou H3')
+    expect(block).toContain("La FAQ part de ces questions avant d'en inventer d'autres.")
+    // Une question sur un prix ne s'invente pas : elle s'écarte, avec son motif.
+    expect(block).toContain('jamais invente')
+    expect(block).toContain('questionCoverage')
+  })
+
+  it('les recherches et suggestions se reformulent, le vocabulaire s’emploie sans liste', () => {
+    const block = buildSearchResearchBlock(research)
+    expect(block).toContain('plombier urgence troyes dimanche')
+    expect(block).toContain('jamais recopies tels quels')
+    expect(block).toContain('plombier urgence troyes pas cher')
+    expect(block).toContain("fuite d'eau, chauffe-eau")
+    expect(block).toContain('jamais en liste ni en bloc')
+  })
+
+  it('ne nomme que le moteur lu', () => {
+    expect(buildSearchResearchBlock({ ...research, bing: null })).toContain('lu sur Google pour')
+  })
+
+  it('sans page de résultats lue, les suggestions seules, et la source le dit', () => {
+    const block = buildSearchResearchBlock({
+      ...research,
+      google: null,
+      bing: null,
+      questions: [],
+      relatedSearches: [],
+      vocabulary: [],
+    })
+    expect(block).toContain('suggestions de saisie de Google et Bing')
+    expect(block).not.toContain('Questions que les internautes posent')
+  })
+
+  it('une fiche vide ou absente ne change rien au prompt', () => {
+    expect(buildSearchResearchBlock(undefined)).toBe('')
+    expect(
+      buildSearchResearchBlock({ ...research, questions: [], relatedSearches: [], suggestions: [], vocabulary: [] })
+    ).toBe('')
+  })
+})
+
+describe('buildUserPrompt avec une fiche de recherche', () => {
+  it('place le bloc et demande la couverture question par question', () => {
+    const prompt = buildPrompt({ searchResearch: research })
+    expect(prompt).toContain('CE QUE LES GENS CHERCHENT')
+    expect(prompt).toContain('"questionCoverage"')
+    expect(prompt).toContain('les 2)')
+  })
+
+  it('sans fiche, ni bloc ni champ de couverture', () => {
+    const prompt = buildPrompt()
+    expect(prompt).not.toContain('CE QUE LES GENS CHERCHENT')
+    expect(prompt).not.toContain('questionCoverage')
+  })
+})
+
+describe('normalizeResponse avec une fiche de recherche', () => {
+  const payload = {
+    title: 'Plombier en urgence à Troyes',
+    metaDescription: 'Plombier en urgence à Troyes : intervention rapide par Plomberie Martin.',
+    directAnswer: 'Un plombier intervient à Troyes pour une fuite ou une canalisation bouchée. '
+      + 'La prise de contact déclenche un diagnostic sur place, puis une réparation immédiate '
+      + 'quand la pièce nécessaire est disponible, sinon une mise en sécurité du logement avant '
+      + 'le retour du technicien.',
+    htmlContent: '<h1>Plombier Troyes</h1><p>Contenu.</p>',
+    secondaryKeywords: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+    faqItems: [{ q: 'a', a: 'b' }, { q: 'c', a: 'd' }, { q: 'e', a: 'f' }],
+    internalLinks: [{ anchor: 'plomberie', suggestion: 'plomberie-troyes' }],
+    schemaLocalBusiness: '{"@type":"LocalBusiness"}',
+    schemaFaqPage: '{"@type":"FAQPage"}',
+    schemaBreadcrumb: '{"@type":"BreadcrumbList"}',
+    schemaArticle: '{"@type":"Article"}',
+  }
+  const options = { ...baseOptions, searchResearch: research }
+
+  it('range la fiche et la couverture déclarée avec la page', () => {
+    const page = normalizeResponse(
+      {
+        ...payload,
+        questionCoverage: [
+          { question: 'Combien coûte un plombier en urgence ?', heading: '', skippedBecause: 'Aucun tarif fourni.' },
+          { question: 'Un plombier vient-il la nuit ?', heading: 'Un plombier peut-il venir la nuit ?', skippedBecause: '' },
+        ],
+      },
+      options,
+      950,
+      'transactionnelle'
+    )
+
+    expect(page.searchResearch).toBe(research)
+    expect(page.questionCoverage).toEqual([
+      { question: 'Combien coûte un plombier en urgence ?', heading: null, skippedBecause: 'Aucun tarif fourni.' },
+      { question: 'Un plombier vient-il la nuit ?', heading: 'Un plombier peut-il venir la nuit ?', skippedBecause: null },
+    ])
+    expect(page.anomalies).toEqual([])
+  })
+
+  it('une couverture non rendue est signalée, sans bloquer', () => {
+    const page = normalizeResponse(payload, options, 950, 'transactionnelle')
+    expect(page.questionCoverage?.every((entry) => !entry.heading && !entry.skippedBecause)).toBe(true)
+    expect(page.anomalies).toEqual([expect.objectContaining({ field: 'questionCoverage', severity: 'warning' })])
+    expect(hasBlockingAnomaly(page)).toBe(false)
+  })
+
+  it('sans fiche, la page ne porte ni fiche ni couverture', () => {
+    const page = normalizeResponse(payload, baseOptions, 800, 'transactionnelle')
+    expect(page).not.toHaveProperty('searchResearch')
+    expect(page).not.toHaveProperty('questionCoverage')
+  })
+})
+
+describe('resolveGenerationLength — la médiane des concurrents de la page (L12a, § 3.9)', () => {
+  it('l’emporte sur le brief et sur la campagne, dans les bornes du type', () => {
+    expect(resolveGenerationLength(1500, 800, 1.0, 'child', 950)).toBe(950)
+    expect(resolveGenerationLength(undefined, 800, 2.5, 'pillar', 900)).toBe(1200)
+    expect(resolveGenerationLength(1100, 800, 1.0, 'child', 4000)).toBe(1500)
+  })
+
+  it('sans mesure, la règle d’avant', () => {
+    expect(resolveGenerationLength(1100, 800, 1.0, 'child', null)).toBe(1100)
+    expect(resolveGenerationLength(1100, 800, 1.0, 'child', 0)).toBe(1100)
   })
 })

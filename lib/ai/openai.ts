@@ -4,6 +4,8 @@ import { buildPageSlug } from '@/lib/seo/slug'
 import { MIN_LENGTH_RATIO } from '@/lib/pipeline/word-count'
 import { openAiKey } from '@/lib/settings/values'
 import { OpenAiKeyMissingError } from './availability'
+import type { DeclaredCoverage } from '@/src/core/domain/serp/coverage'
+import type { SearchResearch } from '@/src/core/domain/serp/research'
 
 let cached: { apiKey: string; client: OpenAI } | null = null
 
@@ -96,6 +98,13 @@ export interface GeneratedPage {
   searchIntent?: string
   /** Defects detected at normalization time. Empty array when the page is clean. */
   anomalies?: PageAnomaly[]
+  /**
+   * What Google and Bing showed on the page's keyword just before it was
+   * written (SERP-1 à SERP-3). Absent on pages written before L12a.
+   */
+  searchResearch?: SearchResearch
+  /** For each question of that sheet, the heading that answers it or why it was left out (SERP-4). */
+  questionCoverage?: DeclaredCoverage[]
 }
 
 // ─── Shared editorial rules ────────────────────────────────────────────────

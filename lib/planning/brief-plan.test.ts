@@ -23,10 +23,10 @@ import {
   decideForSlot,
   normalizeBriefs,
   relevantEmergingQueries,
-  relevantSuggestions,
   type PlanSlot,
   type PlannedSubject,
 } from './brief-plan'
+import { relevantSuggestions } from '@/lib/serp/suggest'
 
 // ─── Fixtures ───────────────────────────────────────────────────────────────
 

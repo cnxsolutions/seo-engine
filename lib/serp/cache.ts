@@ -5,6 +5,7 @@
 
 import { createServiceClient } from '@/lib/supabase'
 import { fetchSerp, SerpUnavailableError, type FetchSerpOptions } from './fetch'
+import type { SearchEngine } from '@/src/core/domain/serp/research'
 import type { SerpParseResult, SerpSnapshot } from './types'
 
 /**
@@ -37,7 +38,9 @@ export interface GetSerpOptions extends FetchSerpOptions {
 }
 
 /**
- * A snapshot for `query`, from cache when fresh enough, otherwise fetched.
+ * A snapshot for `query` on one engine (Google unless told otherwise), from
+ * cache when fresh enough, otherwise fetched. The engine is part of the key
+ * since migration 030: Google and Bing answer the same query differently.
  *
  * Returns null rather than throwing when the SERP cannot be read: this is
  * enrichment, and no plan should fail because Google changed a class name. The
@@ -47,19 +50,36 @@ export async function getSerpSnapshot(
   query: string,
   opts: GetSerpOptions = {}
 ): Promise<SerpSnapshot | null> {
+  return (await readSerpSnapshot(query, opts)).snapshot
+}
+
+export interface SerpReading {
+  snapshot: SerpSnapshot | null
+  /**
+   * Why there is no snapshot, in words the screen can show (§ 3.10). Null
+   * whenever a snapshot is returned, a stale one included.
+   */
+  failure: string | null
+}
+
+/** `getSerpSnapshot`, with the cause when nothing could be read: the research sheet keeps it. */
+export async function readSerpSnapshot(query: string, opts: GetSerpOptions = {}): Promise<SerpReading> {
   const normalized = normalizeQuery(query)
-  if (!normalized) return null
+  if (!normalized) return { snapshot: null, failure: 'Requête vide.' }
 
   const locale = opts.locale ?? 'fr-FR'
-  const cached = await readCache(normalized, locale)
+  const engine = opts.engine ?? 'google'
+  const cached = await readCache(normalized, locale, engine)
 
   if (cached && !opts.force && isFresh(cached.fetchedAt)) {
-    console.log(`[serp]     cache (lu le ${cached.fetchedAt.slice(0, 10)}) — aucune requete envoyee`)
-    return cached
+    console.log(`[serp]     cache ${engine} (lu le ${cached.fetchedAt.slice(0, 10)}) — aucune requete envoyee`)
+    return { snapshot: cached, failure: null }
   }
-  if (opts.cacheOnly) return cached
+  if (opts.cacheOnly) {
+    return { snapshot: cached, failure: cached ? null : 'Aucune lecture en cache.' }
+  }
 
-  console.log(`[serp]     requete Google en cours...`)
+  console.log(`[serp]     requete ${engine} en cours...`)
 
   let parsed: SerpParseResult
   try {
@@ -78,11 +98,31 @@ export async function getSerpSnapshot(
 
     // A stale snapshot beats no evidence at all — the structure of a SERP is
     // stable enough that last month's measurements still beat guessing.
-    return cached
+    return { snapshot: cached, failure: cached ? null : describeFailure(error) }
   }
 
-  await writeCache(normalized, locale, parsed)
-  return { ...parsed, query: normalized, fetchedAt: new Date().toISOString(), fromCache: false }
+  await writeCache(normalized, locale, engine, parsed)
+  return {
+    snapshot: { ...parsed, query: normalized, engine, fetchedAt: new Date().toISOString(), fromCache: false },
+    failure: null,
+  }
+}
+
+/** The cause of a failed read, said for the owner rather than for the logs. */
+export function describeFailure(error: unknown): string {
+  if (!(error instanceof SerpUnavailableError)) return 'Lecture impossible (erreur inattendue).'
+  switch (error.kind) {
+    case 'config':
+      return error.message
+    case 'quota':
+      return 'Quota SerpApi épuisé.'
+    case 'network':
+      return 'SerpApi injoignable ou trop lent.'
+    case 'empty':
+      return 'Aucun résultat dans la réponse de SerpApi.'
+    case 'status':
+      return `SerpApi a refusé la recherche (${error.message.replace(/^SerpApi:\s*/, '')}).`
+  }
 }
 
 function isFresh(fetchedAt: string): boolean {
@@ -95,7 +135,7 @@ function isFresh(fetchedAt: string): boolean {
 // Every access is best-effort: the cache is an optimisation, and a database
 // hiccup must degrade to a live fetch rather than break planning.
 
-async function readCache(query: string, locale: string): Promise<SerpSnapshot | null> {
+async function readCache(query: string, locale: string, engine: SearchEngine): Promise<SerpSnapshot | null> {
   try {
     const supabase = createServiceClient()
     const { data, error } = await supabase
@@ -103,6 +143,7 @@ async function readCache(query: string, locale: string): Promise<SerpSnapshot | 
       .select('payload, fetched_at')
       .eq('query', query)
       .eq('locale', locale)
+      .eq('engine', engine)
       .maybeSingle()
 
     if (error || !data?.payload) return null
@@ -115,6 +156,7 @@ async function readCache(query: string, locale: string): Promise<SerpSnapshot | 
       relatedSearches: payload.relatedSearches ?? [],
       blocked: payload.blocked ?? null,
       query,
+      engine,
       fetchedAt: data.fetched_at as string,
       fromCache: true,
     }
@@ -123,15 +165,18 @@ async function readCache(query: string, locale: string): Promise<SerpSnapshot | 
   }
 }
 
-async function writeCache(query: string, locale: string, payload: SerpParseResult): Promise<void> {
+async function writeCache(query: string, locale: string, engine: SearchEngine, payload: SerpParseResult): Promise<void> {
   try {
     const supabase = createServiceClient()
-    await supabase
+    // The unique index of migration 030, (query, locale, engine). Naming two
+    // columns here, as before 030, matches no constraint and fails every write.
+    const { error } = await supabase
       .from('serp_snapshots')
       .upsert(
-        { query, locale, payload, fetched_at: new Date().toISOString() },
-        { onConflict: 'query,locale' }
+        { query, locale, engine, payload, fetched_at: new Date().toISOString() },
+        { onConflict: 'query,locale,engine' }
       )
+    if (error) console.warn(`[serp] cache write failed: ${error.message}`)
   } catch (error) {
     console.warn('[serp] cache write failed', error)
   }
