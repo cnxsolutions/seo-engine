@@ -65,6 +65,7 @@ import type { ContentQualityConfig } from '@/src/adapters/rag/validation/Content
 import type { ContentToCheck, DuplicateMatch } from '@/src/adapters/rag/validation/DuplicateDetector'
 import type { SeoValidationConfig } from '@/src/adapters/rag/validation/SeoValidator'
 import { ValidationPipelineOrchestrator } from '@/src/adapters/rag/validation'
+import type { CoverageCheck } from '@/src/core/domain/serp/coverage'
 import {
   judgeEditorialIdentity,
   type IdentityBlockingCode,
@@ -76,6 +77,7 @@ import {
   type DuplicateMatchEvidence,
   type DuplicateVerdict,
 } from '@/src/core/domain/existing/verdict'
+import { describeCoverage } from './question-coverage'
 import { auditSeoGeo, type AuditFaqItem } from './seo-audit'
 import { checkAllJsonLd, censusHeadings } from './structure'
 import { MAX_LENGTH_RATIO, MIN_LENGTH_RATIO, type LengthMeasurement } from './word-count'
@@ -324,6 +326,12 @@ export interface GateInput {
   internalLinksKept?: number
   /** Tells an internal absolute link from an external source. */
   siteUrl?: string
+  /**
+   * Whether the page answers the questions read on Google and Bing (SERP-5),
+   * measured by the pipeline on the page as it will ship. Absent: no question
+   * was read, and there is nothing to check.
+   */
+  questionCoverage?: CoverageCheck
 }
 
 // ─── Validator Configuration ────────────────────────────────────────────────
@@ -513,6 +521,19 @@ export async function runValidationGate(input: GateInput): Promise<GateVerdict> 
   for (const finding of audit) {
     const entry: GateFinding = { code: finding.code, source: finding.source, message: finding.message }
     if (finding.severity === 'blocking') blocking.push(entry)
+    else warnings.push(entry)
+  }
+
+  // ─── 5b. The questions people really ask (SERP-5) ─────────────────────
+  //
+  // Measured by the pipeline, judged here. Observed until L12d (décision 35):
+  // under the threshold the page is still published, and the finding is what
+  // the log, the stored page and the screen show. `mode` comes from the domain
+  // constant, never from the environment (décision 38).
+  const coverage = input.questionCoverage
+  if (coverage?.applies && !coverage.meetsThreshold) {
+    const entry: GateFinding = { code: 'QUESTION_COVERAGE_LOW', source: 'seo', message: describeCoverage(coverage) }
+    if (coverage.mode === 'block') blocking.push(entry)
     else warnings.push(entry)
   }
 

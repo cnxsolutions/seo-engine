@@ -4,7 +4,7 @@ import { buildPageSlug } from '@/lib/seo/slug'
 import { MIN_LENGTH_RATIO } from '@/lib/pipeline/word-count'
 import { openAiKey } from '@/lib/settings/values'
 import { OpenAiKeyMissingError } from './availability'
-import type { DeclaredCoverage } from '@/src/core/domain/serp/coverage'
+import type { CoverageCheck, DeclaredCoverage } from '@/src/core/domain/serp/coverage'
 import type { SearchResearch } from '@/src/core/domain/serp/research'
 
 let cached: { apiKey: string; client: OpenAI } | null = null
@@ -105,6 +105,11 @@ export interface GeneratedPage {
   searchResearch?: SearchResearch
   /** For each question of that sheet, the heading that answers it or why it was left out (SERP-4). */
   questionCoverage?: DeclaredCoverage[]
+  /**
+   * What the check before publication made of that declaration, on the page as
+   * it shipped (SERP-5). Absent when no question was read.
+   */
+  coverageCheck?: CoverageCheck
 }
 
 // ─── Shared editorial rules ────────────────────────────────────────────────

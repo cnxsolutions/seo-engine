@@ -716,6 +716,41 @@ isolation, RLS, transaction), et le parcours complet en recette.
 - `relevantSuggestions` passe du plan à `lib/serp/suggest.ts` : le plan et la fiche s'en servent, et le laisser dans
   le plan créait un cycle d'imports.
 
+**Écarts assumés au L12b** (09/12) :
+
+- **Couverture** (SERP-5) : une question que le rédacteur n'a pas déclarée, mais qu'un titre de la page reprend (même
+  seuil de proximité que la lecture de sa réponse, 0,5), compte traitée : la consigne demandait d'en faire des titres,
+  et la page ne perd pas sur un oubli de sa fiche. Un titre déclaré qui ne tient pas cède de même la place à un titre
+  qui reprend la question. « Combien », « lequel » et leurs formes ne comptent pas comme mot partagé, pas plus que les
+  villes de la campagne et le nom du client.
+- La règle des 40 mots, réponse de FAQ comprise, est désormais **dite au rédacteur** dans le bloc « Ce que les gens
+  cherchent » : il la découvrait au contrôle. Les réponses de FAQ en production font souvent 25 à 50 mots ; le cycle
+  observé dira combien de questions tombent sur ce seul motif.
+- Le verdict est rangé dans `page_payload.coverageCheck` (question par question : traitée et sous quel titre, écartée
+  et pourquoi, manquante et pour quelle cause), à côté de `questionCoverage` qui reste la déclaration du rédacteur.
+  L'écran du L12c le lit tel quel.
+- **Révision ciblée** (SERP-6) : elle ne part que si **toutes** les raisons du refus sont des manques (longueur, et la
+  couverture une fois bloquante). Une autre raison à côté, et c'est une réécriture complète, comme avant : une section
+  ajoutée ne corrige ni un doublon ni un schéma cassé.
+- Le modèle est dirigé vers les deux H2 les plus courts, hors FAQ, hors dernière section avant ou après la FAQ (l'appel
+  à l'action) et **hors avis et témoignages** : plus de mots là, ce seraient des avis inventés.
+- Les sections ajoutées perdent leurs liens (le texte reste) et ne peuvent ni ajouter de H1, ni toucher à la FAQ (ses
+  questions doivent rester celles de `faqItems` et du schéma). Un H2 placé après un H3 va à la fin du H2 parent ; un
+  titre introuvable, ou situé dans la FAQ, envoie la section avant la FAQ, ou à la fin sans FAQ. Une section sans
+  titre H2/H3 en tête, de moins de 20 mots ou reprenant un titre existant est refusée, pas réparée.
+- La révision part de la page **telle que le modèle l'a écrite** (avant maillage) : le pipeline la maille de nouveau,
+  et un second bloc « À lire également » n'apparaît pas.
+- Le code d'appel au modèle vit dans `lib/ai/section-revision.ts` plutôt que dans `page-types.ts` (1 270 lignes) ; la
+  consigne système du rédacteur est partagée (`writerSystemPrompt`) pour que les ajouts aient sa voix.
+
+**Recette du L12b** (09/12), sans clé d'IA locale ni Supabase local : le contrôle et la révision ciblée rejoués sur les
+trois pages refusées pour leur longueur en production (lecture seule). Avec les bornes du L11, une seule le serait
+encore (pilier à 69 %) ; la cible des deux autres a été relevée pour l'essai. Plan, consigne et insertion justes sur les
+trois, le reste de la page inchangé au caractère près ; deux défauts trouvés et corrigés (l'appel à l'action proposé à
+développer quand la FAQ est en dernier ; une section d'avis proposée). Non couvert : un vrai appel au modèle, et la
+couverture sur de vraies pages, aucune n'ayant encore de fiche de recherche — le premier passage avec la fiche est le
+10/12.
+
 **Recette**, sur le Supabase local et le site de démonstration (aucun identifiant de publication) : une page de
 chaque type rédigée à la main, avec une vraie clé SerpApi et une vraie clé d'IA — environ deux recherches et un
 appel de modèle par page, coût réel. On vérifie la fiche (Google et Bing), la consigne envoyée, la couverture

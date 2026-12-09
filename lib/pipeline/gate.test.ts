@@ -31,6 +31,7 @@ import {
   COMPLIANT_SCHEMAS,
 } from './compliant-page.fixture'
 import { DUPLICATE_ENFORCEMENT, runValidationGate, type GateFinding, type GateInput } from './gate'
+import { checkQuestionCoverage, type CoverageMode } from '@/src/core/domain/serp/coverage'
 import { measureLength } from './word-count'
 
 const VALID_FAQ = COMPLIANT_SCHEMAS.faqPage
@@ -447,5 +448,40 @@ describe('runValidationGate — duplicate detection', () => {
     const refresh = await runValidationGate(buildInput({ identity, intent: 'refresh' }))
     expect(codes([...refresh.blocking, ...refresh.warnings])).not.toContain('SLUG_COLLISION')
     expect(codes([...refresh.blocking, ...refresh.warnings])).not.toContain('TITLE_NEAR_DUPLICATE')
+  })
+})
+
+describe('runValidationGate — les questions réellement posées (SERP-5)', () => {
+  const questions = [
+    { text: 'Combien coûte un plombier ?', engine: 'google' as const },
+    { text: 'Comment éviter le calcaire ?', engine: 'google' as const },
+    { text: 'Quel délai pour un devis ?', engine: 'bing' as const },
+  ]
+  const uncovered = (mode?: CoverageMode) =>
+    checkQuestionCoverage({ questions, declared: [], outline: [], faq: [], excludedWords: [], mode })
+
+  it('observée : sous le seuil, un avertissement, jamais un refus', async () => {
+    const plain = await runValidationGate(buildInput())
+    const verdict = await runValidationGate({ ...buildInput(), questionCoverage: uncovered() })
+
+    expect(codes(verdict.warnings)).toContain('QUESTION_COVERAGE_LOW')
+    expect(codes(verdict.blocking)).not.toContain('QUESTION_COVERAGE_LOW')
+    expect(verdict.publishable).toBe(plain.publishable)
+  })
+
+  it('bloquante (L12d) : la même mesure fait refuser, avec la consigne qui corrige', async () => {
+    const verdict = await runValidationGate({ ...buildInput(), questionCoverage: uncovered('block') })
+    const finding = verdict.blocking.find(entry => entry.code === 'QUESTION_COVERAGE_LOW')
+
+    expect(finding?.message).toContain('« Combien coûte un plombier ? »')
+    expect(verdict.publishable).toBe(false)
+  })
+
+  it('seuil tenu, ou moins de 3 questions : rien', async () => {
+    const two = checkQuestionCoverage({ questions: questions.slice(0, 2), declared: [], outline: [], faq: [], excludedWords: [], mode: 'block' })
+    for (const questionCoverage of [two, undefined]) {
+      const verdict = await runValidationGate({ ...buildInput(), questionCoverage })
+      expect(codes([...verdict.blocking, ...verdict.warnings])).not.toContain('QUESTION_COVERAGE_LOW')
+    }
   })
 })

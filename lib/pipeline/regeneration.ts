@@ -28,5 +28,10 @@ export const NON_REGENERABLE_CODES: ReadonlySet<string> = new Set(['SLUG_COLLISI
  */
 export function isRegenerable(reasons: readonly string[]): boolean {
   if (reasons.length === 0) return false
-  return reasons.every(reason => !NON_REGENERABLE_CODES.has(reason.split(':')[0].trim()))
+  return reasons.every(reason => !NON_REGENERABLE_CODES.has(reasonCode(reason)))
+}
+
+/** The code of a `CODE: message` reason. */
+export function reasonCode(reason: string): string {
+  return reason.split(':')[0].trim()
 }
