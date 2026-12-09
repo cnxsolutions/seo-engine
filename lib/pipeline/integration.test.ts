@@ -36,6 +36,7 @@
 import { describe, it, expect } from 'vitest'
 import type { GeneratedPage } from '@/lib/ai/openai'
 import { runPostGenerationPipeline, runPrePublishGate } from './index'
+import { insertSections, planTargetedRevision } from './targeted-revision'
 
 // ─── A page as the generator really produces one ────────────────────────────
 
@@ -495,5 +496,116 @@ describe('post-generation pipeline — what must not ship', () => {
 
     expect(report.publishable).toBe(false)
     expect(report.reasons.length).toBeGreaterThan(0)
+  })
+})
+
+// ─── The questions people really ask, and the targeted revision (L12b) ──────
+
+describe('post-generation pipeline — question coverage, observed (SERP-5)', () => {
+  const research = (questions: string[]): NonNullable<GeneratedPage['searchResearch']> => ({
+    query: 'plombier Troyes',
+    readAt: '2026-12-09T08:00:00.000Z',
+    google: null,
+    bing: null,
+    competitors: [],
+    medianWordCount: null,
+    questions: questions.map(text => ({ text, engine: 'google' as const })),
+    relatedSearches: [],
+    suggestions: [],
+    vocabulary: [],
+    failures: [],
+  })
+  const CAMPAIGN = { target_length: 800, enable_external_links: false, business_name: 'Dupont Plomberie', communes: ['Troyes'] }
+
+  it('measures the page as it ships, stores the verdict with it, and does not block', async () => {
+    const report = await runPostGenerationPipeline({
+      ...BASE,
+      page: realisticPage({
+        searchResearch: research([
+          'Que faut-il verifier avant de remplacer un chauffe-eau ?',
+          'Comment reconnaitre une fuite avant les degats ?',
+          'Intervenez-vous en urgence le week-end ?',
+        ]),
+        questionCoverage: [{
+          question: 'Que faut-il verifier avant de remplacer un chauffe-eau ?',
+          heading: 'Que faut-il verifier avant de remplacer un chauffe-eau ?',
+          skippedBecause: null,
+        }],
+      }),
+      campaign: CAMPAIGN,
+    })
+
+    expect(report.coverage).toMatchObject({ applies: true, covered: 2, missing: 1, meetsThreshold: true, mode: 'observe' })
+    // Declared and verified; found under a heading without being declared; a
+    // FAQ answer of 23 words is not an answer (40 at least, § 3.11).
+    expect(report.coverage?.questions.map(question => question.status === 'covered' ? `covered:${question.declared}` : question.status === 'missing' ? question.cause : question.status))
+      .toEqual(['covered:true', 'covered:false', 'section-too-short'])
+    expect(report.page.coverageCheck).toEqual(report.coverage)
+    expect(report.publishable).toBe(true)
+  })
+
+  it('under the threshold: a warning while observed, never a refusal', async () => {
+    const report = await runPostGenerationPipeline({
+      ...BASE,
+      page: realisticPage({
+        searchResearch: research([
+          'Faut-il un permis pour changer une chaudiere ?',
+          'Quelle garantie pour une salle de bains ?',
+          'Intervenez-vous en urgence le week-end ?',
+        ]),
+      }),
+      campaign: CAMPAIGN,
+    })
+
+    expect(report.coverage).toMatchObject({ covered: 0, meetsThreshold: false })
+    expect(report.warnings.some(warning => warning.startsWith('QUESTION_COVERAGE_LOW'))).toBe(true)
+    expect(report.reasons).toEqual([])
+    expect(report.publishable).toBe(true)
+  })
+
+  it('no question read: nothing measured, nothing stored', async () => {
+    const report = await runPostGenerationPipeline({ ...BASE, page: realisticPage(), campaign: CAMPAIGN })
+    expect(report.coverage).toBeUndefined()
+    expect(report.page.coverageCheck).toBeUndefined()
+  })
+})
+
+describe('post-generation pipeline — a short page is completed, not rewritten (SERP-6)', () => {
+  const ADDED = [
+    `<h3>Robinets et chasses d'eau qui fuient</h3>`,
+    `<p>Le robinet qui goutte n'est pas seulement une gene sonore : une goutte par seconde finit par representer des milliers de litres perdus sur une annee. La cartouche du mitigeur ou le clapet d'un robinet classique s'usent avec le calcaire, et leur remplacement prend rarement plus d'une demi-heure lorsque la piece est disponible.</p>`,
+    `<p>Une chasse d'eau qui coule en continu vient le plus souvent d'un flotteur mal regle ou d'un joint de clapet durci. Le reglage se fait a la main en quelques minutes, mais un mecanisme ancien merite d'etre change entierement pour retrouver un remplissage silencieux et une consommation normale.</p>`,
+  ].join('\n')
+
+  it('the planned gaps, the inserted section, and the whole check passed again', async () => {
+    const campaign = { target_length: 800, enable_external_links: false }
+    const { measurement } = await runPostGenerationPipeline({ ...BASE, page: realisticPage(), campaign })
+    // Ordered a little longer than written: just under the 70 % floor.
+    const short = realisticPage({ targetLength: Math.round(measurement.measured / 0.66) })
+    const faqQuestions = short.faqItems.map(item => item.q)
+
+    const refused = await runPostGenerationPipeline({ ...BASE, page: short, campaign })
+    expect(refused.publishable).toBe(false)
+
+    const gaps = planTargetedRevision({
+      reasons: refused.reasons,
+      measurement: refused.measurement,
+      coverage: refused.coverage,
+      html: short.htmlContent,
+      faqQuestions,
+    })
+    expect(gaps?.missingWords).toBeGreaterThan(0)
+    expect(gaps?.thinSections).toHaveLength(2)
+
+    const inserted = insertSections(
+      short.htmlContent,
+      [{ after: "Comment reconnaitre une fuite avant qu'elle ne cause des degats ?", html: ADDED }],
+      faqQuestions,
+    )
+    expect(inserted.inserted).toHaveLength(1)
+
+    const revised = await runPostGenerationPipeline({ ...BASE, page: { ...short, htmlContent: inserted.html }, campaign })
+    expect(revised.reasons).toEqual([])
+    expect(revised.publishable).toBe(true)
   })
 })

@@ -61,6 +61,7 @@ import {
   type GateFinding,
 } from './gate'
 import { buildKnownPathSet, normalizePath, pruneUnresolvedInternalLinks, removeEmptyLinks } from './internal-links'
+import { measureQuestionCoverage } from './question-coverage'
 import { deriveLinkContext, loadSiteInventory, nearestExistingEntries } from '@/lib/existing/inventory'
 import { duplicateGateMode, type DuplicateGateMode } from '@/lib/existing/mode'
 import {
@@ -74,6 +75,7 @@ import {
   type SiteInventory,
 } from '@/src/core/domain/existing/inventory'
 import type { DuplicateVerdict } from '@/src/core/domain/existing/verdict'
+import type { CoverageCheck } from '@/src/core/domain/serp/coverage'
 import type { ContentToCheck } from '@/src/adapters/rag/validation/DuplicateDetector'
 import { isNationalMarker, targetCommunes } from '@/lib/geo/scope'
 import {
@@ -187,6 +189,11 @@ export interface PipelineReport<P extends GeneratedPage = GeneratedPage> {
    * `generations.duplicate_verdict`. Undefined means the check did not run.
    */
   duplicateVerdict?: DuplicateVerdict
+  /**
+   * Whether the page answers the questions read on Google and Bing (SERP-5).
+   * Undefined when no question was read.
+   */
+  coverage?: CoverageCheck
   /** Steps that could not run, and why. Never empty silently. */
   degraded: string[]
   durationMs: number
@@ -441,6 +448,18 @@ async function runPipeline<P extends GeneratedPage>(
     degraded.push('duplicat non evalue : inventaire indisponible')
   }
 
+  // ─── 3b. The questions people really ask (SERP-5) ─────────────────────
+  //
+  // Measured on the page as it will ship, against the questions its research
+  // sheet handed the writer. Undefined when none was read: nothing was asked,
+  // nothing is checked. The towns and the business name are taken out of the
+  // words a heading may share with a question — « … à Troyes » proves nothing.
+  const coverage = measureQuestionCoverage({
+    page: context.page,
+    html,
+    excludedWords: [...cityTokensOf(context), cityOf(context) ?? '', context.campaign?.business_name ?? ''].filter(Boolean),
+  })
+
   // ─── 4. Blocking gate ─────────────────────────────────────────────────
   const verdict = await runValidationGate({
     pageType: context.pageType,
@@ -496,6 +515,7 @@ async function runPipeline<P extends GeneratedPage>(
     // refuse a page for links nobody checked.
     internalLinksKept: links.validated ? links.kept : undefined,
     siteUrl: context.siteUrl,
+    questionCoverage: coverage,
   })
 
   if (verdict.degraded) {
@@ -517,6 +537,9 @@ async function runPipeline<P extends GeneratedPage>(
     estimatedWordCount: measurement.measured,
     readingTimeMinutes: Math.max(1, Math.ceil(measurement.measured / 200)),
     internalLinksHtml,
+    // Stored with the page (décision 39): the screen reads it back (SERP-7)
+    // without measuring again.
+    ...(coverage ? { coverageCheck: coverage } : {}),
   } as P
 
   return {
@@ -532,6 +555,7 @@ async function runPipeline<P extends GeneratedPage>(
     // on rows that only exist when they blocked reads 100 % for ever, and that
     // number is the one the switch to blocking mode will be decided on.
     duplicateVerdict: verdict.duplicateVerdict,
+    coverage,
     degraded,
     durationMs: Date.now() - startedAt,
   }

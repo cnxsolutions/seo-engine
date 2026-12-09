@@ -7,6 +7,7 @@
 import cron from 'node-cron'
 import { createServiceClient } from '@/lib/supabase'
 import { generateSeoPage, type GeneratedSeoPage, type PageTypeGenerateOptions } from '@/lib/ai/page-types'
+import { reviseMissingSections } from '@/lib/ai/section-revision'
 import { createGeneration, getPlanItemBrief, listDueCampaigns, listPendingPublishGenerations, updateCampaignSchedule, updateGeneration } from '@/lib/db'
 import { loadSiteInventory, nearestExistingEntries } from '@/lib/existing/inventory'
 import { runGbpPostNow } from '@/lib/gbp/posts/run'
@@ -35,6 +36,7 @@ import {
   type PipelineReport,
 } from '@/lib/pipeline'
 import { isRegenerable } from '@/lib/pipeline/regeneration'
+import { planTargetedRevision } from '@/lib/pipeline/targeted-revision'
 import { publishPage } from '@/lib/publishing/publish'
 import type { PublishOutcome } from '@/lib/publishing/outcome'
 import { checkCycleCompletion } from './cycle-manager'
@@ -547,6 +549,26 @@ function logPipelineReport(job: string, report: PipelineReport, context: Record<
 
   if (report.links.emptyRemoved > 0) {
     log('WARN', job, `${report.links.emptyRemoved} empty link(s) removed — no destination or no words`, context)
+  }
+
+  // The questions people really ask (SERP-5). Observed until L12d: written on
+  // every page that had questions to answer, so the cycle's figures can be read
+  // back from the log as well as from `page_payload.coverageCheck`.
+  if (report.coverage) {
+    const coverage = report.coverage
+    log(coverage.applies && !coverage.meetsThreshold ? 'WARN' : 'INFO', job, 'Couverture des questions', {
+      ...context,
+      mode: coverage.mode,
+      applies: coverage.applies,
+      total: coverage.total,
+      covered: coverage.covered,
+      skipped: coverage.skipped,
+      missing: coverage.missing,
+      meetsThreshold: coverage.meetsThreshold,
+      missingQuestions: coverage.questions.flatMap((question) =>
+        question.status === 'missing' ? [`${question.question} (${question.cause})`] : []
+      ),
+    })
   }
 
   for (const reason of report.degraded) {
@@ -1840,7 +1862,9 @@ export async function runCampaignNow(
     // lib/pipeline/seo-audit.ts) — and writes the page again, at the same
     // reserved address, on the same keyword, judged by the same pipeline against
     // the same inventory. Only a page refused 1 + MAX_REGENERATIONS times goes to
-    // the rejection path below and waits for a human.
+    // the rejection path below and waits for a human. Since L12b, a page refused
+    // only for what it lacks is COMPLETED instead of rewritten (targeted
+    // revision, below), within the same budget.
     //
     // Three ways out of the loop besides success, none of which loses a page:
     //   - the regeneration itself throws (provider down, unusable JSON): the last
@@ -1850,6 +1874,11 @@ export async function runCampaignNow(
     //     that has nothing else, not a correction of a refused page;
     //   - the run is past REGENERATION_DEADLINE_MS: a new attempt would most
     //     likely outlive the scheduler's timeout and leave the slot to the reaper.
+    //
+    // A targeted revision that came back unusable is not tried again: the next
+    // attempt is a full rewrite (§ 3.12).
+    let targetedRevisionFailed = false
+
     while (report && !report.publishable && attempts <= MAX_REGENERATIONS) {
       if (!isRegenerable(report.reasons)) {
         log('WARN', 'campaign', 'Page refusée pour une raison que la réécriture ne corrige pas — pas de régénération', {
@@ -1870,26 +1899,77 @@ export async function runCampaignNow(
         break
       }
 
-      const revisionFeedback = report.reasons
-      log('WARN', 'campaign', `Page refusée — régénération ${attempts}/${MAX_REGENERATIONS}`, {
-        generationId,
-        campaignId: campaign.id,
-        reasons: revisionFeedback,
-      })
+      // ─── Targeted revision (SERP-6, décision 37) ──────────────────────
+      //
+      // A page refused only for what it LACKS — its length, and from L12d the
+      // questions it leaves unanswered — gets the missing sections, inserted
+      // where they belong; the rest of the page does not move. It counts as
+      // one attempt of the same budget. Anything else (duplicate, title or meta
+      // too close, broken schema) is a full rewrite, as before.
+      const gaps = targetedRevisionFailed
+        ? null
+        : planTargetedRevision({
+          reasons: report.reasons,
+          measurement: report.measurement,
+          coverage: report.coverage,
+          html: generated.htmlContent,
+          faqQuestions: (generated.faqItems ?? []).map(item => item.q),
+        })
 
       let candidate: GeneratedSeoPage
-      try {
-        candidate = await generateSeoPage({ ...generationOptions, revisionFeedback })
-      } catch (error) {
-        log('ERROR', 'campaign', `Régénération ${attempts}/${MAX_REGENERATIONS} impossible — la dernière version refusée est conservée`, {
+      if (gaps) {
+        log('WARN', 'campaign', `Page refusée — révision ciblée ${attempts}/${MAX_REGENERATIONS}`, {
           generationId,
           campaignId: campaign.id,
-        }, error instanceof Error ? error : new Error(String(error)))
-        break
-      }
+          reasons: report.reasons,
+          missingWords: gaps.missingWords,
+          thinSections: gaps.thinSections,
+          questions: gaps.questions,
+        })
 
-      attempts++
-      logGeneration(candidate, attempts)
+        const revision = await reviseMissingSections({ page: generated, gaps, options: generationOptions })
+        attempts++
+
+        if (!revision.usable) {
+          targetedRevisionFailed = true
+          log('WARN', 'campaign', 'Révision ciblée inexploitable — la tentative suivante réécrit la page', {
+            generationId,
+            campaignId: campaign.id,
+            attempts,
+            cause: revision.cause,
+          })
+          continue
+        }
+
+        log('INFO', 'campaign', `Révision ciblée : ${revision.inserted.length} section(s) ajoutée(s)`, {
+          generationId,
+          campaignId: campaign.id,
+          attempts,
+          inserted: revision.inserted.map(section => `${section.placement}: ${section.heading}`),
+          refused: revision.refused.map(entry => `${entry.after || '?'}: ${entry.reason}`),
+        })
+        candidate = revision.page
+      } else {
+        const revisionFeedback = report.reasons
+        log('WARN', 'campaign', `Page refusée — régénération ${attempts}/${MAX_REGENERATIONS}`, {
+          generationId,
+          campaignId: campaign.id,
+          reasons: revisionFeedback,
+        })
+
+        try {
+          candidate = await generateSeoPage({ ...generationOptions, revisionFeedback })
+        } catch (error) {
+          log('ERROR', 'campaign', `Régénération ${attempts}/${MAX_REGENERATIONS} impossible — la dernière version refusée est conservée`, {
+            generationId,
+            campaignId: campaign.id,
+          }, error instanceof Error ? error : new Error(String(error)))
+          break
+        }
+
+        attempts++
+        logGeneration(candidate, attempts)
+      }
 
       const candidateReport = await judge(candidate, attempts)
       if (!candidateReport) {

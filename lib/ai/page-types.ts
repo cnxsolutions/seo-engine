@@ -20,7 +20,7 @@ import { buildExistingAwarenessBlock } from '@/lib/existing/prompt-block'
 import { AUDIT_THRESHOLDS } from '@/lib/pipeline/seo-audit'
 import { MIN_LENGTH_RATIO, boundTargetLength } from '@/lib/pipeline/word-count'
 import type { EditorialAction } from '@/src/core/domain/existing/action'
-import { readDeclaredCoverage } from '@/src/core/domain/serp/coverage'
+import { COVERAGE_RULES, readDeclaredCoverage } from '@/src/core/domain/serp/coverage'
 import { hasResearchToShare, serpWasRead, type SearchResearch } from '@/src/core/domain/serp/research'
 import type { InventoryEntry, InventoryFreshness } from '@/src/core/domain/existing/inventory'
 
@@ -509,7 +509,7 @@ export async function generateSeoPage(opts: PageTypeGenerateOptions): Promise<Ge
     }
   }
 
-  const systemPrompt = buildSystemPrompt(pageType, config.systemPromptExtra, searchIntent, !city.trim())
+  const systemPrompt = writerSystemPrompt({ pageType, city, searchIntent })
   const userPrompt = buildUserPrompt({
     pageType,
     city,
@@ -565,6 +565,15 @@ export async function generateSeoPage(opts: PageTypeGenerateOptions): Promise<Ge
   const parsed = parseAiJsonObject(raw, `page ${pageType} ${mainKeyword}`)
   const page = normalizeResponse(parsed, opts, adjustedLength, searchIntent, fullRagContext)
   return standInWriter ? { ...page, standInWriter } : page
+}
+
+/**
+ * The system prompt a page of this type is written under: the page itself, and
+ * its targeted revision (SERP-6, lib/ai/section-revision.ts) — the sections
+ * added to a page are written by the same writer, with the same rules.
+ */
+export function writerSystemPrompt(opts: { pageType: PageType; city: string; searchIntent: SearchIntent }): string {
+  return buildSystemPrompt(opts.pageType, PAGE_TYPE_CONFIG[opts.pageType].systemPromptExtra, opts.searchIntent, !opts.city.trim())
 }
 
 /**
@@ -955,7 +964,7 @@ export function buildSearchResearchBlock(research: SearchResearch | undefined): 
     lines.push(
       'Questions que les internautes posent vraiment, par ordre de priorite :',
       ...research.questions.map((question, index) => `${index + 1}. ${question.text}`),
-      '- Chaque question devient un titre H2 ou H3, ou, si elle est secondaire, une question de la FAQ. La section ou la reponse commence par y repondre directement, en une ou deux phrases.',
+      `- Chaque question devient un titre H2 ou H3, ou, si elle est secondaire, une question de la FAQ. La section ou la reponse commence par y repondre directement, en une ou deux phrases, puis developpe : ${COVERAGE_RULES.minSectionWords} mots au moins, sinon la question compte comme non traitee.`,
       "- La FAQ part de ces questions avant d'en inventer d'autres.",
       "- Une question n'est ecartee que si elle est hors sujet, porte sur une autre ville, sur une marque concurrente, ou demande une information absente des donnees fournies (prix, delai, chiffre : jamais invente). Le motif va dans \"questionCoverage\".",
     )
