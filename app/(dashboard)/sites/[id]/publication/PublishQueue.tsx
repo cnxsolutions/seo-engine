@@ -48,6 +48,7 @@ import {
   hasDuplicateEvidence,
   rowClass,
 } from './queue-bits'
+import { CoverageBadge, ResearchDisclosure } from './ResearchSheet'
 // Le partage de la file et le compteur qui s'en déduit : un module de données
 // pur, testé sans rendu (./counts.test.ts).
 import { splitPublishQueue, toPublishCount } from './counts'
@@ -334,6 +335,7 @@ function QueueRow({
         <RowHead generation={g} extra={auto ? 'publication automatique' : 'publication manuelle'} />
         <StatusBadge status={g.status} />
         <DuplicateFlag verdict={g.duplicate_verdict} />
+        <CoverageBadge research={g.research} />
         <button
           className="btn-secondary btn-sm"
           onClick={onPublish}
@@ -356,6 +358,8 @@ function QueueRow({
           moteur. */}
       {hasDuplicateEvidence(g.duplicate_verdict) && <DuplicateEvidence verdict={g.duplicate_verdict} />}
 
+      <ResearchDisclosure generationId={g.id} research={g.research} />
+
       {error && <ReasonList title={error.message} reasons={error.reasons ?? []} />}
     </div>
   )
@@ -369,6 +373,7 @@ function RefusedRow({ generation: g, last }: { generation: FeedGeneration; last:
       <div className="queue-row__line">
         <RowHead generation={g} extra={new Date(g.updated_at).toLocaleDateString('fr-FR')} />
         <StatusBadge status={g.status} />
+        <CoverageBadge research={g.research} />
       </div>
 
       <ReasonList
@@ -387,6 +392,7 @@ function RefusedRow({ generation: g, last }: { generation: FeedGeneration; last:
       />
 
       {hasDuplicateEvidence(g.duplicate_verdict) && <DuplicateEvidence verdict={g.duplicate_verdict} />}
+      <ResearchDisclosure generationId={g.id} research={g.research} />
     </div>
   )
 }
@@ -396,11 +402,12 @@ function PublishedRow({ generation: g, last }: { generation: FeedGeneration; las
   const verdict = g.duplicate_verdict
 
   return (
-    <div className={rowClass(last, hasDuplicateEvidence(verdict))}>
+    <div className={rowClass(last, hasDuplicateEvidence(verdict) || g.research !== null)}>
       <div className="queue-row__line">
         <RowHead generation={g} extra={`en ligne le ${new Date(when).toLocaleDateString('fr-FR')}`} />
         <StatusBadge status={g.status} />
         <DuplicateFlag verdict={verdict} />
+        <CoverageBadge research={g.research} />
         {g.published_url && (
           <a
             href={g.published_url}
@@ -419,6 +426,7 @@ function PublishedRow({ generation: g, last }: { generation: FeedGeneration; las
           propriétaire doit découvrir le volume réel de quasi-doublons de son
           site avant qu'une barrière ne se ferme dessus. */}
       {hasDuplicateEvidence(verdict) && <DuplicateEvidence verdict={verdict} />}
+      <ResearchDisclosure generationId={g.id} research={g.research} />
     </div>
   )
 }

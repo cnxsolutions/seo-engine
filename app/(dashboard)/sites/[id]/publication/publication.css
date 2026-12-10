@@ -161,6 +161,119 @@
   color: var(--ink-secondary);
 }
 
+/* ── Ce que les gens cherchent : la fiche de recherche d'une page (SERP-7) ──
+   Repliée par défaut, chargée à la première ouverture (./ResearchSheet.tsx).
+   Tout le texte est en --ink-secondary : `.meta` (--ink-muted) sur
+   --surface-inset mesure 4,42:1, sous AA. */
+
+.inset.research-sheet {
+  padding: var(--space-3) var(--space-4);
+}
+
+.research-sheet__summary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+
+.research-sheet__chevron {
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--ink-secondary);
+  transition: transform var(--dur) var(--ease);
+}
+
+.research-sheet[open] .research-sheet__chevron {
+  transform: rotate(90deg);
+}
+
+.research-sheet__title {
+  font-family: var(--font-display);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.research-sheet__text {
+  font-size: var(--fs-sm);
+  color: var(--ink-secondary);
+  line-height: var(--lh-snug);
+}
+
+.research-sheet__body {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-4);
+}
+
+.research-sheet__loading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.research-sheet__section {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.eyebrow.research-sheet__heading {
+  margin: 0;
+  color: var(--ink-secondary);
+}
+
+.research-sheet__figure {
+  font-family: var(--font-display);
+  color: var(--ink-primary);
+}
+
+.research-sheet__questions,
+.research-sheet__engines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.research-sheet__engines {
+  gap: var(--space-1);
+}
+
+.research-question {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.research-question__text {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: var(--lh-snug);
+  overflow-wrap: anywhere;
+}
+
+.research-sheet__group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.research-sheet__label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.research-sheet__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 /* ── La génération ── */
 
 .panel__body.generation-launch {
