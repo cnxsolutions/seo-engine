@@ -187,8 +187,11 @@ export interface NextJsPublishResult {
    * another tick, an occupied slug will be just as occupied in fifteen minutes
    * and needs a human. Read as a plain error, the two guards below put the row
    * back in the queue and refused it again, for ever.
+   *
+   * 'identifiants' is GitHub refusing the token itself (401). Same reasoning:
+   * a revoked or expired token is just as refused fifteen minutes later.
    */
-  refusal?: 'occupe' | 'redirection'
+  refusal?: 'occupe' | 'redirection' | 'identifiants'
 }
 
 /**
@@ -285,7 +288,22 @@ export async function publishToNextJs(opts: NextJsPublishOptions): Promise<NextJ
 
     if (!pageRes.ok) {
       const err = await pageRes.json().catch(() => ({}))
-      return { success: false, error: `GitHub ${pageRes.status}: ${(err as { message?: string }).message || 'Erreur'}` }
+      const detail = `GitHub ${pageRes.status}: ${(err as { message?: string }).message || 'Erreur'}`
+      // The commit is the first call that cannot be ignored: the reads before it
+      // fall back to defaults on any error, so a dead token surfaces here.
+      //
+      // 401 only. A 403 is also what GitHub answers to a rate limit, which IS
+      // worth another tick; telling the two apart would mean reading prose.
+      if (pageRes.status === 401) {
+        return {
+          success: false,
+          refusal: 'identifiants',
+          error:
+            `GitHub refuse le jeton d’accès au dépôt ${githubRepo} (${detail}). ` +
+            `Publication suspendue : remplacer le jeton GitHub dans la fiche du site, puis réessayer.`,
+        }
+      }
+      return { success: false, error: detail }
     }
 
     const pageData = await pageRes.json()

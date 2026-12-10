@@ -407,6 +407,52 @@ describe('publishToNextJs — collision de slug', () => {
     expect(result.error).toMatch(/n'a pas ete ecrite par le moteur/)
     expect(commits).toHaveLength(0)
   })
+
+  // ── Un jeton que GitHub refuse ─────────────────────────────────────────────
+  //
+  // 10/12 : le jeton d'App Launcher est refuse (401 « Bad credentials »). Lu
+  // comme une panne, le refus remettait la page en file et la meme publication
+  // echouait tous les quarts d'heure, sans fin. Un jeton revoque le sera encore
+  // au tick suivant : c'est un refus, qui attend qu'on change le jeton.
+
+  /** The existence check finds nothing; the commit answers `status`. */
+  function commitAnswering(status: number, message: string) {
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === 'PUT'
+        ? new Response(JSON.stringify({ message }), { status })
+        : new Response('{}', { status: 404 })
+    ))
+  }
+
+  it('un 401 est un refus « identifiants », qui dit quoi faire', async () => {
+    commitAnswering(401, 'Bad credentials')
+
+    const result = await publishToNextJs(options)
+
+    expect(result).toMatchObject({ success: false, refusal: 'identifiants' })
+    expect(result.error).toContain('cnxsolutions/taxidriver10')
+    expect(result.error).toContain('GitHub 401: Bad credentials')
+    expect(result.error).toMatch(/remplacer le jeton GitHub dans la fiche du site/)
+  })
+
+  it('un 403 reste une panne : c’est aussi la reponse a une limite de debit', async () => {
+    commitAnswering(403, 'You have exceeded a secondary rate limit')
+
+    const result = await publishToNextJs(options)
+
+    expect(result.success).toBe(false)
+    expect(result.refusal).toBeUndefined()
+    expect(result.error).toBe('GitHub 403: You have exceeded a secondary rate limit')
+  })
+
+  it('une erreur serveur reste une panne, rejouee au tick suivant', async () => {
+    commitAnswering(502, 'Server Error')
+
+    const result = await publishToNextJs(options)
+
+    expect(result.refusal).toBeUndefined()
+    expect(result.error).toBe('GitHub 502: Server Error')
+  })
 })
 
 describe('pageFilePath', () => {

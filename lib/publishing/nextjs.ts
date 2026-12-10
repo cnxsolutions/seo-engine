@@ -78,9 +78,9 @@ export const nextJsConnector: Connector = {
       // the commit, and a failed commit is a failed commit — GitHub's contents
       // API is a single request that either lands or does not.
       //
-      // A REFUSAL is reported as such, not as an error. Without this the two
-      // guards on this side — the page written by hand, the redirected URL —
-      // came back as plain failures, the scheduler put the row back in the queue
+      // A REFUSAL is reported as such, not as an error. Without this the
+      // guards on this side — the page written by hand, the redirected URL, the
+      // token GitHub refuses — came back as plain failures, the scheduler put the row back in the queue
       // and refused it again fifteen minutes later, for ever. A slug the site
       // already uses will still be in use at the next tick: it needs a human,
       // not a retry.

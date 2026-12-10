@@ -35,7 +35,7 @@ import { summarizeVerdict } from '@/src/core/domain/existing/verdict'
 export const REFUSAL_TITLES: Record<RefusalKind, string> = {
   occupe: 'Publication refusée — l’URL est déjà occupée',
   redirection: 'Publication refusée — l’URL redirige ailleurs',
-  identifiants: 'Publication refusée — identifiants manquants',
+  identifiants: 'Publication refusée — identifiants manquants ou refusés',
   duplicat: 'Publication refusée — une page très proche existe déjà',
 }
 
