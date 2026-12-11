@@ -10,6 +10,13 @@
 //              see the Basic challenge, and the operator gate never opens for
 //              a client session.
 //
+//              The other exception is the PROSPECTING name (leads.<domaine>,
+//              docs/cadrage-leads.md § 4.1): the same container, where `/` is
+//              the prospecting back-office, and where the three token pages a
+//              prospect reaches from an e-mail open without the secret
+//              (lib/leads/gate.ts). Everything else on that name is behind
+//              this gate, exactly as on the engine's name.
+//
 //              This is the `proxy` file convention. Next 16 deprecated
 //              `middleware.ts` (the build warns about it) and runs `proxy.ts` on
 //              the NODE.JS runtime rather than the Edge one — `export const
@@ -22,6 +29,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { timingSafeEqual } from '@/lib/crypto'
 import { clientSpaceGate, isClientSpacePath } from '@/lib/client-space/gate'
+import { isLeadsHost, isPublicLeadPath, LEADS_HOME } from '@/lib/leads/gate'
 
 /**
  * Shown by the browser's native credential prompt. There is no login page: the
@@ -58,14 +66,27 @@ export async function proxy(req: NextRequest) {
   // refused on both doors, before either looks at who is asking.
   if (isCrossSiteWrite(req)) return crossSiteRefusal()
 
-  if (isClientSpacePath(req.nextUrl.pathname)) return clientSpaceGate(req)
+  const { pathname } = req.nextUrl
+  const onLeadsHost = isLeadsHost(req.headers.get('host'))
+
+  // A prospect's page: the token decides, and its answer is the prospect's alone.
+  if (onLeadsHost && isPublicLeadPath(pathname)) return noStore(NextResponse.next())
+
+  if (isClientSpacePath(pathname)) return clientSpaceGate(req)
 
   const presented = readPresentedSecret(req)
   if (presented === null) return challenge()
 
   if (!(await timingSafeEqual(presented, expected))) return challenge()
 
+  if (onLeadsHost && pathname === '/') return NextResponse.rewrite(new URL(LEADS_HOME, req.url))
+
   return NextResponse.next()
+}
+
+function noStore(response: NextResponse): NextResponse {
+  response.headers.set('Cache-Control', 'private, no-store')
+  return response
 }
 
 function crossSiteRefusal() {

@@ -1,0 +1,81 @@
+# Prospection — registre, intérêt légitime, information des prospects
+
+Documents de conformité du démarchage (`docs/cadrage-leads.md`, RGPD-2), rédigés au lot P0, **à valider par CNX
+avant le premier envoi (P5)**. Ils ne remplacent pas l'avis d'un juriste.
+
+---
+
+## 1. Fiche du registre des traitements (RGPD art. 30)
+
+| Rubrique | Contenu |
+|---|---|
+| Responsable | CNX Solutions |
+| Traitement | Prospection commerciale d'entreprises nouvellement créées |
+| Finalité | Proposer à une entreprise, dans le mois qui suit sa création, un site et son référencement, avec un audit de son propre site |
+| Base légale | Intérêt légitime (art. 6.1.f), analysé au § 2 ; prospection entre professionnels par e-mail, sur une offre en rapport avec l'activité (art. L.34-5 du CPCE) |
+| Personnes concernées | Entreprises nouvellement créées, toute la France. **Exclues en V1** : micro-entrepreneurs et entrepreneurs individuels, sociétés civiles, holdings, administrations, fiches Sirene en diffusion partielle |
+| Données | Dénomination, SIREN, activité (NAF), forme juridique, adresse du siège, date de création ; nom de domaine et constats techniques sur le site ; adresse e-mail **publiée par l'entreprise sur son site**, avec la page où elle a été lue ; envois, réponses, opposition. **Aucune donnée de dirigeant** |
+| Sources | Répertoire Sirene (INSEE), Registre national des entreprises (INPI), liste des .fr enregistrés (AFNIC), site de l'entreprise |
+| Destinataires | CNX Solutions. Sous-traitants : Supabase (base de données), l'hébergeur du serveur, Brevo (envoi des e-mails) |
+| Transferts hors UE | **À vérifier par CNX** : région du projet Supabase, contrat de sous-traitance (DPA) de Brevo et de Supabase |
+| Durées | Prospect : 3 ans au plus après le dernier contact resté sans réponse, puis suppression automatique (RGPD-3). Opposition : l'empreinte de l'adresse ou le SIREN, conservés sans limite, pour ne jamais recontacter |
+| Sécurité | Base accessible par la seule clé de service, côté serveur (RLS sans politique, aucun droit aux rôles publics) ; adresses jamais écrites dans les journaux ; pages publiques ouvertes par un lien aléatoire, sans autre donnée que celle de l'entreprise ; application fermée par un secret |
+
+---
+
+## 2. Analyse d'intérêt légitime
+
+**1. L'intérêt est-il légitime ?** Oui. La prospection commerciale est citée comme intérêt légitime possible
+(considérant 47 du RGPD). L'offre (site, référencement) concerne directement l'activité de l'entreprise démarchée,
+ce qu'exige le régime de la prospection entre professionnels.
+
+**2. Le traitement est-il nécessaire, et limité au nécessaire ?**
+- Uniquement des données d'entreprise, publiques (Sirene, RNE, AFNIC) ou publiées par l'entreprise elle-même (son
+  site, son adresse de contact).
+- Aucune donnée de dirigeant, aucune adresse devinée, aucune source dont les conditions interdisent la prospection
+  (fichiers de zone .com, WHOIS, Google Maps, LinkedIn).
+- Aucun suivi d'ouverture (pixel), conformément à la recommandation de la CNIL du 14/04/2026.
+
+**3. Les droits des personnes l'emportent-ils ?** Non, au vu des garanties :
+- **Attentes raisonnables** : une entreprise qui publie une adresse de contact sur son site peut s'attendre à être
+  sollicitée pour des services en rapport avec son activité, a fortiori juste après sa création.
+- **Exclusions** : fiches Sirene en diffusion partielle (opposition à la prospection, art. R.123-224 du Code de
+  commerce), liste d'opposition consultée avant la collecte et avant chaque envoi, clients existants, personnes
+  physiques en V1.
+- **Information dès le premier message** (§ 3), opposition en un clic, **définitive**.
+- **Pression limitée** : un e-mail et une relance au plus, plafonds d'envoi quotidiens, validation humaine de chaque
+  e-mail au départ, pause automatique si les plaintes ou les rebonds montent.
+- **Durées courtes** (§ 1) et purge automatique.
+
+**Conclusion** : l'intérêt légitime peut fonder ce traitement tant que ces garanties restent en place. Elles font
+partie de ce qui « ne se coupe jamais » au § 6 du cadrage.
+
+---
+
+## 3. Ce que dit le premier e-mail (R8)
+
+Le gabarit refuse de se rendre sans ces trois blocs (P4) :
+
+> **Pourquoi vous recevez ce message** — Votre entreprise, {dénomination}, est inscrite au répertoire Sirene depuis le
+> {date}, et votre site {domaine} publie cette adresse de contact. CNX Solutions l'utilise pour vous proposer, une
+> seule fois, ses services de création de site et de référencement.
+>
+> **Vos données** — Nous ne conservons que des informations sur votre entreprise (nom, activité, adresse du siège,
+> site) et cette adresse. Détails et vos droits : {lien vers la politique de confidentialité}.
+>
+> **Ne plus recevoir nos messages** — {lien de désinscription}. Un clic suffit, et c'est définitif.
+
+En-tête technique en plus : `List-Unsubscribe` et `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058),
+pointant vers `/api/leads/desinscription/<lien>`.
+
+---
+
+## 4. Politique de confidentialité des prospects
+
+Le lien du premier e-mail doit mener à une page qui reprend le § 1 en langage courant : qui traite, pourquoi, quelles
+données, d'où elles viennent, combien de temps, à qui elles vont, et comment exercer ses droits (accès, rectification,
+opposition, effacement, réclamation auprès de la CNIL).
+
+**Où la publier : à trancher en P4.** Recommandation : une section « Prospection » dans la politique de
+confidentialité existante de cnx-solutions.fr, pour que le prospect la lise sur le site de CNX plutôt que dans
+l'outil.
