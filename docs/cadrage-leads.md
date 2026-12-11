@@ -1,0 +1,386 @@
+# SEO Engine — cadrage : démarchage automatique des entreprises qui se créent (leads)
+
+Chantier demandé par CNX Solutions le 11/12/2026. Ce document est à valider avant la première ligne de code.
+
+**Sources, dans l'ordre où elles prévalent**
+
+1. **La demande de CNX** (11/12/2026) : repérer, dès leur création, les nouvelles entreprises et les nouveaux noms de
+   domaine, puis leur proposer par e-mail un site et un référencement portés par le moteur. Le démarchage est un
+   **module du moteur**, dans le même code, le même conteneur et le même déploiement, servi sur leads.cnx-solutions.fr.
+   Les réponses du 11/12 sont au § 7 (décisions 1 à 4).
+2. **Les recherches du 11/12/2026** : sources ouvertes, cadre légal, délivrabilité. Les liens sont en fin de document.
+3. **Le code du moteur**, pour tout ce qu'on réutilise : `main` à `a1184c8`, relevé le 11/12/2026.
+
+Les lots portent le préfixe **P** (prospection), pour ne pas se confondre avec les lots L du
+[cadrage du moteur](cadrage.md).
+
+---
+
+## 1. Le projet en une page
+
+| Élément | Valeur |
+|---|---|
+| Objectif | Chaque jour, trouver les entreprises qui viennent de naître, savoir si elles ont un site et ce qu'il vaut, et leur écrire au bon moment avec un mini-audit de leur propre site |
+| Où | **Dans le moteur** : même code, même conteneur, même base, même déploiement. Une seconde adresse, leads.cnx-solutions.fr, mène au même conteneur |
+| Public | L'opérateur CNX seul, derrière la barrière existante. Seules les pages de mini-audit et de désinscription sont publiques |
+| Référence figée | `main` à `a1184c8`, 11/12/2026 |
+| Cibles | Back-office : ordinateur d'abord, utilisable sur mobile, comme la console du moteur · Page d'audit : **mobile d'abord** (375 px), affichée en moins de 2 s, car le prospect l'ouvre depuis l'e-mail, sur son téléphone |
+| Zone | Toute la France (décision 6) |
+| Sources V1 | Créations d'entreprises (Sirene, RNE) croisées avec les .fr enregistrés chaque jour (AFNIC) |
+| Données | Données publiques d'entreprises (Sirene, RNE, AFNIC) + l'adresse e-mail publiée par l'entreprise sur son site. Aucune donnée de dirigeant stockée |
+| Canal V1 | E-mail, à une adresse publiée par l'entreprise sur son propre site. Le courrier vient en P7 |
+| Envoi | Validation humaine de chaque e-mail au départ, puis envoi automatique segment par segment |
+| Expéditeur | **contact@cnx-solutions.fr, par Brevo** (décision 8, risque accepté au § 8) |
+| Échéance | Aucune date : les lots s'enchaînent, premiers e-mails réels à la fin de P5 (décision 13) |
+
+**Avant / cible**
+
+| | Aujourd'hui | Cible |
+|---|---|---|
+| Trouver un prospect | À la main, au hasard | Chaque matin, les créations de la veille, filtrées par activité et par zone |
+| Savoir s'il a besoin de nous | Inconnu | Classé : pas de site · page parking · site en construction · site faible · site correct |
+| Le contacter | E-mail générique | Mini-audit de **son** site, envoyé 3 à 30 jours après sa création |
+| Suivre | Rien | Contacté → audit consulté → réponse → client, par source et par activité |
+| Le signer | Création du site à la main | Un prospect gagné devient un site du moteur, sans ressaisie |
+
+**Hors périmètre, et pourquoi**
+
+| Exclu | Raison |
+|---|---|
+| Fichiers de zone .com, .net… (ICANN) | Leurs conditions d'accès interdisent la prospection par e-mail, téléphone ou fax ; l'accès est révoqué en cas d'abus |
+| WHOIS | Coordonnées des titulaires masquées depuis le RGPD |
+| Google Maps, fiches Google | Stockage interdit en dehors de l'identifiant : pas de base de prospects possible |
+| LinkedIn | Aspiration sanctionnée (Kaspr, 240 000 €, 2024) |
+| Téléphone, SMS | Un micro-entrepreneur est à la frontière du régime « particulier » (accord préalable depuis le 11/08/2026) |
+| Pixel d'ouverture | Accord préalable exigé par la CNIL depuis le 14/04/2026. On mesure les réponses et les audits consultés |
+| Flux complet des certificats SSL | Énorme volume pour peu de prospects. On l'interroge par nom (P2), sans suivre tout le flux |
+| Adresses devinées (contact@…) | Taux de rebond élevé et aucune base légale solide |
+| Lecture automatique des réponses | L'opérateur les marque d'un clic en V1 (MAIL-8) |
+
+**Ce qu'on ne construit donc pas** : aucune écoute du flux des certificats, aucun module téléphone ou SMS, aucune IA
+dans les e-mails, aucune lecture de boîte mail, aucune synchronisation avec un CRM.
+
+---
+
+## 2. Inventaire des fonctionnalités
+
+Les identifiants nomment les branches et les PR (`feat/P1-SRC-1-sirene`). État dans le moteur à `a1184c8` :
+✅ existe · 🟡 une base existe, à étendre · ❌ à construire.
+
+### SRC — Collecte
+
+| Id | Fonctionnalité | Source | État | Lot |
+|---|---|---|---|---|
+| SRC-1 | Créations de la veille depuis l'API Sirene : nom, adresse, activité (NAF), forme juridique, date | API Sirene (INSEE) | ❌ | P1 |
+| SRC-2 | Filtres d'entrée : activité, forme juridique, statut de diffusion (§ 3, R1 à R3) | Règles § 3 | ❌ | P1 |
+| SRC-3 | Complément depuis le RNE : description d'activité. **Aucune donnée de dirigeant stockée** (collecte minimale) | API RNE (INPI) | ❌ | P1 |
+| SRC-4 | Liste quotidienne des .fr enregistrés la veille | AFNIC open data | ❌ | P2 |
+| SRC-5 | Domaines candidats d'une entreprise : nom → `nom.fr`, `nom-ville.fr`, `nom.com`…, vérifiés par DNS et par les certificats (crt.sh) | Calcul + DNS + crt.sh | ❌ | P2 |
+
+### QUAL — Rapprochement et qualification
+
+| Id | Fonctionnalité | Source | État | Lot |
+|---|---|---|---|---|
+| QUAL-1 | Rapprocher une entreprise d'un domaine : SIREN trouvé dans les mentions légales (preuve), sinon nom + ville (indice) | R5 | ❌ | P3 |
+| QUAL-2 | Classer le site : aucun · parking · en construction · faible · correct | Crawler durci (R12) | ❌ | P3 |
+| QUAL-3 | Trouver l'adresse e-mail publiée sur le site (contact, mentions légales), sur le même domaine | R4 | ❌ | P3 |
+| QUAL-4 | Score du prospect : besoin (classe du site) × priorité de l'activité (BTP et rénovation en tête, R2b) × fraîcheur | R2b, R6 | ❌ | P3 |
+| QUAL-5 | Revoir à J+30 et J+60 les entreprises sans site, qui ont pu en ouvrir un depuis | — | ❌ | P3 |
+
+### AUD — Mini-audit
+
+| Id | Fonctionnalité | Source | État | Lot |
+|---|---|---|---|---|
+| AUD-1 | Analyse du site du prospect : pages, titres, indexation, vitesse | `lib/analyzer/crawler.ts` | 🟡 existe, à durcir (R12) | P3–P4 |
+| AUD-2 | Trois sujets de pages qu'on écrirait pour lui, tirés de son activité et de sa ville | Gabarits par activité, sans IA (décision 11) | ❌ | P4 |
+| AUD-3 | Page publique `leads.cnx-solutions.fr/a/<jeton>` : l'audit, sans connexion, avec un jeton impossible à deviner | Modèle de `/espace/desinscription/[jeton]` | 🟡 | P4 |
+
+### MAIL — E-mail et envoi
+
+| Id | Fonctionnalité | Source | État | Lot |
+|---|---|---|---|---|
+| MAIL-1 | E-mail à partir d'un gabarit fixe, rempli avec les constats de l'audit | `lib/email/templates.ts`, `layout.ts` | 🟡 | P4 |
+| MAIL-2 | Mentions obligatoires : origine de la donnée, finalité, droit d'opposition, lien vers la politique de confidentialité | RGPD art. 14 | ❌ | P4 |
+| MAIL-3 | Désinscription en un clic (en-tête de désinscription + page), effective immédiatement et pour toujours | Désinscription de l'espace client (migration 027) | 🟡 | P4 |
+| MAIL-4 | File de validation : chaque e-mail prêt s'affiche avec l'audit, à valider, corriger ou écarter en un clic | — | ❌ | P5 |
+| MAIL-5 | Envoi depuis contact@cnx-solutions.fr par Brevo, avec un plafond par jour qui monte progressivement (R10) | `lib/email/mailer.ts`, groupes de `/parametres` (L8) | 🟡 | P5 |
+| MAIL-6 | Pause automatique si les rebonds ou les plaintes dépassent un seuil, plus un interrupteur manuel | R10 | ❌ | P5 |
+| MAIL-7 | Une relance au plus, puis plus jamais sans réponse | R7 | ❌ | P5 |
+| MAIL-8 | Les réponses arrivent dans la boîte contact@ ; l'opérateur marque « a répondu » d'un clic. La lecture automatique de la boîte viendra après la V1 | — | ❌ | P5 |
+
+### SUIV — Suivi
+
+| Id | Fonctionnalité | Source | État | Lot |
+|---|---|---|---|---|
+| SUIV-1 | Statut du prospect : repéré · qualifié · prêt · envoyé · audit consulté · a répondu · client · refus · opposé | R7 | ❌ | P6 |
+| SUIV-2 | Taux par source, activité et région : e-mail trouvé, audit consulté, réponse, client, plainte | — | ❌ | P6 |
+| SUIV-3 | Envoi automatique d'un segment (activité × région) dont les chiffres sont bons, avec possibilité de le couper | Décision 3 | ❌ | P6 |
+| SUIV-4 | « Devenu client » : crée le site dans le moteur avec l'URL, l'activité et la ville déjà connues | Création de site existante (`app/api/sites`) | 🟡 | P6 |
+
+### RGPD — Conformité
+
+| Id | Fonctionnalité | Source | État | Lot |
+|---|---|---|---|---|
+| RGPD-1 | Liste d'opposition globale, consultée avant toute collecte et tout envoi. On n'y garde que l'empreinte de l'adresse | RGPD art. 21 | ❌ | P0 |
+| RGPD-2 | Registre du traitement, analyse d'intérêt légitime, politique de confidentialité des prospects | RGPD art. 6, 14, 30 | ❌ | P0 |
+| RGPD-3 | Suppression automatique : 3 ans après le dernier contact sans réponse, immédiate en cas d'opposition | R11 | ❌ | P6 |
+
+### POST — Courrier (après la V1)
+
+| Id | Fonctionnalité | Source | État | Lot |
+|---|---|---|---|---|
+| POST-1 | Lettre automatique pour les entreprises sans site ni e-mail, à l'adresse Sirene, via l'API La Poste (à partir de 1,60 € la lettre) | API Lettre (La Poste) | ❌ | P7 |
+
+---
+
+## 3. Règles métier
+
+| # | Règle | Source | Garantie |
+|---|---|---|---|
+| R1 | **Exclusions absolues** : fiche Sirene en « diffusion partielle » (opposition à la prospection), adresse ou entreprise sur la liste d'opposition, entreprise déjà cliente (son domaine est dans `sites`) | Code de commerce R.123-224 ; RGPD art. 21 | Domaine pur testé, appelé à l'entrée **et** juste avant l'envoi |
+| R2 | **Toutes activités, sauf celles qui n'ont pas l'usage d'un site** : SCI et sociétés civiles, holdings (NAF 64.20Z), administrations | Décision 7 ; régime B2B : l'offre doit concerner l'activité | Liste noire de formes juridiques et de codes NAF, testée |
+| R2b | **Priorité au BTP et à la rénovation** : division NAF F (41, 42, 43 : gros œuvre, second œuvre, plomberie, électricité, peinture, menuiserie, couverture…), plus architectes (71.11Z) et paysagistes (81.30Z). Le score les place en tête de la file de validation, et les plafonds d'envoi du jour les servent en premier | Décision 7 | Poids d'activité dans le score (QUAL-4), testé ; liste réglable dans `/parametres` |
+| R3 | **Micro-entrepreneurs exclus en V1** : ce sont des personnes physiques, avec un risque RGPD plus élevé et un budget plus faible | Recommandation, décision 5 | Filtre sur la catégorie juridique |
+| R4 | **Seulement une adresse publiée par l'entreprise elle-même**, sur son domaine. Jamais d'adresse devinée | CNIL, régime B2B | Le prospect garde la page où l'adresse a été trouvée |
+| R5 | **Rapprochement prouvé** : un SIREN lu dans les mentions légales vaut preuve. Nom + ville ne vaut qu'indice, et l'opérateur doit valider | Éviter d'écrire à la mauvaise entreprise | Domaine pur, avec un niveau de confiance porté par le prospect |
+| R6 | **Fenêtre de contact** : de J+3 à J+30 après la création (ou après l'apparition du domaine) | Moment où l'entreprise cherche ses prestataires | Calculée, testée |
+| R7 | **Un contact et une relance au plus** ; une réponse arrête la séquence ; une opposition vaut pour toujours | CNIL | Machine à états testée |
+| R8 | **Premier e-mail** : origine de la donnée, finalité, lien d'opposition | RGPD art. 14 | Le gabarit refuse de se rendre sans ces trois blocs |
+| R9 | **Aucun pixel de suivi** | CNIL, recommandation du 14/04/2026 | Pas d'image distante dans le gabarit, vérifié par un test |
+| R10 | **Plafonds d'envoi** : 20 e-mails par jour la première semaine, puis paliers jusqu'à 50. Pause si rebonds > 3 % ou plaintes > 0,1 % | Exigences de Gmail, Yahoo et Microsoft ; compte Brevo à protéger (§ 8) | Compteurs en base, pause automatique |
+| R11 | **Conservation** : 3 ans au plus après le dernier contact sans réponse | CNIL, prospects | Tâche planifiée de purge |
+| R12 | **Le crawler ne sort que vers Internet.** Un domaine peut pointer vers le serveur lui-même ou vers le réseau interne (l'indexer, l'autre application du VPS, les métadonnées de l'hébergeur), et ce qu'il lit finirait sur une page d'audit **publique**. On résout le DNS avant chaque requête, on refuse les adresses privées, de bouclage, locales ou réservées (IPv4 et IPv6) et tout port autre que 80 et 443, on suit les redirections une à une en revérifiant chaque saut, et on plafonne la taille et la durée de chaque réponse | `dev-securite` ; aujourd'hui `crawler.ts` suit les redirections sans filtre (`redirect: 'follow'`) | Garde testée sur chaque cas (127.0.0.1, 10/8, 172.16/12, 192.168/16, 169.254/16, ::1, fc00::/7, redirection vers une IP interne), posée en P3 **avant** le premier crawl d'un domaine inconnu |
+| R13 | **Tout texte lu sur un site tiers est hostile** (titres, nom, adresse) : échappé dans l'e-mail et dans la page d'audit | `dev-securite` | Test qui injecte `<script>` et `<a href>` dans chaque champ du gabarit et de la page |
+| R14 | **Aucune adresse e-mail de prospect dans les journaux** : l'identifiant du prospect seulement | `dev-securite` | Revue des journaux de chaque lot |
+
+---
+
+## 4. Architecture
+
+### 4.1 Un module du moteur, pas une application à part
+
+Le démarchage vit dans le dépôt du moteur et part dans **la même image Docker**, par le même flux (branche → PR → CI
+verte → squash merge → déploiement). Il n'y a ni second conteneur, ni seconde base, ni second déploiement.
+
+- **Les deux adresses mènent au même conteneur.** nginx reçoit un **nouveau** vhost `leads.cnx-solutions.fr`, qui
+  renvoie vers le même port que `seo.cnx-solutions.fr`. Aucun vhost existant n'est modifié, et on lance `nginx -t`
+  avant de recharger. Le certificat s'obtient par `certbot certonly` : le mode `--nginx` réécrit des fichiers de
+  configuration, dont ceux de l'autre application.
+- **`proxy.ts` aiguille selon l'adresse.** Sur leads.cnx-solutions.fr, `/` mène au back-office du démarchage
+  (`/leads`). La barrière reste la même (`APP_ACCESS_SECRET`). Deux exceptions publiques, sur le modèle de l'espace
+  client (`isClientSpacePath`) : `/a/<jeton>` (l'audit) et `/desinscription/<jeton>`.
+- **La règle de l'instance unique s'applique telle quelle.** Les tâches de collecte et d'envoi s'ajoutent au
+  planificateur existant (`lib/scheduler/cron.ts`). Il n'y a rien de plus à garantir : un seul process, un seul
+  envoi.
+
+### 4.2 Ce qu'on réutilise, ce qu'on ajoute
+
+| Élément | Origine |
+|---|---|
+| Crawler et analyse de page | **Réutilisés** tels quels : `lib/analyzer/crawler.ts` |
+| Barrière, aiguillage des pages publiques | `proxy.ts`, étendu par l'adresse et les deux exceptions publiques |
+| Planificateur | `lib/scheduler/cron.ts` : collecte la nuit, envoi en heures ouvrées |
+| File d'envoi et désinscription | Même modèle que `email_outbox` (migration 027) : file en base, envoi par une tâche du planificateur, lien de désinscription par jeton. **Mais une file à part** (`lead_messages`) |
+| Serveur d'envoi | `lib/email/mailer.ts` (nodemailer) avec **un second réglage SMTP** : le relais SMTP de Brevo, expéditeur contact@cnx-solutions.fr, avec une clé SMTP Brevo propre au démarchage. Les e-mails aux clients gardent leur réglage, intouché. Passer plus tard à un autre expéditeur ne demandera qu'un changement de réglage |
+| Réglages (zones, activités, plafonds, interrupteur) | En base, dans l'écran `/parametres` (L8). Pas dans le code : le dépôt est public |
+| Clés (API Sirene, RNE, SMTP Brevo du démarchage) | Un nouveau groupe de `/parametres`, chiffré dans `app_settings`, lu par `lib/settings/values.ts`. Le SMTP du démarchage est une destination à part (`destination: true`) : un secret saisi pour lui ne part jamais vers le SMTP des clients |
+| Exclusion des clients | Directe : même base, lecture de `sites` |
+| « Devenu client » | Crée la ligne dans `sites` (SUIV-4) |
+| Adaptateurs Sirene, RNE, AFNIC, DNS, crt.sh | **Nouveaux**, chacun isolé derrière une interface et testé sur des réponses enregistrées |
+
+### 4.3 Où va le code (les conventions du moteur)
+
+```
+src/core/domain/leads/            règles pures : exclusions, pertinence, rapprochement, fenêtre, séquence, plafonds
+src/adapters/…/leads/             Sirene, RNE, AFNIC, DNS, crt.sh
+lib/leads/                        orchestration : collecte du jour, qualification, préparation, envoi
+app/(dashboard)/leads/            back-office : file de validation, prospects, chiffres
+app/a/[token]/, app/desinscription/[token]/   pages publiques
+app/api/leads/                    routes du back-office
+```
+
+### 4.4 Données : de nouvelles tables dans la base du moteur (migrations 031 et suivantes)
+
+| Table | Contenu |
+|---|---|
+| `lead_companies` | SIREN, nom, NAF, forme juridique, adresse, date de création, source, statut de diffusion |
+| `lead_domains` | Nom de domaine, date d'apparition, source (AFNIC, candidat), résultat DNS |
+| `leads` | Entreprise × domaine, niveau de confiance, classe du site, adresse e-mail et page où elle a été trouvée, score, statut |
+| `lead_audits` | Constats, sujets proposés, jeton public, date de consultation |
+| `lead_messages` | E-mail rendu, statut (prêt, validé, envoyé, rebond, réponse), dates ; unicité par prospect et par étape |
+| `lead_suppressions` | Empreinte de l'adresse ou SIREN, date, motif. **Jamais purgée** |
+| `lead_daily_caps` | Compteur par jour, palier en cours |
+
+Tables préfixées `lead_` pour séparer les données des prospects de celles des clients.
+
+- **Droits** : RLS active sans politique, donc seule la clé de service lit et écrit, comme `email_outbox`. Puis
+  `revoke truncate, references, trigger … from anon, authenticated` dans la même migration (la RLS ne protège pas de
+  `TRUNCATE`). Aucune fonction SQL exposée à `anon`. Droits revérifiés après chaque migration (conseiller de sécurité
+  Supabase).
+- **Volume** : la collecte du jour écrit par lots (upsert de 500 lignes sur le SIREN ou le domaine), jamais une requête
+  par entreprise dans une boucle. Valider puis envoyer un e-mail se fait en une transaction, et l'unicité de
+  `lead_messages` interdit le double envoi.
+- **Index** sur SIREN, domaine, statut, score et dates ; toutes les listes du back-office sont paginées.
+- **Migrations** idempotentes, prouvées en local (`npm run db:local:reset -- --keep`, `npm run test:db`), appliquées à
+  la main **avant** le merge de la PR qui en dépend. On régénère `db/000_baseline.sql` ensuite.
+
+### 4.5 Rendu et pages publiques
+
+- **Back-office** (`/leads`) : composants serveur, écrans selon `docs/design.md` (jetons CNX, aucun style en ligne,
+  `ConfirmDialog` pour écarter un prospect), sans jargon interne dans les textes.
+- **Page d'audit** : rendue côté serveur à partir de l'audit **figé en base**, jamais en relançant un crawl à
+  l'ouverture. Aucun script client. Mobile d'abord, moins de 2 s. Elle n'affiche que des données d'entreprise.
+- **Les deux routes publiques** : jeton aléatoire de 128 bits au moins, réponse 404 pour un jeton inconnu ou expiré,
+  limite de débit par IP (`lib/rate-limit.ts`), en-têtes stricts (CSP sans `unsafe-inline`, `frame-ancestors 'none'`,
+  `nosniff`). Elles ne lisent que l'audit ou le réglage de désinscription de leur jeton.
+
+### 4.6 Le moteur ne doit pas en souffrir
+
+- Le crawl des prospects est plafonné (pages par site, sites en parallèle) et tourne la nuit, hors des créneaux de
+  génération.
+- Chaque tâche du démarchage capture ses propres erreurs : une panne de Sirene ou d'AFNIC n'interrompt ni la génération,
+  ni la publication.
+- L'interrupteur des réglages coupe toute la prospection sans redéployer.
+
+### 4.7 Qualité et livraison
+
+Les commandes de la CI du moteur, inchangées. Les adaptateurs se testent sur des réponses enregistrées, jamais sur le
+réseau. Chaque nouvelle table a son test RLS (`db/rls.db.test.ts`), et les deux pages publiques ont leur test
+d'isolation contre le Supabase local, comme la désinscription de l'espace client.
+
+Le développement se fait contre le **Supabase local**. En local, les e-mails du démarchage partent vers Mailpit et
+nulle part ailleurs (`lib/email/config.ts` refuse tout autre SMTP hors production). Une recette par lot sur un jour
+réel de créations, **sans envoi** avant P5.
+
+**Sur le Mac actuel**, sans Docker : les tests de base (`npm run test:db`) tournent en CI, dans le job « base ». La
+recette suit la méthode déjà validée pour L11 et L12 : les vraies sources (Sirene, AFNIC, sites des prospects) sont
+lues pour de vrai, mais la base est remplacée par un faux qui sert des données et **refuse toute écriture**. Rien n'est
+écrit en production.
+
+---
+
+## 5. Ce qu'il faut obtenir
+
+| Élément | Pour quoi | Qui | Délai |
+|---|---|---|---|
+| Une clé SMTP Brevo réservée au démarchage | MAIL-5 : la révoquer coupe le démarchage sans toucher au reste | CNX | Avant P5 |
+| Suivi d'ouverture et de clics de Brevo **coupé** pour ces envois | R9 : aucun pixel ; Brevo peut ajouter le sien | CNX + moi, vérifié sur un e-mail reçu | Avant P5 |
+| Quota journalier du forfait Brevo | Les plafonds de R10 doivent tenir dedans, en plus des envois actuels | CNX | Avant P5 |
+| DNS `leads.cnx-solutions.fr` → le VPS, et son certificat | La seconde adresse | CNX | P0 |
+| Compte API Sirene (portail-api.insee.fr) | SRC-1 | CNX | 1 jour, **à lancer dès P0** |
+| De quoi appliquer les migrations en production depuis ce Mac (`.env.prod-db`, absent aujourd'hui), ou les coller dans l'éditeur SQL de Supabase | Les tables de P0, avant le merge de sa PR | CNX | Avant le merge de P0 |
+| Compte API RNE (INPI) | SRC-3 | CNX | 1 jour |
+| Politique de confidentialité des prospects, registre, analyse d'intérêt légitime | RGPD-2 | Je rédige, CNX valide | P0 |
+| Compte La Poste (API courrier) | POST-1 | CNX | Avant P7 |
+
+Les clés (API Sirene, RNE, SMTP Brevo du démarchage) se saisissent dans `/parametres`. Jamais dans le dépôt.
+
+---
+
+## 6. Découpage en lots
+
+Ordre : le risque d'abord (légal, réputation d'envoi), puis la valeur.
+
+| Lot | Contenu | Couvre | Dépend de | Taille |
+|---|---|---|---|---|
+| **P0** | Socle : vhost, certificat et aiguillage par adresse dans `proxy.ts`, deux chemins publics, migrations des tables et leurs droits, liste d'opposition, interrupteur, documents RGPD, section « Démarchage » du `CLAUDE.md`, écrans du démarchage dans `docs/design.md` | RGPD-1, RGPD-2 | — | 2 j |
+| **P1** | Créations de la veille : Sirene + RNE, filtres d'entrée | SRC-1, SRC-2, SRC-3 | P0 | 3 j |
+| **P2** | Domaines : liste AFNIC du jour + domaines candidats par entreprise | SRC-4, SRC-5 | P0 | 2 j |
+| **P3** | Garde réseau du crawler (R12) **d'abord**, puis rapprochement, classe du site, adresse publiée, score, revue à J+30 / J+60 | QUAL-1 à QUAL-5, AUD-1 (garde) | P1, P2 | 5 j |
+| **P4** | Mini-audit, page publique, gabarit d'e-mail, désinscription | AUD-1 à AUD-3, MAIL-1 à MAIL-3 | P3 | 3 j |
+| **P5** | File de validation, envoi plafonné, pause automatique, relance, réponses | MAIL-4 à MAIL-8 | P4 | 4 j |
+| **P6** | Suivi, taux par segment, envoi automatique par segment, « devenu client », purge | SUIV-1 à SUIV-4, RGPD-3 | P5 | 3 j |
+| **P7** | Courrier postal pour les entreprises sans site | POST-1 | P6 + chiffres de P6 | 2 j |
+
+Chaque lot a sa branche, sa PR (lot, identifiants couverts, écarts assumés, tests avant → après), sa CI verte et sa
+recette. **Aucun e-mail réel ne part avant P5**, et alors seulement depuis la file de validation.
+
+**Definition of Done et recette, lot par lot.** Pour tous : lint, types et tests verts (`npm run lint`,
+`npm run typecheck`, `npm test`, `npm run test:db`), aucune donnée personnelle dans les journaux ni dans la PR, le
+cadrage coché. La recette se fait contre le Supabase local ; quand elle lit la production, c'est en lecture seule.
+
+| Lot | C'est fini quand… | Recette |
+|---|---|---|
+| P0 | leads.cnx-solutions.fr répond derrière la barrière ; `/a/<jeton>` et `/desinscription/<jeton>` sont les seuls chemins ouverts et rendent 404 sans jeton valide ; les tables existent avec RLS et droits retirés ; l'interrupteur coupe tout | Tests de `proxy.ts` étendus (les deux adresses, les deux chemins publics, un chemin voisin refusé) ; `db/rls.db.test.ts` ; `nginx -t` vert, les deux autres sites toujours en ligne |
+| P1 | Les créations de la veille entrent filtrées, sans fiche en diffusion partielle, sans micro-entreprise ni SCI | Une journée réelle rejouée en local : nombre de créations lues, gardées, écartées et pourquoi |
+| P2 | Les .fr de la veille et les domaines candidats sont enregistrés, chacun avec son résultat DNS | La même journée : domaines lus, candidats trouvés |
+| P3 | La garde réseau refuse chaque adresse interne, redirections comprises ; chaque prospect a son rapprochement, sa classe, son adresse (ou son absence) et son score | Tests de la garde sur chaque plage ; sur la journée réelle : **part des prospects avec une adresse trouvée**, échantillon de rapprochements vérifiés à la main |
+| P4 | Un audit et un e-mail se rendent pour un prospect, avec les trois mentions obligatoires, échappés, sans image distante ; la désinscription vaut pour toujours | Rendu à 375 px en moins de 2 s ; test d'injection ; un e-mail reçu dans Mailpit, sans pixel |
+| P5 | Rien ne part sans validation ; les plafonds et la pause tiennent ; un message ne part qu'une fois | Premiers envois réels validés un par un ; en-têtes de l'e-mail reçu relus (désinscription en un clic, aucun suivi Brevo) |
+| P6 | Les taux par segment sont justes ; un segment passe en automatique et se coupe ; « devenu client » crée le site ; la purge efface ce qu'elle doit | Chiffres recoupés à la main sur une semaine ; purge rejouée en local |
+| P7 | Une lettre part pour un prospect sans site ni e-mail, une seule fois | Une lettre test envoyée à CNX |
+
+**Si le délai serre, on coupe** : SRC-3 (RNE), QUAL-5 (revue à J+30 / J+60), SUIV-3 (envoi automatique) et P7.
+
+**On ne coupe jamais** : R1 (exclusions), R8 (mentions du premier e-mail), R12 (garde réseau du crawler), R13
+(échappement), MAIL-3 (désinscription), MAIL-6 (pause et interrupteur), la liste d'opposition et les plafonds d'envoi
+(R10).
+
+---
+
+## 7. Décisions à prendre
+
+| # | Question | Recommandation |
+|---|---|---|
+| 1 | Sources V1 | ✅ Créations d'entreprises + domaines .fr croisés (décidé le 11/12) |
+| 2 | Canal | ✅ E-mail d'abord, courrier en lot suivant (décidé le 11/12) |
+| 3 | Envoi automatique dès le départ ? | ✅ Validation humaine d'abord, puis automatique par segment (décidé le 11/12) |
+| 4 | Où le construire | ✅ Dans le moteur : même code, même conteneur, même base, même déploiement, servi aussi sur leads.cnx-solutions.fr (décidé le 11/12) |
+| 5 | Micro-entrepreneurs | Exclus en V1 (R3). À tester ensuite sur deux ou trois activités, une fois le reste rodé |
+| 6 | Zone de départ | ✅ Toute la France (décidé le 11/12). La collecte dépassera de loin ce que les plafonds d'envoi permettent : c'est le score (QUAL-4, R2b) qui décide qui part chaque jour |
+| 7 | Activités ciblées | ✅ Toutes, sauf les exclusions de R2 ; BTP et rénovation en priorité (R2b) (décidé le 11/12) |
+| 8 | Expéditeur | ✅ contact@cnx-solutions.fr par Brevo (décidé le 11/12). La recommandation était un domaine dédié, avec les réponses renvoyées vers contact@ : l'annexe 7 des conditions de Brevo interdit les adresses récupérées sur Internet. Risque accepté par CNX, parades au § 8 |
+| 9 | Relance | Une seule, à J+6, plus courte que le premier e-mail |
+| 10 | Le dépôt est public : que rendre visible ? | Le code, oui. Zones, activités, plafonds et gabarits d'e-mail vivent en base, dans les paramètres, pas dans le code |
+| 11 | Rédaction des e-mails | Gabarit fixe + constats de l'audit, sans IA en V1 : pas d'invention possible, coût nul. L'IA seulement si les taux de réponse le justifient |
+| 12 | Appel à l'action | « Répondez à cet e-mail » ou un créneau de 15 minutes. Pas de prix dans l'e-mail |
+| 13 | Échéance | ✅ Aucune date : lot par lot, premiers e-mails réels à la fin de P5, soit environ 19 jours de travail (décidé le 11/12) |
+| 14 | Graphe de connaissances | Absent de ce poste (`.graphify/` introuvable) alors que le cadrage du moteur s'appuyait sur un graphe le 25/11. Le reconstruire (`/graphify`) avant P0, pour que chaque lot parte d'un sous-graphe plutôt que d'une exploration à l'aveugle |
+
+---
+
+## 8. Risques
+
+| Risque | Parade |
+|---|---|
+| **Brevo suspend le compte** (son annexe 7 interdit les adresses récupérées sur Internet) : le démarchage s'arrête, et avec lui tout ce que contact@cnx-solutions.fr envoie par Brevo | Risque accepté par CNX (décision 8). Plafonds bas (R10), validation humaine de chaque e-mail au départ, pause au premier seuil franchi (MAIL-6). **Au premier avertissement de Brevo** : interrupteur coupé, puis bascule vers un domaine dédié, qui ne demande qu'un changement de réglage (§ 4.2) |
+| Plaintes qui pèsent sur la réputation de cnx-solutions.fr, donc aussi sur les e-mails habituels de CNX | Les mêmes parades ; chaque e-mail est utile au destinataire (audit de son propre site), une relance au plus |
+| Plainte à la CNIL | Exclusions R1, mentions du premier e-mail (R8), opposition en un clic et définitive, pas de pixel, registre et analyse d'intérêt légitime prêts avant le premier envoi |
+| Le démarchage gêne le moteur (mémoire, temps de tâche, panne d'une source) | Crawl plafonné et de nuit, erreurs capturées tâche par tâche, interrupteur (§ 4.6) |
+| Chaque déploiement du démarchage redémarre aussi le moteur (~10 s) | La contrepartie assumée de l'instance unique (CLAUDE.md), comme pour tout lot du moteur |
+| Les pages publiques ouvrent une brèche dans la barrière | Deux chemins exacts, avec jeton aléatoire, sur le modèle déjà testé de l'espace client ; tests de `proxy.ts` étendus |
+| E-mail à la mauvaise entreprise (homonyme) | Preuve par le SIREN des mentions légales ; sinon validation humaine obligatoire (R5) |
+| Peu d'adresses trouvées : une entreprise de 15 jours a rarement un site | Le mesurer dès la recette de P3 ; revues à J+30 et J+60 ; courrier en P7 |
+| Une source change : lien AFNIC différent à chaque fois, quota Sirene de 30 requêtes par minute | Adaptateurs isolés et testés sur des réponses enregistrées ; alerte si une collecte rend zéro ligne |
+| Le format du fichier quotidien AFNIC n'est pas documenté publiquement | Le relever en P0, avant d'écrire SRC-4 ; repli sur les domaines candidats (SRC-5) |
+| Ciblage lisible dans un dépôt public | Réglages en base (décision 10) |
+| **Un domaine piégé fait lire au crawler le réseau interne** (l'indexer connecté au compte Google, l'autre application du VPS, les métadonnées de l'hébergeur), et le résultat s'affiche sur une page d'audit publique | Garde réseau R12, posée et testée en P3 avant tout crawl d'un domaine inconnu ; ne se coupe jamais |
+| Un site tiers glisse du code dans ses titres, et il ressort dans l'e-mail ou la page d'audit | Échappement R13 et son test d'injection |
+| `certbot --nginx` réécrit les fichiers de l'autre application en posant le certificat de leads | `certbot certonly`, puis vhost écrit à la main, `nginx -t`, contrôle des deux autres sites (§ 4.1) |
+
+---
+
+## Sources des recherches (11/12/2026)
+
+- [API Sirene — données ouvertes et diffusion partielle (data.gouv.fr)](https://www.data.gouv.fr/dataservices/api-sirene-dont-unites-a-diffusion-partielle) ·
+  [Demander la modification de son statut de diffusion (INSEE)](https://www.insee.fr/fr/information/7456564) ·
+  [Quota de l'API Sirene (INSEE)](https://www.insee.fr/fr/information/9019311)
+- [Accès à l'API RNE (INPI)](https://www.inpi.fr/ressources/formalites-dentreprises/acces-lapi-formalite-rne) ·
+  [Licence des données RNE](https://inpi.fr/sites/default/files/Licence%20donn%C3%A9es%20RNE_2024_0.pdf)
+- [API BODACC (data.gouv.fr)](https://www.data.gouv.fr/dataservices/api-bulletin-officiel-des-annonces-civiles-et-commerciales-bodacc)
+- [Open data du .fr (data.gouv.fr)](https://www.data.gouv.fr/datasets/open-data-du-fr-1) ·
+  [Réutilisation des données .fr (AFNIC)](https://www.afnic.fr/en/products-and-services/fr-and-associated-services/shared-data-reuse-fr-data/) ·
+  [Politique d'accès aux données (AFNIC)](https://www.afnic.fr/wp-media/uploads/2022/12/afnic-politique-acces-donnees-2023-01-01.pdf)
+- [Politique CZDS (ICANN)](https://portal.icann.org/servlet/servlet.FileDownload?file=00P6100000FPC9NEAX) ·
+  [Politique CZDS de GoDaddy](https://www.godaddy.com/en/legal/agreements/godaddy-czds-policy)
+- [Prospection par courrier électronique (CNIL)](https://www.cnil.fr/fr/la-prospection-commerciale-par-courrier-electronique) ·
+  [Prospection par téléphone (CNIL)](https://cnil.fr/fr/prospection-commerciale-par-telephone-hors-automate-dappel-quelles-sont-les-regles) ·
+  [Pixels de suivi dans les courriels (CNIL)](https://cnil.fr/fr/recommandation-pixel-suivi-courriels)
+- [Sanction Solocal, 900 000 € (CNIL)](https://cnil.fr/fr/sanction-de-900-000-euros-societe-solocal-marketing-services) ·
+  [Sanction Caloga, 80 000 € (CNIL)](https://www.cnil.fr/fr/sanction-de-80-000-euros-societe-caloga) ·
+  [Bilan des sanctions 2025 (CNIL)](https://cnil.fr/fr/bilan-sanctions-2025)
+- [Places API : règles de stockage (Google)](https://developers.google.com/maps/documentation/places/web-service/policies)
+- [Expéditeurs en masse (Google)](https://support.google.com/a/answer/14229414)
+- [API Lettre (La Poste)](https://www.laposte.fr/entreprise-collectivites/vos-envois-facilites-avec-api)
+- [Politique anti-spam de Brevo, annexe 7](https://www.brevo.com/fr/legal/antispampolicy) ·
+  [Brevo : politique anti-spam (centre d'aide)](https://help.brevo.com/hc/en-us/articles/209405205)
