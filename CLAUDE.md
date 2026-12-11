@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 1 584 tests (125 fichiers), tous verts
+npm test             # Vitest          — 1 864 tests (155 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -114,7 +114,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `030`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `031`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`).
@@ -221,6 +221,33 @@ Auth). Une fuite d'un client vers un autre est LE risque du chantier :
 
 ---
 
+## Prospection (leads)
+
+Le demarchage automatique des entreprises qui se creent (`docs/cadrage-leads.md`,
+lots P0 a P7) est un module du moteur : meme code, meme conteneur, meme base,
+servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
+
+- **`proxy.ts` aiguille par le nom** (`lib/leads/gate.ts`) : sur leads.<domaine>,
+  `/` mene a `/leads`, derriere le secret. Seuls trois chemins a jeton s'ouvrent
+  sans lui, et seulement sur ce nom : `/a/<jeton>`, `/desinscription/<jeton>`,
+  `/api/leads/desinscription/<jeton>`. Toute nouvelle page publique s'ajoute a
+  la regle **et** a `proxy.test.ts`, avec un chemin voisin qui doit rester ferme.
+- **La liste d'opposition** (`lead_suppressions`, `lib/leads/suppressions.ts`) est
+  lue avant toute collecte et juste avant tout envoi. Elle ne garde que
+  l'empreinte d'une adresse ou un SIREN, et ne se purge jamais.
+- **Aucune adresse de prospect dans un journal**, une PR ou une capture :
+  l'identifiant du prospect seulement.
+- **Tables `lead_*`** : RLS sans politique, puis `REVOKE ALL … FROM anon,
+  authenticated` dans la meme migration (TRUNCATE compris), prouve par un
+  `*.db.test.ts`. Chaque lot cree ses tables, dans sa migration.
+- **Ne se coupent jamais** : exclusions (R1), mentions du premier e-mail (R8),
+  garde reseau du crawler avant tout domaine inconnu (R12), echappement de tout
+  texte lu sur un site tiers (R13), desinscription definitive, plafonds, pause et
+  interrupteur. Aucun e-mail reel avant P5, et alors seulement apres validation.
+- Conformite : `docs/leads-rgpd.md` (registre, interet legitime, mentions).
+
+---
+
 ## Parametres de l'outil
 
 L'ecran `/parametres` (L8) remplace, groupe par groupe, des variables du `.env`
@@ -311,6 +338,8 @@ Les valeurs sont chiffrees en base (`app_settings`, AES-256-GCM) avec
 |---|---|
 | Produit, architecture, verifier que le cron tourne | [`README.md`](README.md) |
 | Chantier en cours : espace client, demandes de mots-cles, refonte UI/UX (lots, regles, decisions) | [`docs/cadrage.md`](docs/cadrage.md) |
+| Prospection : lots P0 a P7, regles, decisions, risques | [`docs/cadrage-leads.md`](docs/cadrage-leads.md) |
+| Prospection : registre, interet legitime, mentions du premier e-mail | [`docs/leads-rgpd.md`](docs/leads-rgpd.md) |
 | DA CNX appliquee a l'outil : jetons, typo, composants, ecrans | [`docs/design.md`](docs/design.md) |
 | Deploiement : mise en place, quotidien, rollback, diagnostic | [`docs/deploiement.md`](docs/deploiement.md) |
 | Migrations et baseline | [`db/README.md`](db/README.md) |

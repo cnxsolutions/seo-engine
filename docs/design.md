@@ -291,9 +291,25 @@ Demandes                           [ À examiner 3 ] [ Toutes ] [ Site ▾ ]
 ### 9.6 Console opérateur — la coquille (L5)
 
 Rail blanc de 248 px : symbole CNX + « SEO Engine » en tête ; « Tableau de bord », « Demandes » (avec compteur),
-« Sites » ; puis la liste des sites et leurs onglets (`components/site-tabs.ts` reste la seule liste). En dessous
+« Sites », « Prospection » ; puis la liste des sites et leurs onglets (`components/site-tabs.ts` reste la seule liste). En dessous
 de 1 024 px : barre haute + tiroir. L'en-tête d'un site devient un bandeau HÉROS compact : nom, adresse, période
 en cours tracée par le fil.
+
+### 9.7 Prospection (docs/cadrage-leads.md)
+
+Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN » à l'écran : « prospect », « lien »,
+« numéro d'entreprise ».
+
+- **Console « Prospection »** (`/leads`, et `/` de leads.cnx-solutions.fr) : la coquille de la console (§ 9.6),
+  ordinateur d'abord. En P0, l'en-tête et un état vide qui dit que rien ne part sans validation. En P5, la file de
+  validation sur le modèle de la file des demandes (§ 9.5) : une ligne par e-mail prêt, l'entreprise, sa ville, la
+  classe de son site, l'audit dépliable, et [Valider] [Corriger] [Écarter…]. « Écarter… » ouvre une `ConfirmDialog`.
+- **Page d'audit** (`/a/<lien>`, P4) : vue par le prospect, depuis son téléphone. Mobile d'abord (375 px), affichée en
+  moins de 2 s, aucun script. Même registre que l'espace client (§ 9.1) : logo CNX, le nom de SON entreprise en titre,
+  trois constats sur SON site, trois pages qu'on écrirait pour lui, un seul appel à l'action (répondre à l'e-mail).
+  Aucun chiffre qu'on ne peut pas prouver.
+- **Désinscription** (`/desinscription/<lien>`, P4) : la coquille `AuthShell` de la désinscription de l'espace
+  client. Un bouton, une confirmation, rien d'autre. Elle ne change rien à l'ouverture : un bouton poste.
 
 ## 10. Voix et vocabulaire
 

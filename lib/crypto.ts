@@ -39,3 +39,8 @@ async function sha256(value: string): Promise<Uint8Array> {
   const bytes = new TextEncoder().encode(value)
   return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
 }
+
+/** SHA-256 of a UTF-8 string, in lowercase hexadecimal (the opposition list's fingerprint). */
+export async function sha256Hex(value: string): Promise<string> {
+  return Array.from(await sha256(value), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
