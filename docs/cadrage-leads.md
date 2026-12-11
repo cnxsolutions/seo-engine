@@ -164,11 +164,12 @@ verte → squash merge → déploiement). Il n'y a ni second conteneur, ni secon
 
 - **Les deux adresses mènent au même conteneur.** nginx reçoit un **nouveau** vhost `leads.cnx-solutions.fr`, qui
   renvoie vers le même port que `seo.cnx-solutions.fr`. Aucun vhost existant n'est modifié, et on lance `nginx -t`
-  avant de recharger. Le certificat s'obtient par `certbot certonly` : le mode `--nginx` réécrit des fichiers de
-  configuration, dont ceux de l'autre application.
+  avant de recharger. Le certificat se pose comme pour seo.cnx-solutions.fr au bootstrap :
+  `certbot --nginx -d leads.cnx-solutions.fr`, qui n'édite que le vhost de ce nom (`docs/deploiement.md` § 9).
 - **`proxy.ts` aiguille selon l'adresse.** Sur leads.cnx-solutions.fr, `/` mène au back-office du démarchage
-  (`/leads`). La barrière reste la même (`APP_ACCESS_SECRET`). Deux exceptions publiques, sur le modèle de l'espace
-  client (`isClientSpacePath`) : `/a/<jeton>` (l'audit) et `/desinscription/<jeton>`.
+  (`/leads`). La barrière reste la même (`APP_ACCESS_SECRET`). Trois exceptions publiques, **sur ce nom seulement**,
+  sur le modèle de l'espace client (`isClientSpacePath`) : `/a/<jeton>` (l'audit), `/desinscription/<jeton>` et
+  `/api/leads/desinscription/<jeton>`, où poste la désinscription en un clic (RFC 8058). `lib/leads/gate.ts`.
 - **La règle de l'instance unique s'applique telle quelle.** Les tâches de collecte et d'envoi s'ajoutent au
   planificateur existant (`lib/scheduler/cron.ts`). Il n'y a rien de plus à garantir : un seul process, un seul
   envoi.
@@ -178,7 +179,7 @@ verte → squash merge → déploiement). Il n'y a ni second conteneur, ni secon
 | Élément | Origine |
 |---|---|
 | Crawler et analyse de page | **Réutilisés** tels quels : `lib/analyzer/crawler.ts` |
-| Barrière, aiguillage des pages publiques | `proxy.ts`, étendu par l'adresse et les deux exceptions publiques |
+| Barrière, aiguillage des pages publiques | `proxy.ts`, étendu par l'adresse et les trois exceptions publiques |
 | Planificateur | `lib/scheduler/cron.ts` : collecte la nuit, envoi en heures ouvrées |
 | File d'envoi et désinscription | Même modèle que `email_outbox` (migration 027) : file en base, envoi par une tâche du planificateur, lien de désinscription par jeton. **Mais une file à part** (`lead_messages`) |
 | Serveur d'envoi | `lib/email/mailer.ts` (nodemailer) avec **un second réglage SMTP** : le relais SMTP de Brevo, expéditeur contact@cnx-solutions.fr, avec une clé SMTP Brevo propre au démarchage. Les e-mails aux clients gardent leur réglage, intouché. Passer plus tard à un autre expéditeur ne demandera qu'un changement de réglage |
@@ -200,6 +201,9 @@ app/api/leads/                    routes du back-office
 ```
 
 ### 4.4 Données : de nouvelles tables dans la base du moteur (migrations 031 et suivantes)
+
+Chaque lot crée ses tables dans sa propre migration, appliquée juste avant le merge de sa PR : on ne fige pas en P0
+les colonnes de P5. P0 crée `lead_suppressions` (031).
 
 | Table | Contenu |
 |---|---|
@@ -283,8 +287,8 @@ Ordre : le risque d'abord (légal, réputation d'envoi), puis la valeur.
 
 | Lot | Contenu | Couvre | Dépend de | Taille |
 |---|---|---|---|---|
-| **P0** | Socle : vhost, certificat et aiguillage par adresse dans `proxy.ts`, deux chemins publics, migrations des tables et leurs droits, liste d'opposition, interrupteur, documents RGPD, section « Démarchage » du `CLAUDE.md`, écrans du démarchage dans `docs/design.md` | RGPD-1, RGPD-2 | — | 2 j |
-| **P1** | Créations de la veille : Sirene + RNE, filtres d'entrée | SRC-1, SRC-2, SRC-3 | P0 | 3 j |
+| **P0** | Socle : aiguillage par adresse dans `proxy.ts` et trois chemins publics, procédure vhost et certificat, liste d'opposition (migration 031, règles, accès), écran « Prospection » vide, documents RGPD, section « Prospection » du `CLAUDE.md`, écrans dans `docs/design.md` | RGPD-1, RGPD-2 | — | 2 j |
+| **P1** | Créations de la veille : Sirene + RNE, filtres d'entrée ; réglages de la prospection dans `/parametres` (clé Sirene, **interrupteur**), puisque c'est la première tâche qui tourne | SRC-1, SRC-2, SRC-3 | P0 | 3 j |
 | **P2** | Domaines : liste AFNIC du jour + domaines candidats par entreprise | SRC-4, SRC-5 | P0 | 2 j |
 | **P3** | Garde réseau du crawler (R12) **d'abord**, puis rapprochement, classe du site, adresse publiée, score, revue à J+30 / J+60 | QUAL-1 à QUAL-5, AUD-1 (garde) | P1, P2 | 5 j |
 | **P4** | Mini-audit, page publique, gabarit d'e-mail, désinscription | AUD-1 à AUD-3, MAIL-1 à MAIL-3 | P3 | 3 j |
@@ -301,7 +305,7 @@ cadrage coché. La recette se fait contre le Supabase local ; quand elle lit la 
 
 | Lot | C'est fini quand… | Recette |
 |---|---|---|
-| P0 | leads.cnx-solutions.fr répond derrière la barrière ; `/a/<jeton>` et `/desinscription/<jeton>` sont les seuls chemins ouverts et rendent 404 sans jeton valide ; les tables existent avec RLS et droits retirés ; l'interrupteur coupe tout | Tests de `proxy.ts` étendus (les deux adresses, les deux chemins publics, un chemin voisin refusé) ; `db/rls.db.test.ts` ; `nginx -t` vert, les deux autres sites toujours en ligne |
+| P0 | leads.cnx-solutions.fr répond derrière la barrière et mène à « Prospection » ; les trois chemins à jeton sont les seuls ouverts, sur ce nom seulement, et rendent 404 (leurs pages arrivent en P4) ; `lead_suppressions` existe avec RLS et aucun droit public | Tests de `proxy.ts` étendus (les deux noms, les trois chemins, leurs voisins refusés) ; `db/lead-suppressions.db.test.ts` ; `nginx -t` vert, puis `docs/deploiement.md` § 9.2 : les deux autres sites toujours en ligne |
 | P1 | Les créations de la veille entrent filtrées, sans fiche en diffusion partielle, sans micro-entreprise ni SCI | Une journée réelle rejouée en local : nombre de créations lues, gardées, écartées et pourquoi |
 | P2 | Les .fr de la veille et les domaines candidats sont enregistrés, chacun avec son résultat DNS | La même journée : domaines lus, candidats trouvés |
 | P3 | La garde réseau refuse chaque adresse interne, redirections comprises ; chaque prospect a son rapprochement, sa classe, son adresse (ou son absence) et son score | Tests de la garde sur chaque plage ; sur la journée réelle : **part des prospects avec une adresse trouvée**, échantillon de rapprochements vérifiés à la main |
@@ -335,7 +339,7 @@ cadrage coché. La recette se fait contre le Supabase local ; quand elle lit la 
 | 11 | Rédaction des e-mails | Gabarit fixe + constats de l'audit, sans IA en V1 : pas d'invention possible, coût nul. L'IA seulement si les taux de réponse le justifient |
 | 12 | Appel à l'action | « Répondez à cet e-mail » ou un créneau de 15 minutes. Pas de prix dans l'e-mail |
 | 13 | Échéance | ✅ Aucune date : lot par lot, premiers e-mails réels à la fin de P5, soit environ 19 jours de travail (décidé le 11/12) |
-| 14 | Graphe de connaissances | Absent de ce poste (`.graphify/` introuvable) alors que le cadrage du moteur s'appuyait sur un graphe le 25/11. Le reconstruire (`/graphify`) avant P0, pour que chaque lot parte d'un sous-graphe plutôt que d'une exploration à l'aveugle |
+| 14 | Graphe de connaissances | ✅ Reconstruit le 11/12 à partir du code seul (`graphify update`, sans IA) : 5 137 nœuds. Gardé hors du dépôt |
 
 ---
 
@@ -356,7 +360,7 @@ cadrage coché. La recette se fait contre le Supabase local ; quand elle lit la 
 | Ciblage lisible dans un dépôt public | Réglages en base (décision 10) |
 | **Un domaine piégé fait lire au crawler le réseau interne** (l'indexer connecté au compte Google, l'autre application du VPS, les métadonnées de l'hébergeur), et le résultat s'affiche sur une page d'audit publique | Garde réseau R12, posée et testée en P3 avant tout crawl d'un domaine inconnu ; ne se coupe jamais |
 | Un site tiers glisse du code dans ses titres, et il ressort dans l'e-mail ou la page d'audit | Échappement R13 et son test d'injection |
-| `certbot --nginx` réécrit les fichiers de l'autre application en posant le certificat de leads | `certbot certonly`, puis vhost écrit à la main, `nginx -t`, contrôle des deux autres sites (§ 4.1) |
+| Poser le vhost ou le certificat de leads fait tomber l'autre application | Nouveau fichier seulement, `nginx -t` avant tout rechargement, `certbot --nginx -d leads…` qui n'édite que ce vhost, contrôle des deux autres sites (`docs/deploiement.md` § 9) |
 
 ---
 

@@ -368,3 +368,75 @@ que Google a change son ecran, et quels libelles ajouter a
 Retirer `INDEXER_URL` du `.env` et relancer l'application (§ 2.2) : plus
 aucune demande. Pour arreter aussi Chrome :
 `docker stop seo-engine-indexer` (le prochain deploiement le relance).
+
+---
+
+## 9. La seconde adresse — leads.cnx-solutions.fr (prospection)
+
+La prospection (`docs/cadrage-leads.md`) n'a **ni conteneur ni port à elle** : c'est le même conteneur, joint sous un
+second nom. `proxy.ts` les distingue par l'en-tête `Host` que nginx transmet. Sur ce nom, `/` mène à la prospection,
+et seules les trois pages à jeton d'un prospect s'ouvrent sans le secret (`lib/leads/gate.ts`).
+
+### 9.1 Mise en place — une seule fois
+
+1. **DNS** : un enregistrement `A` (et `AAAA` s'il y en a un pour `seo`) `leads.cnx-solutions.fr` → la même adresse
+   que `seo.cnx-solutions.fr`. Attendre que `dig +short leads.cnx-solutions.fr` la rende.
+2. **Vhost**, même méthode que `deploy/bootstrap.sh` (§ 4/7) : un **nouveau** fichier, en HTTP seul, sans toucher aux
+   autres.
+
+   ```bash
+   DOMAIN=leads.cnx-solutions.fr
+   VHOST=/etc/nginx/sites-available/$DOMAIN
+   test -e "$VHOST" && echo "EXISTE DEJA — ne rien ecraser, s'arreter ici"
+   sudo tee "$VHOST" >/dev/null <<NGINX
+   # SEO Engine — prospection, $DOMAIN : le meme conteneur que seo.cnx-solutions.fr.
+   server {
+       listen 80;
+       listen [::]:80;
+       server_name $DOMAIN;
+
+       proxy_read_timeout    300s;
+       proxy_send_timeout    300s;
+       proxy_connect_timeout 30s;
+       proxy_buffering off;
+       client_max_body_size 25m;
+
+       location / {
+           proxy_pass http://127.0.0.1:3000;
+           proxy_http_version 1.1;
+           proxy_set_header Host              \$host;
+           proxy_set_header X-Real-IP         \$remote_addr;
+           proxy_set_header X-Forwarded-For   \$proxy_add_x_forwarded_for;
+           proxy_set_header X-Forwarded-Proto \$scheme;
+           proxy_set_header Upgrade           \$http_upgrade;
+           proxy_set_header Connection        "upgrade";
+       }
+   }
+   NGINX
+   sudo ln -sfn "$VHOST" "/etc/nginx/sites-enabled/$DOMAIN"
+   sudo nginx -t && sudo systemctl reload nginx \
+     || { sudo rm -f "/etc/nginx/sites-enabled/$DOMAIN" "$VHOST"; echo "nginx -t en echec : vhost retire, rien recharge"; }
+   ```
+
+   `nginx -t` **avant** le rechargement, et pas de rechargement s'il échoue : une configuration invalide ferait tomber
+   les deux applications du serveur.
+3. **Certificat** : `sudo certbot --nginx -d leads.cnx-solutions.fr --redirect`. Avec `-d`, certbot n'édite que le
+   vhost de ce nom, comme pour `seo` au bootstrap.
+4. **Rien à changer** dans `/opt/seo-engine/.env` ni dans le compose : aucun redémarrage.
+
+### 9.2 Vérifier
+
+```bash
+curl -sI https://leads.cnx-solutions.fr/ | head -1                       # 401 : la barriere repond
+curl -s -o /dev/null -w '%{http_code}\n' https://leads.cnx-solutions.fr/a/aaaaaaaaaaaaaaaaaaaaaa   # 404 : public, jeton inconnu
+curl -sI https://seo.cnx-solutions.fr/ | head -1                         # 401 : le moteur n'a pas bouge
+```
+
+Puis, dans un navigateur, `https://leads.cnx-solutions.fr/` avec le secret : l'écran « Prospection ». Vérifier aussi
+que l'autre application du serveur répond toujours.
+
+### 9.3 Retirer
+
+```bash
+sudo rm /etc/nginx/sites-enabled/leads.cnx-solutions.fr && sudo nginx -t && sudo systemctl reload nginx
+```

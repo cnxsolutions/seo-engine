@@ -9,12 +9,14 @@ import {
   LayoutDashboard,
   Menu,
   MessageSquarePlus,
+  Radar,
   SlidersHorizontal,
   X,
   type LucideIcon,
 } from 'lucide-react'
 import { SHELL_TEXT } from '@/lib/console-labels'
 import { QUEUE_TEXT } from '@/lib/keyword-requests/operator-labels'
+import { LEADS_TEXT } from '@/lib/leads/labels'
 import { BrandLockup } from './BrandMark'
 import { SITE_TABS, activeSiteTab, siteIdFromPathname, siteTabHref } from './site-tabs'
 
@@ -63,6 +65,7 @@ const OVERVIEW: ToolLinkModel[] = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'Tableau de bord' },
   { href: '/demandes', icon: MessageSquarePlus, label: 'Demandes' },
   { href: '/sites', icon: Globe, label: 'Sites' },
+  { href: '/leads', icon: Radar, label: LEADS_TEXT.navLabel },
   { href: '/parametres', icon: SlidersHorizontal, label: 'Paramètres' },
 ]
 
