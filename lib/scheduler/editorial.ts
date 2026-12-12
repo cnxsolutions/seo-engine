@@ -446,6 +446,39 @@ export async function retryFailedSlot(id: string): Promise<RetrySlotOutcome> {
   return (data?.length ?? 0) > 0 ? 'retried' : 'not_failed'
 }
 
+export type ReplaceSlotSubjectOutcome = 'replaced' | 'plan_gone' | 'slot_moved' | 'keyword_taken'
+
+export interface ReplaceSlotSubjectParams {
+  planId: string
+  slotId: string
+  oldItemId: string
+  newItem: PlanItemBrief
+  /** 'failed' after a refusal, 'generating' when the check before writing saw the subject taken. */
+  expectedStatus: 'failed' | 'generating'
+  /** The generation the slot points at right now: the refused one, or none yet. */
+  generationId: string | null
+  note: string
+}
+
+/**
+ * The slot takes a new subject, in the plan and the calendar at once (032):
+ * back to `planned`, attempts at zero, for the next editorial tick. Refused —
+ * not thrown — when the slot moved meanwhile (the operator's « Relancer »).
+ */
+export async function replaceSlotSubject(params: ReplaceSlotSubjectParams): Promise<ReplaceSlotSubjectOutcome> {
+  const { data, error } = await createServiceClient().rpc('replace_slot_subject', {
+    p_plan_id: params.planId,
+    p_slot_id: params.slotId,
+    p_old_item_id: params.oldItemId,
+    p_new_item: params.newItem,
+    p_expected_status: params.expectedStatus,
+    p_generation_id: params.generationId,
+    p_note: params.note,
+  })
+  if (error) throw new Error(error.message)
+  return data === 'replaced' || data === 'plan_gone' || data === 'keyword_taken' ? data : 'slot_moved'
+}
+
 /**
  * Slots stuck in `generating` for longer than `staleMinutes`.
  *

@@ -17,6 +17,7 @@ import {
 import { Button, EmptyState, StatusBadge, formatDay } from '@/components/ui'
 import { Modal, Tabs } from '@/components/charts'
 import { PAGE_TYPE_LABELS, type Campaign, type CalendarSlot } from '@/lib/types'
+import { SUBJECT_REPLACED_NOTE_PREFIX } from '@/lib/planning/replacement-subject'
 // Les sept angles en français, écrits UNE fois pour tout le produit. Leur foyer
 // définitif est components/ui.tsx, aux côtés de PAGE_TYPE_LABELS ; ce fichier-là
 // n'appartient pas au chantier des posts, et recopier sept libellés ici est
@@ -162,7 +163,18 @@ function slotError(slot: Slot): string | null {
  * chercher une panne là où le moteur a simplement refusé de se répéter.
  */
 function slotErrorTitle(slot: Slot): string {
+  if (isSubjectReplaced(slot)) return 'Sujet remplacé'
   return isGbpPost(slot) && slot.status === 'planned' ? 'Créneau reporté' : 'Dernière erreur'
+}
+
+/**
+ * Une page dont le sujet était déjà couvert sur le site, et qui en a reçu un
+ * autre (L13) : un changement de programme, pas une panne. La note dit quel
+ * sujet est parti, pourquoi, et lequel le remplace ; elle reste après la
+ * publication, comme l'historique du créneau. Un nouvel échec l'écrase.
+ */
+function isSubjectReplaced(slot: Slot): boolean {
+  return !isGbpPost(slot) && Boolean(slot.error_message?.startsWith(SUBJECT_REPLACED_NOTE_PREFIX))
 }
 
 function hasFailed(slot: Slot): boolean {
@@ -731,7 +743,7 @@ function SlotDetail({
   const meta = statusMeta(slot.status)
   const message = slotError(slot)
   const stalled = isStalled(slot, today)
-  const postponed = isGbpPost(slot) && slot.status === 'planned'
+  const postponed = (isGbpPost(slot) && slot.status === 'planned') || isSubjectReplaced(slot)
 
   const [date, setDate] = useState(slot.scheduled_date)
   const [saving, setSaving] = useState(false)
@@ -820,7 +832,8 @@ function SlotDetail({
           : <PageSlotDetail slot={slot} />}
 
         {/* Un report n'est pas une panne : le moteur a refusé de se répéter, ce
-            qui est le comportement attendu. Il garde donc le ton de
+            qui est le comportement attendu — de même qu'un sujet remplacé
+            parce que le site le couvrait déjà. Il garde donc le ton de
             l'avertissement, jamais celui de l'échec — peindre en rouge une
             décision correcte apprend à l'opérateur à ignorer le rouge. */}
         {message && (

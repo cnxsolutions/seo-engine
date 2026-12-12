@@ -19,6 +19,7 @@ import { isNationalCampaign, plannablePageTypes, targetCommunes } from '@/lib/ge
 import {
   decideForSlot,
   loadPlanningKnowledge,
+  withCycleBriefs,
   writePlanBriefs,
   type PlannedSubject,
   type PlanningKnowledge,
@@ -35,7 +36,6 @@ import {
   listClaimedItemIds,
   listRequestsToPlace,
   swapPlanItem,
-  type RunningPlan,
 } from './repository'
 
 /** A request the analysis has just judged receivable. */
@@ -136,7 +136,7 @@ async function placeOne(
   if (placement.kind === 'none') return { outcome: 'kept', reason: placement.reason }
   if (!plan) return { outcome: 'kept', reason: 'NO_RUNNING_CYCLE' }
 
-  const knowledge = withCycleBriefs(await knowledgeOf(), plan)
+  const knowledge = withCycleBriefs(await knowledgeOf(), plan.items)
   const first = placement.slots[0]
   const replaced = plan.items.find((item) => item.id === first.itemId)
   const subject: PlannedSubject = {
@@ -232,22 +232,4 @@ function seedSlot(request: PlaceableRequest, campaign: Campaign, day: string, re
     target_city: city,
     status: 'planned',
   } as PlanSlot
-}
-
-/**
- * The site's knowledge, plus the briefs of the cycle in progress: their
- * addresses are taken and their keywords carried, exactly as if the request
- * had been one more slot of that plan. A fresh copy each time — the brief
- * writing reserves its own address in it.
- */
-function withCycleBriefs(knowledge: PlanningKnowledge, plan: RunningPlan): PlanningKnowledge {
-  const creations = plan.items.filter((item) => (item.action?.kind ?? 'create') === 'create')
-  const slugs = creations.map((item) => item.proposed_slug.replace(/^\/+/, '')).filter(Boolean)
-  const keywords = creations.map((item) => item.target_keyword.toLowerCase()).filter(Boolean)
-  return {
-    ...knowledge,
-    takenPaths: new Set([...knowledge.takenPaths, ...slugs.map((slug) => `/${slug}`)]),
-    existingSlugs: [...new Set([...knowledge.existingSlugs, ...slugs])],
-    existingKeywords: [...new Set([...knowledge.existingKeywords, ...keywords])],
-  }
 }

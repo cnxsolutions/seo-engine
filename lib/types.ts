@@ -623,6 +623,15 @@ export type PlanItemAction =
   | { kind: 'create'; slug: SlugResolutionDto }
   | Exclude<import('@/src/core/domain/existing/action').EditorialAction, { kind: 'create' }>
 
+/** Un sujet de creneau abandonne parce que le site le couvrait deja (L13). */
+export interface ReplacedSubject {
+  keyword: string
+  /** Pourquoi, en clair : la page qui le couvre et ce qui l'a montre. */
+  reason: string
+  /** ISO. */
+  replaced_at: string
+}
+
 export interface PlanItemBrief {
   id: string
   scheduled_date: string
@@ -658,6 +667,12 @@ export interface PlanItemBrief {
    * ligne. Absent d'un brief seme par la rotation des mots-cles.
    */
   client_request_id?: string
+  /**
+   * Les sujets que ce brief remplace sur son creneau (L13), du plus ancien au
+   * plus recent : chacun etait deja pris sur le site. Leur nombre borne la
+   * chaine (MAX_SUBJECT_REPLACEMENTS). Absent d'un brief jamais remplace.
+   */
+  replaced_subjects?: ReplacedSubject[]
   /**
    * La PROJECTION de `action` sous les noms de colonnes de la migration 018.
    *

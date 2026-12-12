@@ -36,6 +36,8 @@ import {
   type PipelineReport,
 } from '@/lib/pipeline'
 import { isRegenerable } from '@/lib/pipeline/regeneration'
+import { KEPT_REASON_LABELS, replaceTakenSubject, subjectTakenBeforeWriting, type ReplacementOutcome } from '@/lib/planning/replacement'
+import { SUBJECT_TAKEN_CODES, subjectTakenCodes, type TakenSubject } from '@/lib/planning/replacement-subject'
 import { planTargetedRevision } from '@/lib/pipeline/targeted-revision'
 import { publishPage } from '@/lib/publishing/publish'
 import type { PublishOutcome } from '@/lib/publishing/outcome'
@@ -639,6 +641,56 @@ async function processBatch(slots: EditorialSlot[], config: JobConfig): Promise<
 }
 
 /**
+ * How long a change of subject may take: knowledge of the site, then one or
+ * two briefs from the planning model. Past it the slot keeps its verdict; a
+ * late answer can still land, and replace_slot_subject (032) only takes a slot
+ * that is still exactly as it was left.
+ */
+const REPLACEMENT_TIMEOUT_MS = 4 * 60_000
+
+/**
+ * Give the slot a subject the site does not cover yet (L13). Never throws: a
+ * replacement that could not happen leaves the slot as it was, with its reason.
+ */
+async function tryReplaceSubject(
+  campaign: Campaign,
+  slot: EditorialSlot,
+  refusedBrief: PlanItemBrief | null,
+  taken: TakenSubject,
+  expectedStatus: 'failed' | 'generating',
+  generationId: string | null
+): Promise<ReplacementOutcome | null> {
+  try {
+    const outcome = await withTimeout(
+      replaceTakenSubject({ campaign, slot, refusedBrief, taken, expectedStatus, generationId }),
+      REPLACEMENT_TIMEOUT_MS,
+      'subject_replacement'
+    )
+    if (outcome.kind === 'replaced') {
+      log('INFO', 'editorial_slot', `Slot ${slot.id} : sujet remplace par « ${outcome.keyword} »`, {
+        campaignId: campaign.id,
+        abandoned: taken.keyword,
+        pages: taken.pages,
+        source: outcome.source,
+      })
+    } else {
+      log('WARN', 'editorial_slot', `Slot ${slot.id} : sujet garde — ${KEPT_REASON_LABELS[outcome.reason]}`, {
+        campaignId: campaign.id,
+        keyword: taken.keyword,
+        pages: taken.pages,
+      })
+    }
+    return outcome
+  } catch (error) {
+    log('ERROR', 'editorial_slot', `Slot ${slot.id} : remplacement du sujet impossible`, {
+      campaignId: campaign.id,
+      keyword: taken.keyword,
+    }, error instanceof Error ? error : new Error(String(error)))
+    return null
+  }
+}
+
+/**
  * Run one slot — one attempt, this tick.
  *
  * There is deliberately no retry loop here, and that is the whole point of this
@@ -717,6 +769,42 @@ async function processEditorialSlot(slot: EditorialSlot, config: JobConfig): Pro
     return
   }
 
+  // ─── Le sujet est-il deja pris ? (L13) ─────────────────────────────────
+  //
+  // Une lecture de l'inventaire, avant d'ouvrir la moindre generation : des
+  // pages ont pu paraitre depuis le plan, souvent celles du meme cycle. Un
+  // sujet deja couvert change ici de sujet au lieu de payer trois generations
+  // refusees. Sans requete libre, la page s'ecrit quand meme : le controle
+  // apres redaction juge la page reelle, et la fiche de recherche qu'il aura
+  // lue offre d'autres requetes.
+  //
+  // L'inventaire lu ici est celui que la redaction reprend (RunOverride) :
+  // loadSiteInventory ne jette jamais, un site illisible revient aveugle.
+  const inventory = campaign.site_id ? await loadSiteInventory(campaign.site_id) : undefined
+  if (planBrief && inventory) {
+    const taken = subjectTakenBeforeWriting(campaign, planBrief, inventory, slot.generation_id ?? null)
+    if (taken) {
+      const outcome = await tryReplaceSubject(campaign, slot, planBrief, taken, 'generating', slot.generation_id ?? null)
+      if (outcome?.kind === 'replaced') {
+        await logJobExecution({
+          job_type: 'editorial_slot',
+          job_id: slot.id,
+          campaign_id: campaign.id,
+          status: 'skipped',
+          error_message: outcome.note,
+          duration_ms: 0,
+        })
+        return
+      }
+      log('WARN', 'editorial_slot', `Slot ${slot.id} : sujet deja couvert, aucun remplacement — la page s'ecrit quand meme`, {
+        campaignId: campaign.id,
+        keyword: taken.keyword,
+        pages: taken.pages,
+        reason: outcome?.kind === 'kept' ? KEPT_REASON_LABELS[outcome.reason] : 'remplacement impossible',
+      })
+    }
+  }
+
   let generationId: string
   try {
     generationId = await openGeneration(campaign, override)
@@ -736,7 +824,7 @@ async function processEditorialSlot(slot: EditorialSlot, config: JobConfig): Pro
 
   try {
     const result = await withTimeout(
-      runCampaignNow(campaign, { ...override, planBrief: planBrief || undefined, generationId }),
+      runCampaignNow(campaign, { ...override, planBrief: planBrief || undefined, generationId, inventory }),
       config.timeoutMs,
       'editorial_slot'
     )
@@ -749,7 +837,17 @@ async function processEditorialSlot(slot: EditorialSlot, config: JobConfig): Pro
       const reason = `Rejete par le pipeline : ${result.rejected.reasons.join(' | ')}`
       await failEditorialSlot(slot.id, reason, result.generationId).catch(() => null)
 
-      log('ERROR', 'editorial_slot', `Slot ${slot.id} rejected before publication — human review required`, {
+      // A subject already taken on the site is not a page to correct but a
+      // subject to change (L13): the slot takes a query the site does not cover
+      // yet, and the next tick writes it. The refused page stays stored.
+      const replacement = result.rejected.subjectTaken
+        ? await tryReplaceSubject(campaign, slot, planBrief, result.rejected.subjectTaken, 'failed', result.generationId)
+        : null
+      const replaced = replacement?.kind === 'replaced'
+
+      log(replaced ? 'WARN' : 'ERROR', 'editorial_slot', replaced
+        ? `Slot ${slot.id} rejected — subject taken, replaced for the next tick`
+        : `Slot ${slot.id} rejected before publication — human review required`, {
         campaignId: campaign.id,
         generationId: result.generationId,
         generationStatus: result.rejected.status,
@@ -763,7 +861,7 @@ async function processEditorialSlot(slot: EditorialSlot, config: JobConfig): Pro
         campaign_id: campaign.id,
         generation_id: result.generationId,
         status: 'rejected',
-        error_message: reason,
+        error_message: replaced ? `${reason} | ${replacement.note}` : reason,
         duration_ms: Date.now() - startTime,
       })
       return
@@ -1458,6 +1556,11 @@ interface RunOverride {
    * own row — the manual "run now" path.
    */
   generationId?: string
+  /**
+   * The site as the scheduler just read it, to check the slot's subject before
+   * opening the row (L13). Handed down so the run does not read it twice.
+   */
+  inventory?: SiteInventory
 }
 
 /**
@@ -1529,7 +1632,15 @@ export interface RunCampaignResult {
    * that has already had its attempts and needs a human. The page itself is
    * stored and the generation row carries the same reasons.
    */
-  rejected?: { reasons: string[]; status: 'rejected' | 'failed' }
+  rejected?: {
+    reasons: string[]
+    status: 'rejected' | 'failed'
+    /**
+     * Set when the refusal says the SUBJECT is taken on the site (L13): the
+     * slot can then change subject instead of waiting for a human.
+     */
+    subjectTaken?: TakenSubject
+  }
 }
 
 /**
@@ -1558,6 +1669,37 @@ function withAttemptCount(reasons: readonly string[], attempts: number): string[
 }
 
 /**
+ * What a refusal says about the SUBJECT, when it says it is taken (L13): the
+ * planned keyword, the identity codes, the pages that hold it, and the
+ * research sheet already read — the first place to look for another query.
+ * Undefined for a refusal about how the page was written.
+ */
+function takenSubjectOf(
+  keyword: string,
+  report: Pick<PipelineReport, 'reasons' | 'duplicateVerdict'>,
+  research: SearchResearch
+): TakenSubject | undefined {
+  const codes = subjectTakenCodes(report.reasons)
+  if (codes.length === 0) return undefined
+
+  const pages = (report.duplicateVerdict?.matches ?? [])
+    .filter((match) => SUBJECT_TAKEN_CODES.has(match.code))
+    .map((match) => match.entryPath)
+    .filter(Boolean)
+
+  return {
+    keyword,
+    codes,
+    pages: [...new Set(pages)],
+    research: {
+      relatedSearches: research.relatedSearches,
+      suggestions: research.suggestions,
+      questions: research.questions.map((question) => question.text),
+    },
+  }
+}
+
+/**
  * Close a run that never reached the model, because the address was taken.
  *
  * The ONLY new refusal in this file, and the cheapest one it can make: it
@@ -1576,7 +1718,8 @@ async function refuseBeforeGenerating(
   generationId: string,
   city: string,
   startTime: number,
-  message: string
+  message: string,
+  subjectTaken: TakenSubject
 ): Promise<RunCampaignResult> {
   await updateGeneration(generationId, {
     status: 'failed',
@@ -1607,7 +1750,7 @@ async function refuseBeforeGenerating(
     duration_ms: Date.now() - startTime,
   })
 
-  return { generationId, city, rejected: { reasons: [message], status: 'failed' } }
+  return { generationId, city, rejected: { reasons: [message], status: 'failed', subjectTaken } }
 }
 
 export async function runCampaignNow(
@@ -1623,9 +1766,9 @@ export async function runCampaignNow(
   // generation over the wire to extract three arrays of strings. It never
   // throws: an unreadable site comes back blind, and a blind inventory still
   // generates — it just says so, and pays for a probe below.
-  const inventory: SiteInventory = campaign.site_id
+  const inventory: SiteInventory = override?.inventory ?? (campaign.site_id
     ? await loadSiteInventory(campaign.site_id)
-    : blindInventory('', 'jamais-analyse')
+    : blindInventory('', 'jamais-analyse'))
 
   // The scheduler opens the row itself (see openGeneration); only the manual
   // "run now" path arrives here without one.
@@ -1679,7 +1822,11 @@ export async function runCampaignNow(
     })
 
     if (!reservation.ok) {
-      return await refuseBeforeGenerating(campaign, generationId, city, startTime, reservation.message)
+      return await refuseBeforeGenerating(campaign, generationId, city, startTime, reservation.message, {
+        keyword: mainKeyword,
+        codes: ['SLUG_COLLISION'],
+        pages: [reservation.occupiedBy],
+      })
     }
 
     // ─── The probe, only when our memory is not enough ────────────────────
@@ -1703,7 +1850,8 @@ export async function runCampaignNow(
           city,
           startTime,
           probe.message
-            ?? `/${reservation.slug} est deja occupee sur le site (inventaire ${inventory.freshness.state}).`
+            ?? `/${reservation.slug} est deja occupee sur le site (inventaire ${inventory.freshness.state}).`,
+          { keyword: mainKeyword, codes: ['SLUG_COLLISION'], pages: [`/${reservation.slug}`] }
         )
       }
       if (probe.reason === 'inconnu') {
@@ -2088,7 +2236,11 @@ export async function runCampaignNow(
       return {
         generationId,
         city,
-        rejected: { reasons, status: outcome?.status ?? 'rejected' },
+        rejected: {
+          reasons,
+          status: outcome?.status ?? 'rejected',
+          subjectTaken: takenSubjectOf(mainKeyword, report, searchResearch),
+        },
       }
     }
 

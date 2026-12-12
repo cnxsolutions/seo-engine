@@ -23,6 +23,7 @@ import {
   keywordsAreEquivalent,
   pageClaimingKeyword,
   reusesAvoidedAddress,
+  topicalShareIn,
   type AvoidedPage,
 } from './distinct-angle'
 
@@ -420,5 +421,14 @@ describe('pageClaimingKeyword — ce que le titre d une page vise deja', () => {
     expect(reasons).toHaveLength(1)
     expect(reasons?.[0]).toContain('https://cnx-solutions.fr/automatisation-ia-troyes/')
     expect(reasons?.[0]).toContain('Agence IA et automatisation à Troyes')
+  })
+})
+
+describe('topicalShareIn', () => {
+  it('la part des mots du sujet deja portes par un titre, communes retirees, au singulier', () => {
+    expect(topicalShareIn('leads artisans btp', 'Génération de leads pour artisans : stratégies')).toBeCloseTo(2 / 3)
+    expect(topicalShareIn('plombier troyes', 'Plombier a Reims', COMMUNES)).toBe(1)
+    expect(topicalShareIn('trouver des chantiers', 'Génération de leads pour artisans')).toBe(0)
+    expect(topicalShareIn('', 'Plombier')).toBe(0)
   })
 })

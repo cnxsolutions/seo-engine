@@ -314,6 +314,24 @@ export async function loadPlanningKnowledge(opts: PlanningKnowledgeOptions): Pro
 }
 
 /**
+ * The site's knowledge, plus the briefs of the cycle in progress: their
+ * addresses are taken and their keywords carried, exactly as if one more slot
+ * of that plan were being written. A fresh copy each time — the brief writing
+ * reserves its own address in it.
+ */
+export function withCycleBriefs(knowledge: PlanningKnowledge, items: readonly PlanItemBrief[]): PlanningKnowledge {
+  const creations = items.filter((item) => (item.action?.kind ?? 'create') === 'create')
+  const slugs = creations.map((item) => item.proposed_slug.replace(/^\/+/, '')).filter(Boolean)
+  const keywords = creations.map((item) => item.target_keyword.toLowerCase()).filter(Boolean)
+  return {
+    ...knowledge,
+    takenPaths: new Set([...knowledge.takenPaths, ...slugs.map((slug) => `/${slug}`)]),
+    existingSlugs: [...new Set([...knowledge.existingSlugs, ...slugs])],
+    existingKeywords: [...new Set([...knowledge.existingKeywords, ...keywords])],
+  }
+}
+
+/**
  * Les briefs de ces sujets : le modele pour ceux a ecrire, puis les gardes.
  *
  * Un sujet 'skip' n'atteint jamais le modele ; il sort tel quel, avec son motif.
@@ -1105,6 +1123,20 @@ export function relevantEmergingQueries(
   campaign: Campaign,
   siteKeywords: readonly string[] = []
 ): EmergingQuery[] {
+  const words = businessWordsOf(campaign, siteKeywords)
+  if (words.size === 0) return []
+  return queries.filter((entry) => queryTokens(entry.query).some((word) => words.has(word)))
+}
+
+/**
+ * The words of the trade (queryTokens form): the campaign's keywords and
+ * business type, plus any word two pages of the site use — city names left
+ * out. A query that carries none of them is someone else's subject.
+ */
+export function businessWordsOf(
+  campaign: Pick<Campaign, 'keywords' | 'business_type' | 'communes' | 'department'>,
+  siteKeywords: readonly string[] = []
+): Set<string> {
   const cityWords = new Set(campaignCityNames(campaign).flatMap((city) => queryTokens(city)))
   const words = new Set(
     [...campaign.keywords, campaign.business_type ?? '']
@@ -1119,9 +1151,7 @@ export function relevantEmergingQueries(
   for (const [word, count] of uses) {
     if (count >= 2 && !cityWords.has(word)) words.add(word)
   }
-
-  if (words.size === 0) return []
-  return queries.filter((entry) => queryTokens(entry.query).some((word) => words.has(word)))
+  return words
 }
 
 function buildPerformanceSection(

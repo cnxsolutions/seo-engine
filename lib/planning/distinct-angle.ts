@@ -327,6 +327,24 @@ export function claimedByPageReason(keyword: string, page: InventoryEntry): stri
   )
 }
 
+/**
+ * La part des mots du sujet de `keyword` que `text` porte deja (0 a 1).
+ *
+ * Communes retirees, au singulier, comme les deux gardes ci-dessus. Sert au
+ * sujet de remplacement (replacement-subject.ts) : une requete dont la moitie
+ * des mots sont deja dans le titre de la page qui a bloque redonnerait le meme
+ * titre, et le meme refus.
+ */
+export function topicalShareIn(keyword: string, text: string, cityNames: readonly string[] = []): number {
+  const phrases = cityPhrases(cityNames)
+  const subject = topicalTokens(normalizeForMatch(keyword), phrases)
+  if (subject.size === 0) return 0
+  const carried = topicalTokens(normalizeForMatch(text), phrases)
+  let shared = 0
+  for (const token of subject) if (carried.has(token)) shared++
+  return shared / subject.size
+}
+
 /** Les memes communes, ou aucune des deux cotes. */
 function sameCommunes(keywordCities: readonly string[], pageCities: readonly string[]): boolean {
   if (keywordCities.length === 0) return pageCities.length === 0
