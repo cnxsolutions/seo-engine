@@ -232,6 +232,21 @@ le donne au rédacteur, puis vérifie qu'il en a tenu compte.
 | SERP-7 | **Écran de la page** (Publication) : la fiche de recherche (questions et recherches associées de Google et de Bing, vocabulaire, date de lecture) et la couverture (« 5 questions sur 6 traitées », chaque question et son titre, les écarts et leur motif) | demande du 08/12 | ❌ (le plan montre déjà « Ce que les gens tapent » : `components/PlanBriefList.tsx:403`) | L12c |
 | SERP-8 | Après un cycle complet observé : seuil réglé sur les chiffres relevés, puis la couverture **fait refuser** et déclenche la révision ciblée | décision 35 | ❌ | L12d |
 
+### REP — Un sujet déjà pris change de sujet, le créneau livre sa page (L13, demandé le 11/12)
+
+Le 11/12, deux créneaux de la campagne « leads artisans » finissent refusés : `CANNIBALIZATION` (même requête que
+`/obtenir-leads-travaux-qualifies`, 68 %) après 2 tentatives, `TITLE_NEAR_DUPLICATE` (titre de
+`/generation-leads-artisans-strategies`, 85 %) après 3. Un sujet déjà couvert ne se corrige pas en réécrivant : chaque
+tentative garde le même mot-clé. Le créneau restait en échec, sans page ; « Relancer » rejouait le même sujet.
+Demande du propriétaire : « rejeté ne veut pas dire jeter à la poubelle, il faut livrer une page ».
+
+| ID | Fonctionnalité | Source | État | Lot |
+|---|---|---|---|---|
+| REP-1 | Un refus dont un motif dit « sujet pris » (même requête, titre ou description quasi identiques, adresse occupée) **change le sujet du créneau** au lieu de le laisser en échec : la page refusée reste stockée, le créneau repart « prévu » sur une requête libre, le passage suivant l'écrit — § 3.13 | demande du 11/12 ; décision 42 | ✅ L13 (`lib/planning/replacement.ts`, migration `032`) | L13 |
+| REP-2 | Les requêtes candidates, toutes déjà lues : Search Console (demande sans page), la fiche de recherche de la page refusée (recherches associées, suggestions), les suggestions du plan, puis les questions. Chacune passe les gardes du plan avant qu'un brief soit payé | demande du 11/12 | ✅ L13 (`lib/planning/replacement-subject.ts`) | L13 |
+| REP-3 | **Contrôle avant rédaction** : le mot-clé du brief est revérifié contre l'inventaire du moment ; un sujet déjà couvert change de sujet avant la première génération | décision 43 | ✅ L13 | L13 |
+| REP-4 | Calendrier et plan disent le remplacement : « Sujet remplacé », l'ancien sujet, la page qui le couvrait, la nouvelle requête | demande du 11/12 | ✅ L13 (`CalendarView.tsx`, `PlanBriefList.tsx`) | L13 |
+
 ---
 
 ## 3. Règles métier
@@ -459,6 +474,33 @@ Les valeurs sont des constantes nommées du domaine, modifiables en une ligne.
 - **Budget** : la révision ciblée compte comme une tentative, dans le budget actuel (deux de plus après la première,
   `cron.ts:1477`). Réponse inexploitable (JSON invalide, aucune section) : la tentative suivante est une réécriture
   complète.
+
+### 3.13 Le sujet de remplacement (REP-1 à REP-4, décisions 42 à 44)
+
+- **Ce qui le déclenche** : un refus dont au moins un motif est `CANNIBALIZATION`, `TITLE_NEAR_DUPLICATE`,
+  `META_NEAR_DUPLICATE` ou `SLUG_COLLISION` (adresse occupée, avant rédaction comme après). Un refus sur la façon
+  d'écrire (sources, structure, longueur) reste une réécriture, puis un échec à examiner, comme avant.
+- **Avant rédaction** : le mot-clé du brief est comparé à l'inventaire lu par le créneau (mot-clé déclaré équivalent,
+  ou titre qui le vise déjà). Pris : remplacement, sans ouvrir de génération. Aucune requête libre : la page s'écrit
+  quand même, le contrôle d'après rédaction juge la page réelle et sa fiche de recherche offre d'autres requêtes.
+- **Les requêtes**, dans cet ordre : Search Console (demande mesurée qu'aucune page ne sert, la plus vue d'abord) ;
+  recherches associées puis suggestions de la fiche de la page refusée ; suggestions Google et Bing du plan ;
+  questions « Autres questions posées ». Aucune recherche SerpApi pour choisir (la SERP des requêtes racines n'est pas
+  relue).
+- **Les gardes**, avant tout brief : 2 à 8 mots ; au moins un mot du métier (mots-clés et activité de la campagne,
+  mots que deux pages du site emploient) ; ni le sujet abandonné ni un sujet déjà abandonné par ce créneau ; au plus
+  la moitié de ses mots dans le titre de la page qui a bloqué (sinon le même titre revient) ; les gardes du plan
+  (mot-clé du site, de Search Console ou du cycle, titre qui vise déjà la requête).
+- **Le brief** est écrit par `writePlanBriefs`, comme ceux du plan, contre la page qui a bloqué (angle distinct) ;
+  deux requêtes essayées au plus, donc deux briefs payés au plus. Il porte `replaced_subjects` : chaque sujet
+  abandonné, pourquoi, quand.
+- **L'écriture** : `replace_slot_subject` (032) remplace l'item du plan et met le créneau à jour en une transaction,
+  sous verrou du plan puis du créneau ; seulement si le créneau est toujours dans l'état laissé (échoué sur la
+  génération refusée, ou tout juste réclamé). « Relancer » entre-temps l'emporte. Un autre créneau du cycle qui vise
+  exactement ce mot-clé : requête suivante. Un remplacement à la fois par campagne (file en mémoire : une seule
+  instance).
+- **Jamais** : le sujet d'une demande de client (c'est elle qui l'a demandé) ; plus de **deux** remplacements par
+  créneau (décision 42) ; un créneau déjà en échec avant ce lot (décision 44).
 
 ---
 
@@ -827,6 +869,7 @@ Ordonnés par **risque** (sécurité d'abord, planificateur ensuite), puis par *
 | **L12b** | Couverture contrôlée en mode observé ; révision ciblée (longueur dès maintenant, questions au L12d) | SERP-5, SERP-6 | L12a | M · 3 j |
 | **L12c** | Écran de la page : fiche de recherche et couverture | SERP-7 | L12a | S · 1-2 j |
 | **L12d** | Après un cycle complet observé (environ 14 jours) : chiffres relevés et joints à la PR, seuil ajusté, couverture bloquante | SERP-8 | L12b, L12c, un cycle | XS · ½ j |
+| **L13** | Sujet de remplacement : contrôle avant rédaction, requêtes candidates et gardes, brief, migration `032`, calendrier et plan | REP-1 à REP-4 | L12a | M · 2 j |
 
 **Après la V1** : relecture des pages par le client avant publication, connexion opérateur par compte (fin de la
 barrière Basic), « voir comme le client » pour le support, mode sombre.
@@ -892,6 +935,9 @@ Une recommandation non contestée s'applique par défaut. Une décision tranché
 | 39 | Où ranger la fiche de recherche et la couverture ? | Dans `generations.page_payload` (JSON) : aucune colonne, aucune autre migration que `030`. Une colonne viendra le jour où l'on voudra des statistiques de couverture par site |
 | 40 | « Ou autre » : d'autres moteurs ou surfaces (aperçus IA de Google, autres moteurs) ? | **Pas dans ce chantier** : Google et Bing d'abord. Google indique que ses aperçus IA ne demandent rien de plus que les bonnes pratiques habituelles, que ce chantier renforce |
 | 41 | Livraison de ces documents | Branche `docs/cadrage-L11-L12` (créée depuis `main` le 08/12), PR « docs: cadrage L11-L12 » après validation |
+| 42 | Combien de fois un créneau change-t-il de sujet ? | ✅ **Deux fois au plus**, puis échec à examiner : sans plafond, un thème saturé paierait brief, recherche et génération en boucle (décidé le 11/12) |
+| 43 | Revérifier le sujet avant de rédiger ? | ✅ **Oui**, sur l'inventaire déjà lu, sans autre coût : le refus du 11/12 à 11:34 a payé trois générations sur un sujet déjà couvert (décidé le 11/12) |
+| 44 | Rattraper les créneaux déjà en échec ? | ✅ **Non** : le remplacement vaut pour les refus à venir ; un échec passé se relance à la main (décidé le 11/12) |
 
 ---
 

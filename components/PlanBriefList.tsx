@@ -204,6 +204,7 @@ function BriefRow({
           <ActionBadge kind={kind} />
           {!skipped && <span className="chip">{pageTypeLabel(item.page_type)}</span>}
           {item.client_request_id && <span className="chip" title="Recherche demandée par le client depuis son espace">Demande du client</span>}
+          {(item.replaced_subjects?.length ?? 0) > 0 && <span className="chip" title="Le sujet prévu était déjà couvert sur le site : le créneau en a reçu un autre">Sujet remplacé</span>}
           <span className="meta">
             {action?.kind === 'skip'
               ? action.reasons[0] ?? 'Aucun motif enregistré.'
@@ -321,6 +322,7 @@ function BriefDetail({
         <ActionBadge kind={kind} />
         {kind === 'create' && <span className="chip">{pageTypeLabel(item.page_type)}</span>}
         {item.client_request_id && <span className="chip" title="Recherche demandée par le client depuis son espace">Demande du client</span>}
+        {(item.replaced_subjects?.length ?? 0) > 0 && <span className="chip" title="Le sujet prévu était déjà couvert sur le site : le créneau en a reçu un autre">Sujet remplacé</span>}
         {kind === 'create' && (
           <span className="meta">{item.search_intent || '—'} · {formatMetric(item.estimated_word_count, 'number')} mots</span>
         )}
@@ -435,6 +437,12 @@ function BriefDetail({
 
           {item.rationale && (
             <ReadField label="Pourquoi ce brief">{item.rationale}</ReadField>
+          )}
+
+          {item.replaced_subjects && item.replaced_subjects.length > 0 && (
+            <ReadField label="Sujets remplacés">
+              <BulletList lines={item.replaced_subjects.map((subject) => subject.reason)} />
+            </ReadField>
           )}
 
           {item.competitor_insights.length > 0 && (
