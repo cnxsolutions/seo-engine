@@ -113,3 +113,63 @@ describe('porte de l espace client', () => {
     expect(passesThrough(await proxy(request('/dashboard', { headers: { authorization: basic(SECRET) } })))).toBe(true)
   })
 })
+
+describe('adresse de la prospection (leads.<domaine>)', () => {
+  const LEADS = { host: 'leads.cnx-solutions.fr' }
+  const TOKEN = 'k3Jx9QwZr7Vb2Lm8Np4Ts1'
+  const onLeads = (path: string, init: { method?: string; headers?: Record<string, string> } = {}) =>
+    request(path, { ...init, headers: { ...LEADS, ...init.headers } })
+
+  it('mene la racine a la prospection, derriere le secret', async () => {
+    expect((await proxy(onLeads('/'))).status).toBe(401)
+    const response = await proxy(onLeads('/', { headers: { authorization: basic(SECRET) } }))
+    expect(new URL(response.headers.get('x-middleware-rewrite') ?? '').pathname).toBe('/leads')
+  })
+
+  it('ne touche pas la racine du moteur', async () => {
+    const response = await proxy(request('/', { headers: { authorization: basic(SECRET) } }))
+    expect(passesThrough(response)).toBe(true)
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull()
+  })
+
+  it('ouvre sans secret l audit, la desinscription et son envoi en un clic, sans cache partage', async () => {
+    for (const [path, method] of [[`/a/${TOKEN}`, 'GET'], [`/desinscription/${TOKEN}`, 'GET'], [`/api/leads/desinscription/${TOKEN}`, 'POST']]) {
+      const response = await proxy(onLeads(path, { method }))
+      expect(passesThrough(response), path).toBe(true)
+      expect(response.headers.get('cache-control'), path).toBe('private, no-store')
+      expect(response.headers.get('www-authenticate'), path).toBeNull()
+    }
+  })
+
+  it('accepte un jeton au format uuid', async () => {
+    expect(passesThrough(await proxy(onLeads('/a/0b9f4c1e-6a2d-4c8e-9f3a-1d2e3f4a5b6c')))).toBe(true)
+  })
+
+  it('garde tout chemin qui ne fait que ressembler a une page publique', async () => {
+    for (const path of [
+      '/a', '/a/', `/ab/${TOKEN}`, `/a/${TOKEN}/x`, `/a/${TOKEN}.json`, '/a/court',
+      `/a/${'x'.repeat(65)}`, '/a/%3Cscript%3E-%3C%2Fscript%3E-xxxxxx', `/desinscription`, `/api/leads/${TOKEN}`,
+      `/api/leads/desinscription/${TOKEN}/confirmer`, '/leads', '/dashboard', '/api/sites',
+    ]) {
+      expect((await proxy(onLeads(path))).status, path).toBe(401)
+    }
+  })
+
+  it('ne rend pas ces pages publiques sur l adresse du moteur', async () => {
+    for (const path of [`/a/${TOKEN}`, `/desinscription/${TOKEN}`, `/api/leads/desinscription/${TOKEN}`]) {
+      expect((await proxy(request(path, { method: path.startsWith('/api/') ? 'POST' : 'GET' }))).status, path).toBe(401)
+    }
+  })
+
+  it('refuse une desinscription postee par un autre site, pas celle d une messagerie', async () => {
+    const path = `/api/leads/desinscription/${TOKEN}`
+    expect((await proxy(onLeads(path, { method: 'POST', headers: { 'sec-fetch-site': 'cross-site' } }))).status).toBe(403)
+    // RFC 8058 : la messagerie poste depuis son serveur, sans Sec-Fetch-Site.
+    expect(passesThrough(await proxy(onLeads(path, { method: 'POST' })))).toBe(true)
+  })
+
+  it('reste fermee sans secret configure, pages publiques comprises', async () => {
+    vi.stubEnv('APP_ACCESS_SECRET', '')
+    expect((await proxy(onLeads(`/a/${TOKEN}`))).status).toBe(503)
+  })
+})
