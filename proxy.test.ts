@@ -5,6 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server'
 
 const claims = vi.hoisted(() => ({ current: null as { sub: string } | null }))
 
@@ -14,7 +15,7 @@ vi.mock('@supabase/ssr', () => ({
   }),
 }))
 
-import { proxy } from './proxy'
+import { config, proxy } from './proxy'
 
 const SECRET = 'operator-secret-of-32-characters!'
 const basic = (secret: string) => `Basic ${Buffer.from(`operateur:${secret}`).toString('base64')}`
@@ -171,5 +172,21 @@ describe('adresse de la prospection (leads.<domaine>)', () => {
   it('reste fermee sans secret configure, pages publiques comprises', async () => {
     vi.stubEnv('APP_ACCESS_SECRET', '')
     expect((await proxy(onLeads(`/a/${TOKEN}`))).status).toBe(503)
+  })
+})
+
+describe('chemins que la porte ne voit pas (matcher)', () => {
+  const gated = (path: string) => unstable_doesMiddlewareMatch({ config, url: path })
+
+  it("laisse l'icone de l'onglet hors de la porte : sinon le navigateur demande un mot de passe au client", () => {
+    for (const path of ['/icon.svg', '/icon.svg?icon.36085c4d.svg', '/favicon.ico']) {
+      expect(gated(path), path).toBe(false)
+    }
+  })
+
+  it('garde tout chemin qui ressemble seulement a une icone', () => {
+    for (const path of ['/icon.svgx', '/icon.svg/x', '/sites/icon.svg', '/api/icon.svg', '/dashboard', '/espace/connexion']) {
+      expect(gated(path), path).toBe(true)
+    }
   })
 })

@@ -194,6 +194,9 @@ export const config = {
      * - _next/static, _next/image, _next/webpack-hmr : build output and the dev
      *   hot-reload channel. Gating them buys nothing (no secret is served from
      *   there) and breaks `next dev`.
+     * - favicon.ico, icon.svg : the tab icon. Every page links it, the client
+     *   space and the prospects' pages included: gated, the browser answers its
+     *   Basic challenge by asking a client for a username and a password.
      *
      * Note what is NOT excluded: /_next/data and every /api/* route other than
      * the webhook. The dashboard pages are server components, so their payloads
@@ -204,6 +207,6 @@ export const config = {
      * `/api/webhook/wordpress-admin` through the gate, unauthenticated, purely
      * because its name starts the same way.
      */
-    '/((?!api/webhook/wordpress(?:/|$)|_next/static/|_next/image(?:/|$)|_next/webpack-hmr(?:/|$)|favicon\\.ico$).*)',
+    '/((?!api/webhook/wordpress(?:/|$)|_next/static/|_next/image(?:/|$)|_next/webpack-hmr(?:/|$)|favicon\\.ico$|icon\\.svg$).*)',
   ],
 }
