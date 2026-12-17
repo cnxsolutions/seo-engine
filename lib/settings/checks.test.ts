@@ -86,3 +86,14 @@ describe('runCheck — SerpApi et Google', () => {
       .toEqual({ ok: false, message: 'Ce n’est pas la clé JSON d’un compte de service Google.' })
   })
 })
+
+describe('runCheck — Prospection', () => {
+  it('essaie la clé Sirene saisie auprès de l’Insee', async () => {
+    const { given, fetchStub } = deps(json(200, {}))
+    expect(await runCheck('prospection', { enabled: false, sireneKey: 'cle-saisie' }, given)).toEqual({ ok: true, message: 'Clé acceptée par l’Insee.' })
+    const [url, init] = fetchStub.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://api.insee.fr/api-sirene/3.11/informations')
+    expect((init.headers as Record<string, string>)['X-INSEE-Api-Key-Integration']).toBe('cle-saisie')
+    expect(await runCheck('prospection', { enabled: true, sireneKey: 'cle-saisie' }, deps(json(401, {})).given)).toMatchObject({ ok: false })
+  })
+})

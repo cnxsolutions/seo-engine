@@ -1,0 +1,27 @@
+/* ── Prospection — the daily collection (docs/cadrage-leads.md P1) ── */
+
+.leads {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+/* The page header and the section title carry their own bottom margin; the grid gap replaces it. */
+.leads > .page-header,
+.leads .section-subtitle {
+  margin-bottom: 0;
+}
+
+.leads section {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Under a figure, the reasons behind it: one line, wrapping on a phone. */
+.leads__excluded,
+.leads__error {
+  display: block;
+  margin-top: var(--space-1);
+  max-width: 56ch;
+}

@@ -301,7 +301,9 @@ Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN »
 « numéro d'entreprise ».
 
 - **Console « Prospection »** (`/leads`, et `/` de leads.cnx-solutions.fr) : la coquille de la console (§ 9.6),
-  ordinateur d'abord. En P0, l'en-tête et un état vide qui dit que rien ne part sans validation. En P5, la file de
+  ordinateur d'abord. En P0, l'en-tête et un état vide qui dit que rien ne part sans validation. En P1, un bandeau
+  (collecte en service, coupée, ou clé absente, avec le lien vers Paramètres), deux chiffres (entreprises gardées,
+  dernière journée lue) et le tableau des dernières collectes : lues, gardées, écartées avec leurs motifs. En P5, la file de
   validation sur le modèle de la file des demandes (§ 9.5) : une ligne par e-mail prêt, l'entreprise, sa ville, la
   classe de son site, l'audit dépliable, et [Valider] [Corriger] [Écarter…]. « Écarter… » ouvre une `ConfirmDialog`.
 - **Page d'audit** (`/a/<lien>`, P4) : vue par le prospect, depuis son téléphone. Mobile d'abord (375 px), affichée en

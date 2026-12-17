@@ -17,6 +17,7 @@ import { createSmtpMailer, type Mailer } from '@/lib/email/mailer'
 import type { SmtpSettings } from '@/lib/email/config'
 import { getServiceAccountAccessToken, INDEXING_SCOPE } from '@/lib/google/indexing-api'
 import { readAccount } from '@/lib/serp/status'
+import { checkSireneKey } from '@/src/adapters/leads/sirene'
 import type { RateLimitRule } from '@/src/core/domain/client-access/policy'
 import { parseServiceAccount, type SettingGroupId, type SettingValues } from '@/src/core/domain/settings/groups'
 import { GROUP_TEXT } from './labels'
@@ -60,6 +61,8 @@ export async function runCheck(group: SettingGroupId, values: SettingValues, dep
         return await checkIndexing(String(values.credentials))
       case 'google_oauth':
         return { ok: false, message: 'Ce groupe se vérifie en reconnectant un site depuis ses Réglages.' }
+      case 'prospection':
+        return await checkSireneKey(String(values.sireneKey), deps)
     }
   } catch (error) {
     return { ok: false, message: `Service injoignable : ${error instanceof Error ? error.message : String(error)}` }

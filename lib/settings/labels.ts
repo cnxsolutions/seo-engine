@@ -67,6 +67,16 @@ export const GROUP_TEXT: Readonly<Record<SettingGroupId, GroupText>> = {
     },
     check: 'Vérifier le compte',
   },
+  prospection: {
+    title: 'Prospection',
+    description:
+      'La collecte, chaque nuit, des entreprises créées la veille, depuis la base Sirene de l’Insee. Aucun e-mail ne part d’ici.',
+    fields: {
+      enabled: { label: 'Collecte en service', hint: 'Décochée, toute la prospection s’arrête, sans redéployer' },
+      sireneKey: { label: 'Clé de l’API Sirene', hint: 'Sur portail-api.insee.fr, celle d’une application abonnée à l’API Sirene' },
+    },
+    check: 'Vérifier la clé',
+  },
 }
 
 export const SOURCE_TEXT: Readonly<Record<SettingSource, string>> = {

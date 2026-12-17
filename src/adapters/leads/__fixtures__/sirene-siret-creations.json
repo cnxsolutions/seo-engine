@@ -1,0 +1,142 @@
+{
+  "header": {
+    "statut": 200,
+    "message": "OK",
+    "total": 3,
+    "debut": 0,
+    "nombre": 3,
+    "curseur": "*",
+    "curseurSuivant": "AoEuOTEyMzQ1NjkxMDAwMTQ="
+  },
+  "etablissements": [
+    {
+      "siren": "912345675",
+      "nic": "00017",
+      "siret": "91234567500017",
+      "statutDiffusionEtablissement": "O",
+      "dateCreationEtablissement": "2026-12-01",
+      "etablissementSiege": true,
+      "dateDernierTraitementEtablissement": "2026-12-16T09:12:41.000",
+      "uniteLegale": {
+        "etatAdministratifUniteLegale": "A",
+        "statutDiffusionUniteLegale": "O",
+        "dateCreationUniteLegale": "2026-12-01",
+        "categorieUniteLegale": "PME",
+        "denominationUniteLegale": "PLOMBERIE DU LAC",
+        "sigleUniteLegale": null,
+        "denominationUsuelle1UniteLegale": null,
+        "nomUniteLegale": null,
+        "prenomUsuelUniteLegale": null,
+        "categorieJuridiqueUniteLegale": "5499",
+        "activitePrincipaleUniteLegale": "43.22A",
+        "nomenclatureActivitePrincipaleUniteLegale": "NAFRev2",
+        "dateDernierTraitementUniteLegale": "2026-12-16T09:12:41.000"
+      },
+      "adresseEtablissement": {
+        "complementAdresseEtablissement": null,
+        "numeroVoieEtablissement": "12",
+        "indiceRepetitionEtablissement": "B",
+        "typeVoieEtablissement": "RUE",
+        "libelleVoieEtablissement": "DES TANNEURS",
+        "codePostalEtablissement": "10000",
+        "libelleCommuneEtablissement": "TROYES",
+        "codeCommuneEtablissement": "10387"
+      },
+      "periodesEtablissement": [
+        {
+          "dateFin": null,
+          "dateDebut": "2026-12-01",
+          "etatAdministratifEtablissement": "A",
+          "enseigne1Etablissement": "PLOMBERIE DU LAC",
+          "denominationUsuelleEtablissement": null,
+          "activitePrincipaleEtablissement": "43.22A",
+          "nomenclatureActivitePrincipaleEtablissement": "NAFRev2"
+        }
+      ]
+    },
+    {
+      "siren": "912345683",
+      "nic": "00011",
+      "siret": "91234568300011",
+      "statutDiffusionEtablissement": "O",
+      "dateCreationEtablissement": "2026-12-03",
+      "etablissementSiege": true,
+      "dateDernierTraitementEtablissement": "2026-12-16T10:02:05.000",
+      "uniteLegale": {
+        "etatAdministratifUniteLegale": "A",
+        "statutDiffusionUniteLegale": "O",
+        "dateCreationUniteLegale": "2026-12-03",
+        "denominationUniteLegale": null,
+        "sigleUniteLegale": null,
+        "denominationUsuelle1UniteLegale": null,
+        "nomUniteLegale": "EXEMPLE",
+        "prenomUsuelUniteLegale": "CAMILLE",
+        "categorieJuridiqueUniteLegale": "1000",
+        "activitePrincipaleUniteLegale": "43.34Z",
+        "nomenclatureActivitePrincipaleUniteLegale": "NAFRev2",
+        "dateDernierTraitementUniteLegale": "2026-12-16T10:02:05.000"
+      },
+      "adresseEtablissement": {
+        "numeroVoieEtablissement": "3",
+        "indiceRepetitionEtablissement": null,
+        "typeVoieEtablissement": "AV",
+        "libelleVoieEtablissement": "DU GENERAL DE GAULLE",
+        "codePostalEtablissement": "51100",
+        "libelleCommuneEtablissement": "REIMS",
+        "codeCommuneEtablissement": "51454"
+      },
+      "periodesEtablissement": [
+        {
+          "dateFin": null,
+          "dateDebut": "2026-12-03",
+          "etatAdministratifEtablissement": "A",
+          "enseigne1Etablissement": null,
+          "denominationUsuelleEtablissement": null,
+          "activitePrincipaleEtablissement": "43.34Z",
+          "nomenclatureActivitePrincipaleEtablissement": "NAFRev2"
+        }
+      ]
+    },
+    {
+      "siren": "912345691",
+      "nic": "00014",
+      "siret": "91234569100014",
+      "statutDiffusionEtablissement": "P",
+      "dateCreationEtablissement": "2026-12-05",
+      "etablissementSiege": true,
+      "dateDernierTraitementEtablissement": "2026-12-16T11:40:00.000",
+      "uniteLegale": {
+        "etatAdministratifUniteLegale": "A",
+        "statutDiffusionUniteLegale": "P",
+        "dateCreationUniteLegale": "2026-12-05",
+        "denominationUniteLegale": "[ND]",
+        "sigleUniteLegale": "[ND]",
+        "denominationUsuelle1UniteLegale": "[ND]",
+        "categorieJuridiqueUniteLegale": "5710",
+        "activitePrincipaleUniteLegale": "62.01Z",
+        "nomenclatureActivitePrincipaleUniteLegale": "NAFRev2",
+        "dateDernierTraitementUniteLegale": "2026-12-16T11:40:00.000"
+      },
+      "adresseEtablissement": {
+        "numeroVoieEtablissement": "[ND]",
+        "indiceRepetitionEtablissement": "[ND]",
+        "typeVoieEtablissement": "[ND]",
+        "libelleVoieEtablissement": "[ND]",
+        "codePostalEtablissement": "69003",
+        "libelleCommuneEtablissement": "LYON 3E ARRONDISSEMENT",
+        "codeCommuneEtablissement": "69383"
+      },
+      "periodesEtablissement": [
+        {
+          "dateFin": null,
+          "dateDebut": "2026-12-05",
+          "etatAdministratifEtablissement": "A",
+          "enseigne1Etablissement": "[ND]",
+          "denominationUsuelleEtablissement": "[ND]",
+          "activitePrincipaleEtablissement": "62.01Z",
+          "nomenclatureActivitePrincipaleEtablissement": "NAFRev2"
+        }
+      ]
+    }
+  ]
+}

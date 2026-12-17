@@ -71,9 +71,9 @@ Les identifiants nomment les branches et les PR (`feat/P1-SRC-1-sirene`). État 
 
 | Id | Fonctionnalité | Source | État | Lot |
 |---|---|---|---|---|
-| SRC-1 | Créations de la veille depuis l'API Sirene : nom, adresse, activité (NAF), forme juridique, date | API Sirene (INSEE) | ❌ | P1 |
-| SRC-2 | Filtres d'entrée : activité, forme juridique, statut de diffusion (§ 3, R1 à R3) | Règles § 3 | ❌ | P1 |
-| SRC-3 | Complément depuis le RNE : description d'activité. **Aucune donnée de dirigeant stockée** (collecte minimale) | API RNE (INPI) | ❌ | P1 |
+| SRC-1 | Créations de la veille depuis l'API Sirene : nom, adresse, activité (NAF), forme juridique, date | API Sirene (INSEE) | ✅ P1 : chaque jour à 11 h, les sièges des entreprises **traitées** la veille par l'Insee et créées dans les 30 derniers jours (une création s'enregistre souvent des jours plus tard) ; rattrapage d'une semaine ; table `lead_companies`, journal `lead_collections` (migration 033) | P1 |
+| SRC-2 | Filtres d'entrée : activité, forme juridique, statut de diffusion (§ 3, R1 à R3) | Règles § 3 | ✅ P1 : `src/core/domain/leads/intake.ts`, chaque exclusion comptée par motif ; les sociétés civiles **professionnelles** (avocats, médecins, architectes…) sont gardées ; holdings et secteur public reconnus en NAF rév. 2 comme en NAF 2025 (en vigueur en janvier 2027) | P1 |
+| SRC-3 | Complément depuis le RNE : description d'activité. **Aucune donnée de dirigeant stockée** (collecte minimale) | API RNE (INPI) | ❌ reporté hors de P1 (écart assumé) : sans compte INPI, aucune réponse réelle sur laquelle tester l'adaptateur ; il le sera dès le compte ouvert | P1 |
 | SRC-4 | Liste quotidienne des .fr enregistrés la veille | AFNIC open data | ❌ | P2 |
 | SRC-5 | Domaines candidats d'une entreprise : nom → `nom.fr`, `nom-ville.fr`, `nom.com`…, vérifiés par DNS et par les certificats (crt.sh) | Calcul + DNS + crt.sh | ❌ | P2 |
 
@@ -207,7 +207,8 @@ les colonnes de P5. P0 crée `lead_suppressions` (031).
 
 | Table | Contenu |
 |---|---|
-| `lead_companies` | SIREN, nom, NAF, forme juridique, adresse, date de création, source, statut de diffusion |
+| `lead_companies` | SIREN, nom, NAF et sa nomenclature, forme juridique, adresse, date de création, source. Seules les fiches diffusibles y entrent (R1) : le statut de diffusion n'y est donc pas gardé (033) |
+| `lead_collections` | Une ligne par journée lue : lues, gardées, écartées par motif, état, erreur (033) |
 | `lead_domains` | Nom de domaine, date d'apparition, source (AFNIC, candidat), résultat DNS |
 | `leads` | Entreprise × domaine, niveau de confiance, classe du site, adresse e-mail et page où elle a été trouvée, score, statut |
 | `lead_audits` | Constats, sujets proposés, jeton public, date de consultation |

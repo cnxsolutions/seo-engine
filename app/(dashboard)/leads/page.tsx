@@ -1,20 +1,101 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Prospection — the back-office of the prospecting module
-// docs/cadrage-leads.md § 4.5 (P0: the empty screen; the queue arrives with P5)
+// docs/cadrage-leads.md § 4.5 (P1: the daily collection; the queue arrives with P5)
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // `/` of leads.<domaine> lands here (proxy.ts, lib/leads/gate.ts), behind the
 // operator's gate like every other screen of the console.
 
-import { Radar } from 'lucide-react'
-import { EmptyState, PageHeader } from '@/components/ui'
-import { LEADS_TEXT } from '@/lib/leads/labels'
+import { Building2, CalendarDays, Radar } from 'lucide-react'
+import { EmptyState, formatDay, formatDayLong, Notice, PageHeader, StatTile } from '@/components/ui'
+import { COLLECTION_STATUS_LABELS, LEADS_TEXT } from '@/lib/leads/labels'
+import { excludedDetail, excludedTotal, loadLeadsOverview, type LeadsOverview } from '@/lib/leads/overview'
+import './leads.css'
 
-export default function LeadsPage() {
+export const dynamic = 'force-dynamic'
+
+async function readOverview(): Promise<LeadsOverview | null> {
+  try {
+    return await loadLeadsOverview()
+  } catch (error) {
+    console.warn('[leads] prospection illisible :', error instanceof Error ? error.message : error)
+    return null
+  }
+}
+
+export default async function LeadsPage() {
+  const overview = await readOverview()
+
   return (
-    <div>
+    <div className="leads">
       <PageHeader icon={Radar} badge={LEADS_TEXT.eyebrow} title={LEADS_TEXT.title} subtitle={LEADS_TEXT.subtitle} />
-      <EmptyState icon={Radar} title={LEADS_TEXT.emptyTitle} description={LEADS_TEXT.emptyBody} />
+
+      {overview === null ? (
+        <Notice tone="critical" title={LEADS_TEXT.unreadableTitle} body={LEADS_TEXT.unreadableBody} />
+      ) : (
+        <>
+          <CollectionNotice state={overview.state} />
+
+          <div className="stats-grid">
+            <StatTile label={LEADS_TEXT.keptTotal} value={overview.keptTotal} icon={Building2} hint={LEADS_TEXT.keptTotalHint} />
+            <StatTile
+              label={LEADS_TEXT.lastDay}
+              value={overview.collections[0] ? formatDayLong(overview.collections[0].day) : '—'}
+              icon={CalendarDays}
+            />
+          </div>
+
+          {overview.collections.length === 0 ? (
+            <EmptyState icon={Radar} title={LEADS_TEXT.emptyTitle} description={LEADS_TEXT.emptyBody} />
+          ) : (
+            <section aria-labelledby="h-collectes">
+              <h2 id="h-collectes" className="section-title">{LEADS_TEXT.collectionsTitle}</h2>
+              <p className="section-subtitle">{LEADS_TEXT.collectionsSubtitle}</p>
+              <div className="scroll-x">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{LEADS_TEXT.columns.day}</th>
+                      <th scope="col" className="cell-num">{LEADS_TEXT.columns.read}</th>
+                      <th scope="col" className="cell-num">{LEADS_TEXT.columns.kept}</th>
+                      <th scope="col">{LEADS_TEXT.columns.excluded}</th>
+                      <th scope="col">{LEADS_TEXT.columns.status}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {overview.collections.map((collection) => {
+                      const status = COLLECTION_STATUS_LABELS[collection.status]
+                      const detail = excludedDetail(collection.excluded)
+                      return (
+                        <tr key={collection.day}>
+                          <td>{formatDay(collection.day)}</td>
+                          <td className="cell-num">{collection.readCount}</td>
+                          <td className="cell-num">{collection.keptCount}</td>
+                          <td>
+                            <span className="cell-num">{excludedTotal(collection.excluded)}</span>
+                            <span className="meta leads__excluded">{detail ?? LEADS_TEXT.noneExcluded}</span>
+                          </td>
+                          <td>
+                            <span className={status.cls}>{status.label}</span>
+                            {collection.errorMessage && <span className="meta leads__error">{collection.errorMessage}</span>}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+        </>
+      )}
     </div>
   )
+}
+
+function CollectionNotice({ state }: { state: LeadsOverview['state'] }) {
+  const settings = { label: LEADS_TEXT.settingsAction, href: '/parametres' }
+  if (state === 'off') return <Notice tone="info" title={LEADS_TEXT.offTitle} body={LEADS_TEXT.offBody} action={settings} />
+  if (state === 'no_key') return <Notice tone="warning" title={LEADS_TEXT.noKeyTitle} body={LEADS_TEXT.noKeyBody} action={settings} />
+  return <Notice tone="good" title={LEADS_TEXT.onTitle} body={LEADS_TEXT.onBody} />
 }
