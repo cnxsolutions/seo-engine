@@ -49,10 +49,10 @@ const defaultDeps: CollectDeps = {
   readCreations: (day, apiKey) => readCreations(day, apiKey),
   opposedSirens,
   saveCompanies,
-  doneDaysSince,
-  startCollection,
-  finishCollection,
-  failCollection,
+  doneDaysSince: (since) => doneDaysSince('sirene', since),
+  startCollection: (day) => startCollection('sirene', day),
+  finishCollection: (day, summary) => finishCollection('sirene', day, summary),
+  failCollection: (day, message) => failCollection('sirene', day, message),
   now: () => new Date(),
 }
 

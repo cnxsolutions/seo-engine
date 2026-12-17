@@ -18,7 +18,7 @@ avant le premier envoi (P5)**. Ils ne remplacent pas l'avis d'un juriste.
 | Sources | Répertoire Sirene (INSEE), Registre national des entreprises (INPI), liste des .fr enregistrés (AFNIC), site de l'entreprise |
 | Destinataires | CNX Solutions. Sous-traitants : Supabase (base de données), l'hébergeur du serveur, Brevo (envoi des e-mails) |
 | Transferts hors UE | **À vérifier par CNX** : région du projet Supabase, contrat de sous-traitance (DPA) de Brevo et de Supabase |
-| Durées | Prospect : 3 ans au plus après le dernier contact resté sans réponse, puis suppression automatique (RGPD-3). Opposition : l'empreinte de l'adresse ou le SIREN, conservés sans limite, pour ne jamais recontacter |
+| Durées | Prospect : 3 ans au plus après le dernier contact resté sans réponse, puis suppression automatique (RGPD-3). Opposition : l'empreinte de l'adresse ou le SIREN, conservés sans limite, pour ne jamais recontacter. Domaine de la liste AFNIC qu'aucune entreprise n'a réclamé : 60 jours, puis suppression automatique (P2) |
 | Sécurité | Base accessible par la seule clé de service, côté serveur (RLS sans politique, aucun droit aux rôles publics) ; adresses jamais écrites dans les journaux ; pages publiques ouvertes par un lien aléatoire, sans autre donnée que celle de l'entreprise ; application fermée par un secret |
 
 ---

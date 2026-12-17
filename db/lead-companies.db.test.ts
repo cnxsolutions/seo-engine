@@ -95,21 +95,21 @@ describe('lead_companies', () => {
 
 describe('lead_collections', () => {
   it('ouvre une journee, la referme avec ses chiffres, et la reconnait comme faite', async () => {
-    await startCollection(DAYS[0])
-    await finishCollection(DAYS[0], { read: 3, kept: 1, excluded: { personne_physique: 2 } })
+    await startCollection('sirene', DAYS[0])
+    await finishCollection('sirene', DAYS[0], { read: 3, kept: 1, excluded: { personne_physique: 2 } })
 
-    expect((await doneDaysSince('1999-01-01')).has(DAYS[0])).toBe(true)
+    expect((await doneDaysSince('sirene', '1999-01-01')).has(DAYS[0])).toBe(true)
     const { rows: [row] } = await db.query('select status, read_count, kept_count, excluded, finished_at from public.lead_collections where day = $1', [DAYS[0]])
     expect(row).toMatchObject({ status: 'done', read_count: 3, kept_count: 1, excluded: { personne_physique: 2 } })
     expect(row.finished_at).not.toBeNull()
   })
 
   it('une journee en echec n est pas faite, et se rouvre a zero au passage suivant', async () => {
-    await startCollection(DAYS[1])
-    await failCollection(DAYS[1], 'Sirene a répondu 503')
-    expect((await doneDaysSince('1999-01-01')).has(DAYS[1])).toBe(false)
+    await startCollection('sirene', DAYS[1])
+    await failCollection('sirene', DAYS[1], 'Sirene a répondu 503')
+    expect((await doneDaysSince('sirene', '1999-01-01')).has(DAYS[1])).toBe(false)
 
-    await startCollection(DAYS[1])
+    await startCollection('sirene', DAYS[1])
     const { rows } = await db.query('select status, error_message, finished_at from public.lead_collections where day = $1', [DAYS[1]])
     expect(rows).toEqual([{ status: 'running', error_message: null, finished_at: null }])
     expect((await latestCollections(500)).some((collection) => collection.day === DAYS[1])).toBe(true)
