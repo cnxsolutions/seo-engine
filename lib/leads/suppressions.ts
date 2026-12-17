@@ -76,3 +76,27 @@ export async function suppress(kind: SuppressionKind, raw: string, reason: Suppr
   // R14: the error is the database's, never the address.
   if (error) throw new Error(`opposition non enregistrée : ${error.message}`)
 }
+
+/** SIRENs per read: an `in` list of 9-digit values stays well inside a URL. */
+const SIREN_LOOKUP_BATCH = 500
+
+/**
+ * The SIRENs of a whole day of creations that are on the list, in a few reads
+ * rather than one per company (R1, at the entry of the collection). A value
+ * that is not a valid SIREN is simply never found.
+ */
+export async function opposedSirens(sirens: readonly string[]): Promise<Set<string>> {
+  const valid = [...new Set(sirens.map((siren) => normalizeSiren(siren)).filter((siren): siren is string => siren !== null))]
+  const opposed = new Set<string>()
+  const supabase = createServiceClient()
+  for (let start = 0; start < valid.length; start += SIREN_LOOKUP_BATCH) {
+    const { data, error } = await supabase
+      .from('lead_suppressions')
+      .select('value')
+      .eq('kind', 'siren')
+      .in('value', valid.slice(start, start + SIREN_LOOKUP_BATCH))
+    if (error) throw new Error(`liste d'opposition illisible : ${error.message}`)
+    for (const row of data ?? []) opposed.add(row.value)
+  }
+  return opposed
+}

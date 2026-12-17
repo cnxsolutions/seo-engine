@@ -10,7 +10,7 @@
 // Pure: no environment, no database, no crypto. lib/settings/ does the rest.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type SettingGroupId = 'email' | 'openai' | 'anthropic' | 'serpapi' | 'google_oauth' | 'google_indexing'
+export type SettingGroupId = 'email' | 'openai' | 'anthropic' | 'serpapi' | 'google_oauth' | 'google_indexing' | 'prospection'
 
 export type FieldKind = 'text' | 'email' | 'port' | 'boolean' | 'secret' | 'secret_json'
 
@@ -61,6 +61,15 @@ export const SETTING_GROUPS: Readonly<Record<SettingGroupId, SettingGroup>> = {
     ],
   },
   google_indexing: { id: 'google_indexing', fields: [{ key: 'credentials', kind: 'secret_json', required: true }] },
+  // docs/cadrage-leads.md P1. `enabled` is the switch of § 4.6: unchecked, or
+  // the group configured nowhere, and no prospecting task does anything.
+  prospection: {
+    id: 'prospection',
+    fields: [
+      { key: 'enabled', kind: 'boolean', required: false },
+      { key: 'sireneKey', kind: 'secret', required: true },
+    ],
+  },
 }
 
 export const SETTING_GROUP_IDS = Object.keys(SETTING_GROUPS) as SettingGroupId[]

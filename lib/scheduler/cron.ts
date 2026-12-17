@@ -46,6 +46,7 @@ import { analyzeReceivedRequests } from '@/lib/keyword-requests/analyze'
 import { placeRequestedByOperator } from '@/lib/keyword-requests/placement'
 import { followProduction } from '@/lib/keyword-requests/progress'
 import { sendDueEmails } from '@/lib/email/send-due'
+import { collectCreations } from '@/lib/leads/collect'
 import {
   claimEditorialSlot,
   claimGenerationForPublishing,
@@ -331,12 +332,47 @@ export function initScheduler(): void {
     })
   })
 
+  // Prospection : les entreprises creees, chaque jour a 11 h (docs/cadrage-leads.md P1)
+  //
+  // A 11 h et non la nuit : l'Insee publie chaque matin les traitements de la
+  // veille, et conseille de verifier a 10 h. Quelques requetes a Sirene, rien
+  // de lourd ; le crawl des sites des prospects, lui, tournera la nuit (P3).
+  // Sans effet tant que Parametres > Prospection n'est pas coche. Ses erreurs
+  // restent dans sa tache (§ 4.6) : ni la generation ni la publication n'en
+  // souffrent.
+  cron.schedule('0 11 * * *', async () => {
+    await runWithConcurrencyControl('leadsCollect', async () => {
+      await runLeadCollection().catch((error) =>
+        log('ERROR', 'leadsCollect', 'Lead collection failed', undefined, error instanceof Error ? error : new Error(String(error)))
+      )
+    })
+  })
+
   // Cleanup old logs - daily
   cron.schedule('0 0 * * *', () => {
     cleanupOldLogs()
   })
 
   log('INFO', 'scheduler', 'All cron jobs scheduled successfully')
+}
+
+// ─── Prospection ────────────────────────────────────────────────────────────────
+//
+// The day's figures only: no company name, and never an address (R14).
+
+async function runLeadCollection(): Promise<void> {
+  const outcome = await collectCreations()
+  if (outcome.status === 'off') {
+    log('DEBUG', 'leadsCollect', 'Lead collection off', { reason: outcome.reason })
+    return
+  }
+  for (const day of outcome.days) {
+    if (day.status === 'done') {
+      log('INFO', 'leadsCollect', 'Day collected', { day: day.day, ...day.summary })
+    } else {
+      log('WARN', 'leadsCollect', 'Day not collected', { day: day.day, reason: day.message, stopsRun: day.stopsRun })
+    }
+  }
 }
 
 // ─── Concurrency Control ────────────────────────────────────────────────────────

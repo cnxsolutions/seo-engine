@@ -32,6 +32,7 @@ const GROUP_INPUT: Readonly<Record<SettingGroupId, z.ZodType<SettingValues>>> = 
   google_indexing: z.object({
     credentials: z.string().max(10_000).refine((value) => value.trim() === '' || parseServiceAccount(value) !== null),
   }),
+  prospection: z.object({ enabled: z.boolean(), sireneKey: token }),
 }
 
 export type ParsedInput = { ok: true; values: SettingValues } | { ok: false; field: string }

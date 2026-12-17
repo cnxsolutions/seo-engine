@@ -24,6 +24,7 @@ const VARIABLES: Readonly<Record<SettingGroupId, Readonly<Record<string, string>
   serpapi: { apiKey: 'SERPAPI_KEY' },
   google_oauth: { clientId: 'GOOGLE_CLIENT_ID', clientSecret: 'GOOGLE_CLIENT_SECRET' },
   google_indexing: { credentials: 'GOOGLE_INDEXING_CREDENTIALS' },
+  prospection: { enabled: 'LEADS_ENABLED', sireneKey: 'SIRENE_API_KEY' },
 }
 
 /** The submission port when SMTP_PORT is absent, as before this lot. */
@@ -42,5 +43,7 @@ export function serverValues(group: SettingGroupId, env: Env = process.env): Set
     // rather than sending on a port nobody chose.
     if (Number.isInteger(port)) values.port = port
   }
+  // Off unless the server says exactly `true`: a typo must not start prospecting.
+  if (group === 'prospection') values.enabled = values.enabled === 'true'
   return values
 }

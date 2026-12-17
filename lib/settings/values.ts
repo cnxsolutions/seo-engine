@@ -24,3 +24,17 @@ export async function googleOAuthClient(): Promise<{ clientId: string; clientSec
 export async function emailValues(): Promise<SettingValues> {
   return (await settingsOf('email')).values
 }
+
+export interface ProspectionSettings {
+  /** The switch of docs/cadrage-leads.md § 4.6. False when the group is configured nowhere. */
+  enabled: boolean
+  sireneKey: string | null
+}
+
+export async function prospectionSettings(): Promise<ProspectionSettings> {
+  const { values } = await settingsOf('prospection')
+  return {
+    enabled: values.enabled === true,
+    sireneKey: hasValue(values.sireneKey) ? String(values.sireneKey) : null,
+  }
+}
