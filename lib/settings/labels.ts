@@ -73,7 +73,7 @@ export const GROUP_TEXT: Readonly<Record<SettingGroupId, GroupText>> = {
       'La collecte, chaque nuit, des entreprises créées la veille, depuis la base Sirene de l’Insee. Aucun e-mail ne part d’ici.',
     fields: {
       enabled: { label: 'Collecte en service', hint: 'Décochée, toute la prospection s’arrête, sans redéployer' },
-      sireneKey: { label: 'Clé de l’API Sirene', hint: 'Sur portail-api.insee.fr, celle d’une application abonnée à l’API Sirene' },
+      sireneKey: { label: 'Clé de l’API Sirene', hint: 'Sur portail-api.insee.fr, celle d’une application abonnée à l’API Sirene 3.11 (pas seulement la V4)' },
     },
     check: 'Vérifier la clé',
   },

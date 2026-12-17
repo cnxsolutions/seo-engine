@@ -8,8 +8,10 @@
 // and turns each into a CreatedCompany. It decides nothing: the entry rules
 // (intake.ts) do.
 //
-// Version 3.11, not the V4 in beta since October 2026: INSEE keeps 3.11 until
-// mid-2028, and V4 changes the shape of every search (POST, JSON body).
+// Version 3.11, not the V4 in beta since October 2026 (api-sirene/4, official
+// mid-2027): INSEE keeps 3.11 until mid-2028, and V4 has no `GET /siret` search
+// at all. A key is subscribed to ONE of them: a key from a V4-only
+// subscription is refused here (401), as on 17/12/2026.
 //
 // Three constraints of the source shape this file:
 //   - a quota of 30 requests per minute for the whole key: requests are spaced,
@@ -111,7 +113,10 @@ export async function checkSireneKey(apiKey: string, deps: Pick<SireneDeps, 'fet
   })
   if (response.ok) return { ok: true, message: 'Clé acceptée par l’Insee.' }
   if (response.status === 401 || response.status === 403) {
-    return { ok: false, message: 'Clé refusée par l’Insee : vérifiez qu’elle vient d’une application abonnée à l’API Sirene.' }
+    return {
+      ok: false,
+      message: 'Clé refusée par l’Insee : elle doit venir d’une application abonnée à l’API Sirene 3.11 (une souscription à la V4 seule ne suffit pas).',
+    }
   }
   if (response.status === 429) return { ok: false, message: 'Quota de l’Insee atteint (30 requêtes par minute) : réessayez dans une minute.' }
   return { ok: false, message: `L’Insee a répondu ${response.status}.` }

@@ -63,15 +63,41 @@ describe('intakeVerdict — R2 et R3, ce qui n a pas l usage d un site', () => {
     expect(intakeVerdict(company({ activity: '64.19Z' }), NONE)).toEqual({ kept: true })
   })
 
+  it('ecarte les sieges sociaux (70.10), le code que declarent en fait la plupart des holdings, mais pas le conseil (70.2)', () => {
+    expect(intakeVerdict(company({ legalCategory: '5710', activity: '70.10Z' }), NONE)).toEqual({ kept: false, reason: 'holding' })
+    expect(intakeVerdict(company({ activity: '70.10Y', activityNomenclature: 'NAF25' }), NONE)).toEqual({ kept: false, reason: 'holding' })
+    expect(intakeVerdict(company({ activity: '70.22Z' }), NONE)).toEqual({ kept: true })
+  })
+
+  it('ecarte le patrimoine : location immobiliere (68.20) et indivisions, mais pas les agences ni les marchands de biens', () => {
+    for (const activity of ['68.20A', '68.20B']) {
+      expect(intakeVerdict(company({ legalCategory: '5710', activity }), NONE), activity).toEqual({ kept: false, reason: 'patrimoine' })
+    }
+    for (const category of ['2110', '2120']) {
+      expect(intakeVerdict(company({ legalCategory: category, activity: '55.20Z' }), NONE), category).toEqual({ kept: false, reason: 'patrimoine' })
+    }
+    for (const activity of ['68.31Z', '68.10Z']) {
+      expect(intakeVerdict(company({ activity }), NONE), activity).toEqual({ kept: true })
+    }
+  })
+
+  it('ecarte les associations, sauf les associations d avocats (9224), gardees comme un cabinet', () => {
+    for (const category of ['9210', '9220', '9221', '9230', '9260']) {
+      expect(intakeVerdict(company({ legalCategory: category, activity: '94.99Z' }), NONE), category).toEqual({ kept: false, reason: 'association' })
+    }
+    expect(intakeVerdict(company({ legalCategory: '9224', activity: '69.10Z' }), NONE)).toEqual({ kept: true })
+  })
+
+  it('ecarte les societes etrangeres non immatriculees en France, pas celles qui le sont', () => {
+    expect(intakeVerdict(company({ legalCategory: '3220', activity: '47.91B' }), NONE)).toEqual({ kept: false, reason: 'societe_etrangere' })
+    expect(intakeVerdict(company({ legalCategory: '3120' }), NONE)).toEqual({ kept: true })
+  })
+
   it('ecarte le secteur public, par la forme juridique ou par l activite', () => {
     for (const category of ['7210', '7389', '4110']) {
       expect(intakeVerdict(company({ legalCategory: category }), NONE), category).toEqual({ kept: false, reason: 'secteur_public' })
     }
     expect(intakeVerdict(company({ activity: '84.11Z' }), NONE)).toEqual({ kept: false, reason: 'secteur_public' })
-  })
-
-  it('garde les associations : elles ont des adherents a trouver', () => {
-    expect(intakeVerdict(company({ legalCategory: '9220', activity: '94.99Z' }), NONE)).toEqual({ kept: true })
   })
 })
 

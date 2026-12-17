@@ -16,6 +16,10 @@
 // One R1 exclusion waits for P3: « already a client » needs the company's
 // domain, which P1 does not know yet.
 //
+// The replay of a real day (16/12/2026: 4,660 head offices read) added four
+// exclusions to R2, decided on 17/12: head offices (70.10), property rental and
+// joint ownership, foreign companies not registered in France, associations.
+//
 // Pure: no database, no network.
 
 /** A company as the collection reads it from Sirene: its head office and its legal unit. */
@@ -53,7 +57,10 @@ export type IntakeExclusion =
   | 'opposition'
   | 'personne_physique'
   | 'societe_civile'
+  | 'patrimoine'
   | 'holding'
+  | 'association'
+  | 'societe_etrangere'
   | 'secteur_public'
   | 'cessee'
   | 'incomplete'
@@ -71,7 +78,10 @@ export const INTAKE_EXCLUSIONS: readonly IntakeExclusion[] = [
   'opposition',
   'personne_physique',
   'societe_civile',
+  'patrimoine',
   'holding',
+  'association',
+  'societe_etrangere',
   'secteur_public',
   'cessee',
   'incomplete',
@@ -95,12 +105,36 @@ const CIVIL = /^65\d{2}$/
 const PROFESSIONAL_CIVIL = /^65(?:6[1-9]|7[0-8]|85)$/
 
 /**
+ * R2 — property held rather than a business run, as with an SCI: renting out
+ * real estate (68.20, in both nomenclatures) and joint ownership (indivision,
+ * 21xx), which is usually natural persons under their own names.
+ */
+const PROPERTY_ACTIVITY = /^68\.20/
+const JOINT_OWNERSHIP = /^21\d{2}$/
+
+/**
  * R2 — holding companies: they own other companies, they sell nothing. Group
  * 64.2 in both nomenclatures Sirene uses: 64.20Z in NAF rév. 2; holdings and
  * financing conduits (64.21, 64.22) in NAF 2025, in force from January 2027
- * with no code shared with the previous one.
+ * with no code shared with the previous one. Plus head offices (70.10): the
+ * code most new holdings actually declare — 134 of them on 16/12/2026, against
+ * 6 under 64.20Z.
  */
-const HOLDING_ACTIVITY = /^64\.2/
+const HOLDING_ACTIVITY = /^(?:64\.2|70\.10)/
+
+/**
+ * R2 — associations (92xx): seldom an agency's clients. Except the
+ * associations of lawyers (9224, AARPI): a law firm, kept like the
+ * professional civil companies.
+ */
+const ASSOCIATION = /^92\d{2}$/
+const LAWYERS_ASSOCIATION = '9224'
+
+/**
+ * R2 — foreign companies not registered in France (3220): mostly online
+ * sellers that registered for French VAT, with no business here to promote.
+ */
+const FOREIGN_UNREGISTERED = '3220'
 
 /**
  * R2 — the public sector: legal persons under public law (7xxx) and public
@@ -117,7 +151,12 @@ export function intakeVerdict(company: CreatedCompany, context: IntakeContext): 
 
   if (company.legalCategory === NATURAL_PERSON) return excluded('personne_physique')
   if (CIVIL.test(company.legalCategory) && !PROFESSIONAL_CIVIL.test(company.legalCategory)) return excluded('societe_civile')
+  if (JOINT_OWNERSHIP.test(company.legalCategory) || (company.activity && PROPERTY_ACTIVITY.test(company.activity))) {
+    return excluded('patrimoine')
+  }
   if (company.activity && HOLDING_ACTIVITY.test(company.activity)) return excluded('holding')
+  if (ASSOCIATION.test(company.legalCategory) && company.legalCategory !== LAWYERS_ASSOCIATION) return excluded('association')
+  if (company.legalCategory === FOREIGN_UNREGISTERED) return excluded('societe_etrangere')
   if (PUBLIC_LEGAL.test(company.legalCategory) || (company.activity && PUBLIC_ACTIVITY.test(company.activity))) {
     return excluded('secteur_public')
   }

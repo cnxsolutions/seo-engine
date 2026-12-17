@@ -72,7 +72,7 @@ Les identifiants nomment les branches et les PR (`feat/P1-SRC-1-sirene`). État 
 | Id | Fonctionnalité | Source | État | Lot |
 |---|---|---|---|---|
 | SRC-1 | Créations de la veille depuis l'API Sirene : nom, adresse, activité (NAF), forme juridique, date | API Sirene (INSEE) | ✅ P1 : chaque jour à 11 h, les sièges des entreprises **traitées** la veille par l'Insee et créées dans les 30 derniers jours (une création s'enregistre souvent des jours plus tard) ; rattrapage d'une semaine ; table `lead_companies`, journal `lead_collections` (migration 033) | P1 |
-| SRC-2 | Filtres d'entrée : activité, forme juridique, statut de diffusion (§ 3, R1 à R3) | Règles § 3 | ✅ P1 : `src/core/domain/leads/intake.ts`, chaque exclusion comptée par motif ; les sociétés civiles **professionnelles** (avocats, médecins, architectes…) sont gardées ; holdings et secteur public reconnus en NAF rév. 2 comme en NAF 2025 (en vigueur en janvier 2027) | P1 |
+| SRC-2 | Filtres d'entrée : activité, forme juridique, statut de diffusion (§ 3, R1 à R3) | Règles § 3 | ✅ P1 : `src/core/domain/leads/intake.ts`, chaque exclusion comptée par motif ; les sociétés civiles **professionnelles** (avocats, médecins, architectes…) sont gardées ; holdings et secteur public reconnus en NAF rév. 2 comme en NAF 2025 (en vigueur en janvier 2027). Recette sur la journée réelle du 16/12/2026 : 4 660 sièges lus, 1 153 gardés (décision 15) | P1 |
 | SRC-3 | Complément depuis le RNE : description d'activité. **Aucune donnée de dirigeant stockée** (collecte minimale) | API RNE (INPI) | ❌ reporté hors de P1 (écart assumé) : sans compte INPI, aucune réponse réelle sur laquelle tester l'adaptateur ; il le sera dès le compte ouvert | P1 |
 | SRC-4 | Liste quotidienne des .fr enregistrés la veille | AFNIC open data | ❌ | P2 |
 | SRC-5 | Domaines candidats d'une entreprise : nom → `nom.fr`, `nom-ville.fr`, `nom.com`…, vérifiés par DNS et par les certificats (crt.sh) | Calcul + DNS + crt.sh | ❌ | P2 |
@@ -138,7 +138,7 @@ Les identifiants nomment les branches et les PR (`feat/P1-SRC-1-sirene`). État 
 | # | Règle | Source | Garantie |
 |---|---|---|---|
 | R1 | **Exclusions absolues** : fiche Sirene en « diffusion partielle » (opposition à la prospection), adresse ou entreprise sur la liste d'opposition, entreprise déjà cliente (son domaine est dans `sites`) | Code de commerce R.123-224 ; RGPD art. 21 | Domaine pur testé, appelé à l'entrée **et** juste avant l'envoi |
-| R2 | **Toutes activités, sauf celles qui n'ont pas l'usage d'un site** : SCI et sociétés civiles, holdings (NAF 64.20Z), administrations | Décision 7 ; régime B2B : l'offre doit concerner l'activité | Liste noire de formes juridiques et de codes NAF, testée |
+| R2 | **Toutes activités, sauf celles qui n'ont pas l'usage d'un site** : SCI et sociétés civiles (sauf professionnelles), holdings (NAF 64.2) et sièges sociaux (70.10), location immobilière (68.20) et indivisions, associations (sauf d'avocats), sociétés étrangères non immatriculées en France (3220), administrations | Décision 7 ; régime B2B : l'offre doit concerner l'activité | Liste noire de formes juridiques et de codes NAF, testée |
 | R2b | **Priorité au BTP et à la rénovation** : division NAF F (41, 42, 43 : gros œuvre, second œuvre, plomberie, électricité, peinture, menuiserie, couverture…), plus architectes (71.11Z) et paysagistes (81.30Z). Le score les place en tête de la file de validation, et les plafonds d'envoi du jour les servent en premier | Décision 7 | Poids d'activité dans le score (QUAL-4), testé ; liste réglable dans `/parametres` |
 | R3 | **Micro-entrepreneurs exclus en V1** : ce sont des personnes physiques, avec un risque RGPD plus élevé et un budget plus faible | Recommandation, décision 5 | Filtre sur la catégorie juridique |
 | R4 | **Seulement une adresse publiée par l'entreprise elle-même**, sur son domaine. Jamais d'adresse devinée | CNIL, régime B2B | Le prospect garde la page où l'adresse a été trouvée |
@@ -341,6 +341,7 @@ cadrage coché. La recette se fait contre le Supabase local ; quand elle lit la 
 | 12 | Appel à l'action | « Répondez à cet e-mail » ou un créneau de 15 minutes. Pas de prix dans l'e-mail |
 | 13 | Échéance | ✅ Aucune date : lot par lot, premiers e-mails réels à la fin de P5, soit environ 19 jours de travail (décidé le 11/12) |
 | 14 | Graphe de connaissances | ✅ Reconstruit le 11/12 à partir du code seul (`graphify update`, sans IA) : 5 137 nœuds. Gardé hors du dépôt |
+| 15 | Exclusions vues à la recette de P1 | ✅ Écartés en plus (décidé le 17/12), après la journée réelle du 16/12 où ils passaient les règles : sièges sociaux 70.10 (134, le code de la plupart des holdings ; 64.20Z n'en attrapait que 6), location immobilière 68.20 et indivisions (77), associations (114), sociétés étrangères non immatriculées (28). Gardées : 1 507 → 1 153 |
 
 ---
 
