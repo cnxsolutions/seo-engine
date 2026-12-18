@@ -11,6 +11,7 @@
 import { createServiceClient } from '@/lib/supabase'
 import type { DnsResult } from '@/src/core/domain/leads/domains'
 import { UPSERT_BATCH } from './companies'
+import { readPaged } from './paged'
 
 export interface CheckedDomain {
   domain: string
@@ -44,16 +45,22 @@ export async function saveCandidateDomains(domains: ReadonlyArray<CheckedDomain 
   await upsertDomains(domains.map(({ domain, siren, dns }) => ({ domain, siren, dns, dns_checked_at: checkedAt })))
 }
 
-/** The companies whose domains were never looked for, oldest collected first. */
+/**
+ * The companies whose domains were never looked for, oldest collected first.
+ * Page by page: a day of collection is more than the 1,000 rows the API gives
+ * at once. The SIREN breaks the ties of a batch written in one statement.
+ */
 export async function uncheckedCompanies(limit: number): Promise<UncheckedCompany[]> {
-  const { data, error } = await createServiceClient()
-    .from('lead_companies')
-    .select('siren,name,city')
-    .is('domains_checked_at', null)
-    .order('created_at', { ascending: true })
-    .limit(limit)
-  if (error) throw new Error(`entreprises illisibles : ${error.message}`)
-  return (data ?? []) as UncheckedCompany[]
+  const supabase = createServiceClient()
+  return readPaged<UncheckedCompany>(limit, 'entreprises', (from, to) =>
+    supabase
+      .from('lead_companies')
+      .select('siren,name,city')
+      .is('domains_checked_at', null)
+      .order('created_at', { ascending: true })
+      .order('siren', { ascending: true })
+      .range(from, to),
+  )
 }
 
 export async function markCompaniesChecked(sirens: readonly string[]): Promise<void> {
