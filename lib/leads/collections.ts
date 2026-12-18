@@ -1,48 +1,69 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Prospecting — the record of each day's collection (migration 033)
-// docs/cadrage-leads.md SRC-1, recette P1 (P1)
+// Prospecting — the record of each day's collection (migrations 033, 034)
+// docs/cadrage-leads.md SRC-1, SRC-4, recettes P1 and P2
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// One row per collected day: whether it ran, and its figures — read, kept,
-// excluded per reason. The recette of P1 reads exactly these numbers, and the
-// screen shows them. The scheduler runs in ONE process (CLAUDE.md), and its
+// One row per day and per source — the companies read in Sirene, the .fr
+// listed by AFNIC: whether it ran, and its figures — read, kept, excluded per
+// reason. The recettes read exactly these numbers, and the screen shows them. The scheduler runs in ONE process (CLAUDE.md), and its
 // job guard keeps two collections from overlapping: no claim protocol is needed
 // beyond the uniqueness of the day.
 
 import { createServiceClient } from '@/lib/supabase'
-import type { IntakeSummary } from '@/src/core/domain/leads/intake'
+import { DOMAIN_LIST_EXCLUSIONS, type DomainListExclusion } from '@/src/core/domain/leads/domains'
+import { INTAKE_EXCLUSIONS, type IntakeExclusion } from '@/src/core/domain/leads/intake'
 
 export type CollectionStatus = 'running' | 'done' | 'failed'
 
+/** Sirene: the companies processed that day. AFNIC: the .fr registered that day. */
+export type CollectionSource = 'sirene' | 'afnic'
+
+export type CollectionExclusion = IntakeExclusion | DomainListExclusion
+
+/** Every reason, in the order the screen lists them. */
+export const COLLECTION_EXCLUSIONS: readonly CollectionExclusion[] = [...INTAKE_EXCLUSIONS, ...DOMAIN_LIST_EXCLUSIONS]
+
+export type CollectionExclusions = Readonly<Partial<Record<CollectionExclusion, number>>>
+
+/** A day's figures, whatever the source. */
+export interface CollectionSummary {
+  read: number
+  kept: number
+  excluded: CollectionExclusions
+}
+
 export interface CollectionRecord {
+  source: CollectionSource
   day: string
   status: CollectionStatus
   readCount: number
   keptCount: number
-  excluded: IntakeSummary['excluded']
+  excluded: CollectionExclusions
   errorMessage: string | null
   startedAt: string
   finishedAt: string | null
 }
 
 interface CollectionRow {
+  source: CollectionSource
   day: string
   status: CollectionStatus
   read_count: number
   kept_count: number
-  excluded: IntakeSummary['excluded']
+  excluded: CollectionExclusions
   error_message: string | null
   started_at: string
   finished_at: string | null
 }
 
-const COLUMNS = 'day,status,read_count,kept_count,excluded,error_message,started_at,finished_at'
+const COLUMNS = 'source,day,status,read_count,kept_count,excluded,error_message,started_at,finished_at'
 
 /** An error message as the screen may show it: the source's words, bounded. */
 const MAX_ERROR_LENGTH = 500
 
 function recordOf(row: CollectionRow): CollectionRecord {
   return {
+    source: row.source,
     day: row.day,
     status: row.status,
     readCount: row.read_count,
@@ -54,11 +75,12 @@ function recordOf(row: CollectionRow): CollectionRecord {
   }
 }
 
-/** The days from `since` on that are already collected for good. */
-export async function doneDaysSince(since: string): Promise<Set<string>> {
+/** The days from `since` on that `source` has already collected for good. */
+export async function doneDaysSince(source: CollectionSource, since: string): Promise<Set<string>> {
   const { data, error } = await createServiceClient()
     .from('lead_collections')
     .select('day')
+    .eq('source', source)
     .eq('status', 'done')
     .gte('day', since)
   if (error) throw new Error(`collectes illisibles : ${error.message}`)
@@ -66,11 +88,12 @@ export async function doneDaysSince(since: string): Promise<Set<string>> {
 }
 
 /** Opens (or reopens, after a failure or a restart) the collection of a day. */
-export async function startCollection(day: string): Promise<void> {
+export async function startCollection(source: CollectionSource, day: string): Promise<void> {
   const { error } = await createServiceClient()
     .from('lead_collections')
     .upsert(
       {
+        source,
         day,
         status: 'running',
         read_count: 0,
@@ -80,13 +103,13 @@ export async function startCollection(day: string): Promise<void> {
         started_at: new Date().toISOString(),
         finished_at: null,
       },
-      { onConflict: 'day' },
+      { onConflict: 'source,day' },
     )
   if (error) throw new Error(`collecte non ouverte : ${error.message}`)
 }
 
-export async function finishCollection(day: string, summary: IntakeSummary): Promise<void> {
-  await closeCollection(day, {
+export async function finishCollection(source: CollectionSource, day: string, summary: CollectionSummary): Promise<void> {
+  await closeCollection(source, day, {
     status: 'done',
     read_count: summary.read,
     kept_count: summary.kept,
@@ -95,24 +118,26 @@ export async function finishCollection(day: string, summary: IntakeSummary): Pro
   })
 }
 
-export async function failCollection(day: string, message: string): Promise<void> {
-  await closeCollection(day, { status: 'failed', error_message: message.slice(0, MAX_ERROR_LENGTH) })
+export async function failCollection(source: CollectionSource, day: string, message: string): Promise<void> {
+  await closeCollection(source, day, { status: 'failed', error_message: message.slice(0, MAX_ERROR_LENGTH) })
 }
 
-async function closeCollection(day: string, values: Partial<CollectionRow>): Promise<void> {
+async function closeCollection(source: CollectionSource, day: string, values: Partial<CollectionRow>): Promise<void> {
   const { error } = await createServiceClient()
     .from('lead_collections')
     .update({ ...values, finished_at: new Date().toISOString() })
+    .eq('source', source)
     .eq('day', day)
   if (error) throw new Error(`collecte non refermée : ${error.message}`)
 }
 
-/** The latest collections, newest first, for the screen. Bounded: a list always grows. */
+/** The latest collections, newest first (a week of both sources by default), for the screen. Bounded: a list always grows. */
 export async function latestCollections(limit = 14): Promise<CollectionRecord[]> {
   const { data, error } = await createServiceClient()
     .from('lead_collections')
     .select(COLUMNS)
     .order('day', { ascending: false })
+    .order('source', { ascending: false })
     .limit(limit)
   if (error) throw new Error(`collectes illisibles : ${error.message}`)
   return ((data ?? []) as CollectionRow[]).map(recordOf)

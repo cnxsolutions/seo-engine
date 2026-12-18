@@ -53,7 +53,7 @@ Les lots portent le préfixe **P** (prospection), pour ne pas se confondre avec 
 | LinkedIn | Aspiration sanctionnée (Kaspr, 240 000 €, 2024) |
 | Téléphone, SMS | Un micro-entrepreneur est à la frontière du régime « particulier » (accord préalable depuis le 11/08/2026) |
 | Pixel d'ouverture | Accord préalable exigé par la CNIL depuis le 14/04/2026. On mesure les réponses et les audits consultés |
-| Flux complet des certificats SSL | Énorme volume pour peu de prospects. On l'interroge par nom (P2), sans suivre tout le flux |
+| Flux complet des certificats SSL | Énorme volume pour peu de prospects. L'interroger par nom (crt.sh) était prévu en P2 ; abandonné, voir SRC-5 |
 | Adresses devinées (contact@…) | Taux de rebond élevé et aucune base légale solide |
 | Lecture automatique des réponses | L'opérateur les marque d'un clic en V1 (MAIL-8) |
 
@@ -74,8 +74,8 @@ Les identifiants nomment les branches et les PR (`feat/P1-SRC-1-sirene`). État 
 | SRC-1 | Créations de la veille depuis l'API Sirene : nom, adresse, activité (NAF), forme juridique, date | API Sirene (INSEE) | ✅ P1 : chaque jour à 11 h, les sièges des entreprises **traitées** la veille par l'Insee et créées dans les 30 derniers jours (une création s'enregistre souvent des jours plus tard) ; rattrapage d'une semaine ; table `lead_companies`, journal `lead_collections` (migration 033) | P1 |
 | SRC-2 | Filtres d'entrée : activité, forme juridique, statut de diffusion (§ 3, R1 à R3) | Règles § 3 | ✅ P1 : `src/core/domain/leads/intake.ts`, chaque exclusion comptée par motif ; les sociétés civiles **professionnelles** (avocats, médecins, architectes…) sont gardées ; holdings et secteur public reconnus en NAF rév. 2 comme en NAF 2025 (en vigueur en janvier 2027). Recette sur la journée réelle du 16/12/2026 : 4 660 sièges lus, 1 153 gardés (décision 15) | P1 |
 | SRC-3 | Complément depuis le RNE : description d'activité. **Aucune donnée de dirigeant stockée** (collecte minimale) | API RNE (INPI) | ❌ reporté hors de P1 (écart assumé) : sans compte INPI, aucune réponse réelle sur laquelle tester l'adaptateur ; il le sera dès le compte ouvert | P1 |
-| SRC-4 | Liste quotidienne des .fr enregistrés la veille | AFNIC open data | ❌ | P2 |
-| SRC-5 | Domaines candidats d'une entreprise : nom → `nom.fr`, `nom-ville.fr`, `nom.com`…, vérifiés par DNS et par les certificats (crt.sh) | Calcul + DNS + crt.sh | ❌ | P2 |
+| SRC-4 | Liste quotidienne des .fr enregistrés la veille | AFNIC open data | ✅ P2 : `src/adapters/leads/afnic.ts`, `AAAAMMJJ_CREA_fr.txt`, un nom par ligne, gardé 7 jours par l'AFNIC ; chaque nom vérifié dans le DNS. Réutilisation commerciale permise si la source est citée : l'écran nomme l'AFNIC. Recette du 16/12/2026 : 4 481 noms, 91 % avec une adresse web | P2 |
+| SRC-5 | Domaines candidats d'une entreprise : nom → `nom.fr`, `nom-ville.fr`, `nom.com`…, vérifiés par DNS et par les certificats (crt.sh) | Calcul + DNS + crt.sh | ✅ P2 par le DNS (`src/core/domain/leads/domains.ts`, six candidats au plus). **crt.sh abandonné** (écart assumé) : le 18/12/2026, il rendait 0 certificat pour des domaines qui en ont, et 502 sur toute recherche par nom. Recette du 16/12 : 1 153 entreprises, 6 019 candidats, 542 entreprises avec au moins un domaine — dont beaucoup appartiennent à d'autres (noms courants, .com) : c'est P3 qui prouve (R5) | P2 |
 
 ### QUAL — Rapprochement et qualification
 
@@ -209,7 +209,7 @@ les colonnes de P5. P0 crée `lead_suppressions` (031).
 |---|---|
 | `lead_companies` | SIREN, nom, NAF et sa nomenclature, forme juridique, adresse, date de création, source. Seules les fiches diffusibles y entrent (R1) : le statut de diffusion n'y est donc pas gardé (033) |
 | `lead_collections` | Une ligne par journée lue : lues, gardées, écartées par motif, état, erreur (033) |
-| `lead_domains` | Nom de domaine, date d'apparition, source (AFNIC, candidat), résultat DNS |
+| `lead_domains` | Nom de domaine, liste AFNIC où il est apparu, entreprise dont le nom l'a fait essayer, résultat DNS. Un candidat inexistant n'est pas gardé ; un domaine AFNIC qu'aucune entreprise n'a réclamé est effacé après 60 jours (034). `lead_collections` reçoit une source (Sirene, AFNIC), `lead_companies` la date où ses domaines ont été cherchés (034) |
 | `leads` | Entreprise × domaine, niveau de confiance, classe du site, adresse e-mail et page où elle a été trouvée, score, statut |
 | `lead_audits` | Constats, sujets proposés, jeton public, date de consultation |
 | `lead_messages` | E-mail rendu, statut (prêt, validé, envoyé, rebond, réponse), dates ; unicité par prospect et par étape |
@@ -358,7 +358,7 @@ cadrage coché. La recette se fait contre le Supabase local ; quand elle lit la 
 | E-mail à la mauvaise entreprise (homonyme) | Preuve par le SIREN des mentions légales ; sinon validation humaine obligatoire (R5) |
 | Peu d'adresses trouvées : une entreprise de 15 jours a rarement un site | Le mesurer dès la recette de P3 ; revues à J+30 et J+60 ; courrier en P7 |
 | Une source change : lien AFNIC différent à chaque fois, quota Sirene de 30 requêtes par minute | Adaptateurs isolés et testés sur des réponses enregistrées ; alerte si une collecte rend zéro ligne |
-| Le format du fichier quotidien AFNIC n'est pas documenté publiquement | Le relever en P0, avant d'écrire SRC-4 ; repli sur les domaines candidats (SRC-5) |
+| Le format du fichier quotidien AFNIC n'est pas documenté publiquement | ✅ Relevé le 18/12/2026 (P2) et décrit dans `src/adapters/leads/afnic.ts` ; un changement de format fait échouer la journée, nommée à l'écran, au lieu de la lire vide |
 | Ciblage lisible dans un dépôt public | Réglages en base (décision 10) |
 | **Un domaine piégé fait lire au crawler le réseau interne** (l'indexer connecté au compte Google, l'autre application du VPS, les métadonnées de l'hébergeur), et le résultat s'affiche sur une page d'audit publique | Garde réseau R12, posée et testée en P3 avant tout crawl d'un domaine inconnu ; ne se coupe jamais |
 | Un site tiers glisse du code dans ses titres, et il ressort dans l'e-mail ou la page d'audit | Échappement R13 et son test d'injection |

@@ -1,0 +1,28 @@
+# Création : 16/12/2026 / Create : 12/16/2026
+# TLD : .fr
+
+# La collecte des informations ainsi que leur mise à disposition seront effectuées selon l'usage professionnel.
+# La responsabilité de l'AFNIC ne saurait être engagée en cas d'erreur ou d'omission dans les informations fournies.
+# Les informations mises à disposition sont consultables et téléchargeables gratuitement ; sauf spécification contraire,
+# elles peuvent être réutilisées, y compris à des fins commerciales, sans licence et sans versement de redevances ; 
+# la réutilisation est toutefois subordonnée au respect de l'intégrité de l'information et des données et à la mention
+# précise des sources.
+
+# The data provided hereinbefore are collected and made available according to professional standards.
+# AFNIC shall not be held liable for any omission or mistake in the information provided.
+# The data provided hereinbefore may be viewed and downloaded free of charge; except where otherwise stated,
+# they may be reused, including for commercial purposes, without a licence and without payment of royalties;
+# reuse is however subject to the respect of the integrity of the data, and a specific mention of the sources.
+
+
+#BOF
+plomberie-du-lac-exemple.fr
+toitures-lambert-exemple.fr
+xn--boulangerie-crme-exemple-bnb.fr
+Electricite-Durand-Exemple.FR
+
+plomberie-du-lac-exemple.fr
+pas un domaine
+-mauvais-exemple.fr
+domaine-exemple.com
+#EOF

@@ -47,6 +47,7 @@ import { placeRequestedByOperator } from '@/lib/keyword-requests/placement'
 import { followProduction } from '@/lib/keyword-requests/progress'
 import { sendDueEmails } from '@/lib/email/send-due'
 import { collectCreations } from '@/lib/leads/collect'
+import { collectDomains } from '@/lib/leads/collect-domains'
 import {
   claimEditorialSlot,
   claimGenerationForPublishing,
@@ -332,18 +333,24 @@ export function initScheduler(): void {
     })
   })
 
-  // Prospection : les entreprises creees, chaque jour a 11 h (docs/cadrage-leads.md P1)
+  // Prospection : les entreprises creees, puis les domaines, chaque jour a 11 h
+  // (docs/cadrage-leads.md P1, P2)
   //
   // A 11 h et non la nuit : l'Insee publie chaque matin les traitements de la
   // veille, et conseille de verifier a 10 h. Quelques requetes a Sirene, rien
   // de lourd ; le crawl des sites des prospects, lui, tournera la nuit (P3).
+  // Les domaines ensuite, dans le meme passage : ceux des entreprises qu'on
+  // vient de garder, et la liste AFNIC de la veille (publiee dans la nuit).
   // Sans effet tant que Parametres > Prospection n'est pas coche. Ses erreurs
   // restent dans sa tache (§ 4.6) : ni la generation ni la publication n'en
-  // souffrent.
+  // souffrent, et un echec des entreprises n'empeche pas les domaines.
   cron.schedule('0 11 * * *', async () => {
     await runWithConcurrencyControl('leadsCollect', async () => {
       await runLeadCollection().catch((error) =>
         log('ERROR', 'leadsCollect', 'Lead collection failed', undefined, error instanceof Error ? error : new Error(String(error)))
+      )
+      await runDomainCollection().catch((error) =>
+        log('ERROR', 'leadsCollect', 'Domain collection failed', undefined, error instanceof Error ? error : new Error(String(error)))
       )
     })
   })
@@ -373,6 +380,25 @@ async function runLeadCollection(): Promise<void> {
       log('WARN', 'leadsCollect', 'Day not collected', { day: day.day, reason: day.message, stopsRun: day.stopsRun })
     }
   }
+}
+
+async function runDomainCollection(): Promise<void> {
+  const outcome = await collectDomains()
+  if (outcome.status === 'off') return
+  for (const day of outcome.days) {
+    if (day.status === 'done') {
+      log('INFO', 'leadsCollect', 'AFNIC day collected', { day: day.day, ...day.summary, dns: day.dns })
+    } else {
+      log('WARN', 'leadsCollect', 'AFNIC day not collected', { day: day.day, reason: day.message })
+    }
+  }
+  if (outcome.candidates.status === 'done') {
+    const { companies, tried, found, withSite, unknown } = outcome.candidates
+    log('INFO', 'leadsCollect', 'Company domains checked', { companies, tried, found, withSite, unknown })
+  } else {
+    log('WARN', 'leadsCollect', 'Company domains not checked', { reason: outcome.candidates.message })
+  }
+  if (outcome.purge.status === 'failed') log('WARN', 'leadsCollect', 'Domain purge failed', { reason: outcome.purge.message })
 }
 
 // ─── Concurrency Control ────────────────────────────────────────────────────────

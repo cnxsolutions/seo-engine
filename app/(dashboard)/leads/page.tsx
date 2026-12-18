@@ -1,14 +1,14 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Prospection — the back-office of the prospecting module
-// docs/cadrage-leads.md § 4.5 (P1: the daily collection; the queue arrives with P5)
+// docs/cadrage-leads.md § 4.5 (P1: the daily collection; P2: the domains; the queue arrives with P5)
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // `/` of leads.<domaine> lands here (proxy.ts, lib/leads/gate.ts), behind the
 // operator's gate like every other screen of the console.
 
-import { Building2, CalendarDays, Radar } from 'lucide-react'
+import { Building2, CalendarDays, Globe, Radar } from 'lucide-react'
 import { EmptyState, formatDay, formatDayLong, Notice, PageHeader, StatTile } from '@/components/ui'
-import { COLLECTION_STATUS_LABELS, LEADS_TEXT } from '@/lib/leads/labels'
+import { COLLECTION_SOURCE_LABELS, COLLECTION_STATUS_LABELS, LEADS_TEXT } from '@/lib/leads/labels'
 import { excludedDetail, excludedTotal, loadLeadsOverview, type LeadsOverview } from '@/lib/leads/overview'
 import './leads.css'
 
@@ -40,9 +40,16 @@ export default async function LeadsPage() {
             <StatTile label={LEADS_TEXT.keptTotal} value={overview.keptTotal} icon={Building2} hint={LEADS_TEXT.keptTotalHint} />
             <StatTile
               label={LEADS_TEXT.lastDay}
-              value={overview.collections[0] ? formatDayLong(overview.collections[0].day) : '—'}
+              value={overview.lastCompaniesDay ? formatDayLong(overview.lastCompaniesDay) : '—'}
               icon={CalendarDays}
             />
+            <StatTile
+              label={LEADS_TEXT.domainsFound}
+              value={overview.domains.found}
+              icon={Globe}
+              hint={LEADS_TEXT.domainsFoundHint(overview.domains.checkedCompanies)}
+            />
+            <StatTile label={LEADS_TEXT.domainsWithSite} value={overview.domains.withSite} icon={Globe} hint={LEADS_TEXT.domainsWithSiteHint} />
           </div>
 
           {overview.collections.length === 0 ? (
@@ -56,6 +63,7 @@ export default async function LeadsPage() {
                   <thead>
                     <tr>
                       <th scope="col">{LEADS_TEXT.columns.day}</th>
+                      <th scope="col">{LEADS_TEXT.columns.source}</th>
                       <th scope="col" className="cell-num">{LEADS_TEXT.columns.read}</th>
                       <th scope="col" className="cell-num">{LEADS_TEXT.columns.kept}</th>
                       <th scope="col">{LEADS_TEXT.columns.excluded}</th>
@@ -67,8 +75,9 @@ export default async function LeadsPage() {
                       const status = COLLECTION_STATUS_LABELS[collection.status]
                       const detail = excludedDetail(collection.excluded)
                       return (
-                        <tr key={collection.day}>
+                        <tr key={`${collection.source}-${collection.day}`}>
                           <td>{formatDay(collection.day)}</td>
+                          <td>{COLLECTION_SOURCE_LABELS[collection.source]}</td>
                           <td className="cell-num">{collection.readCount}</td>
                           <td className="cell-num">{collection.keptCount}</td>
                           <td>
