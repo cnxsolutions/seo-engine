@@ -190,7 +190,7 @@ describe('la qualification', () => {
   })
 
   it('rend les domaines essayes pour une entreprise et les sites qui declarent son SIREN', async () => {
-    expect((await readingsFor([A])).filter((entry) => OURS(entry.domain)).map((entry) => entry.domain).sort()).toEqual([D('cand-a'), D('cand-a-mail')])
+    expect((await readingsFor([A])).filter((entry) => OURS(entry.domain)).map((entry) => entry.domain).sort()).toEqual([D('cand-a'), D('cand-a-mail')].sort())
 
     const forB = (await readingsFor([B])).filter((entry) => OURS(entry.domain))
     expect(forB).toEqual([
