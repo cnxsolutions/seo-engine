@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 1 996 tests (167 fichiers), tous verts
+npm test             # Vitest          — 2 079 tests (169 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -242,7 +242,13 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   chaque entreprise gardee suggere, tous verifies dans le DNS. Un domaine
   candidat n'est qu'un indice : seul le SIREN lu sur le site prouve (R5, P3).
   Rien n'ouvre encore de connexion vers un domaine : ce sera derriere la garde
-  reseau (R12, P3).
+  reseau.
+- **La garde reseau** (R12, `src/adapters/infrastructure/http/guarded-fetch.ts`) :
+  toute lecture d'un site qu'on n'a pas choisi passe par `guardedFetch`, **jamais**
+  par `fetch`. Elle refuse les adresses internes au moment meme de la connexion
+  (un nom dont une seule adresse est interne est refuse en entier), reverifie
+  chaque redirection, n'accepte que http(s) sur 80 et 443, et plafonne duree et
+  taille. Le `crawler.ts` du moteur ne passe pas encore par elle (AUD-1, P4).
 - **La liste d'opposition** (`lead_suppressions`, `lib/leads/suppressions.ts`) est
   lue avant toute collecte et juste avant tout envoi. Elle ne garde que
   l'empreinte d'une adresse ou un SIREN, et ne se purge jamais.

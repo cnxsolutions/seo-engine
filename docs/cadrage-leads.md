@@ -91,7 +91,7 @@ Les identifiants nomment les branches et les PR (`feat/P1-SRC-1-sirene`). État 
 
 | Id | Fonctionnalité | Source | État | Lot |
 |---|---|---|---|---|
-| AUD-1 | Analyse du site du prospect : pages, titres, indexation, vitesse | `lib/analyzer/crawler.ts` | 🟡 existe, à durcir (R12) | P3–P4 |
+| AUD-1 | Analyse du site du prospect : pages, titres, indexation, vitesse | `lib/analyzer/crawler.ts` | 🟡 garde posée en P3a (`src/adapters/infrastructure/http/guarded-fetch.ts`, testée sur chaque plage et chaque redirection) ; `crawler.ts` suit encore les redirections sans filtre, il passera par la garde en P4 | P3–P4 |
 | AUD-2 | Trois sujets de pages qu'on écrirait pour lui, tirés de son activité et de sa ville | Gabarits par activité, sans IA (décision 11) | ❌ | P4 |
 | AUD-3 | Page publique `leads.cnx-solutions.fr/a/<jeton>` : l'audit, sans connexion, avec un jeton impossible à deviner | Modèle de `/espace/desinscription/[jeton]` | 🟡 | P4 |
 
