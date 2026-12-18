@@ -14,11 +14,11 @@ avant le premier envoi (P5)**. Ils ne remplacent pas l'avis d'un juriste.
 | Finalité | Proposer à une entreprise, dans le mois qui suit sa création, un site et son référencement, avec un audit de son propre site |
 | Base légale | Intérêt légitime (art. 6.1.f), analysé au § 2 ; prospection entre professionnels par e-mail, sur une offre en rapport avec l'activité (art. L.34-5 du CPCE) |
 | Personnes concernées | Entreprises nouvellement créées, toute la France. **Exclues en V1** : micro-entrepreneurs et entrepreneurs individuels, sociétés civiles, holdings, administrations, fiches Sirene en diffusion partielle |
-| Données | Dénomination, SIREN, activité (NAF), forme juridique, adresse du siège, date de création ; nom de domaine et constats techniques sur le site ; adresse e-mail **publiée par l'entreprise sur son site**, avec la page où elle a été lue ; envois, réponses, opposition. **Aucune donnée de dirigeant** |
+| Données | Dénomination, SIREN, activité (NAF), forme juridique, adresse du siège, date de création ; nom de domaine et constats techniques sur le site, numéros d'entreprise (SIREN) que le site affiche, pour le rapprocher de la bonne entreprise ; adresse e-mail **publiée par l'entreprise sur son site**, avec la page où elle a été lue ; envois, réponses, opposition. **Aucune donnée de dirigeant** |
 | Sources | Répertoire Sirene (INSEE), Registre national des entreprises (INPI), liste des .fr enregistrés (AFNIC), site de l'entreprise |
 | Destinataires | CNX Solutions. Sous-traitants : Supabase (base de données), l'hébergeur du serveur, Brevo (envoi des e-mails) |
 | Transferts hors UE | **À vérifier par CNX** : région du projet Supabase, contrat de sous-traitance (DPA) de Brevo et de Supabase |
-| Durées | Prospect : 3 ans au plus après le dernier contact resté sans réponse, puis suppression automatique (RGPD-3). Opposition : l'empreinte de l'adresse ou le SIREN, conservés sans limite, pour ne jamais recontacter. Domaine de la liste AFNIC qu'aucune entreprise n'a réclamé : 60 jours, puis suppression automatique (P2) |
+| Durées | Prospect : 3 ans au plus après le dernier contact resté sans réponse, puis suppression automatique (RGPD-3). Opposition : l'empreinte de l'adresse ou le SIREN, conservés sans limite, pour ne jamais recontacter. Domaine de la liste AFNIC qu'aucune entreprise n'a réclamé : 60 jours, puis suppression automatique (P2), avec ce que la lecture de son site a trouvé ; l'adresse e-mail d'un tel site n'est pas gardée du tout s'il ne déclare aucun SIREN (P3) |
 | Sécurité | Base accessible par la seule clé de service, côté serveur (RLS sans politique, aucun droit aux rôles publics) ; adresses jamais écrites dans les journaux ; pages publiques ouvertes par un lien aléatoire, sans autre donnée que celle de l'entreprise ; application fermée par un secret |
 
 ---
@@ -34,6 +34,10 @@ ce qu'exige le régime de la prospection entre professionnels.
   site, son adresse de contact).
 - Aucune donnée de dirigeant, aucune adresse devinée, aucune source dont les conditions interdisent la prospection
   (fichiers de zone .com, WHOIS, Google Maps, LinkedIn).
+- Lecture des sites mesurée (P3) : l'accueil et trois pages au plus (mentions légales, contact, à propos), sous un nom
+  de robot qui renvoie à cnx-solutions.fr (`CNXBot`), en respectant `robots.txt` ; un site fermé par `robots.txt` ou par
+  une vérification anti-robot n'est pas lu. Une seule adresse gardée par site, de préférence une boîte générique
+  (contact, accueil), et seulement au nom du site lui-même.
 - Aucun suivi d'ouverture (pixel), conformément à la recommandation de la CNIL du 14/04/2026.
 
 **3. Les droits des personnes l'emportent-ils ?** Non, au vu des garanties :

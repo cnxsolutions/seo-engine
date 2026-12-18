@@ -4,6 +4,7 @@
  */
 
 import { normalizePath } from '@/lib/pipeline/internal-links'
+import { decodeHtmlEntities as decodeEntities } from '@/src/core/domain/text/text-utils'
 
 export interface CrawlResult {
   siteUrl: string
@@ -626,28 +627,6 @@ function htmlToPlainText(html: string): string {
   return decodeEntities(html.replace(/<[^>]+>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim()
-}
-
-/**
- * The named entities a French page actually uses, and every numeric one.
- * WordPress writes the dash of « Logiciel madrasa – DARSEO » as `&#8211;`: left
- * encoded, the keyword extraction read « madrasa 8211 darseo », then glued the
- * brand to the keyword.
- */
-const NAMED_ENTITIES: Readonly<Record<string, string>> = {
-  nbsp: ' ', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>',
-  ndash: '–', mdash: '—', hellip: '…', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', middot: '·', bull: '•',
-  eacute: 'é', egrave: 'è', ecirc: 'ê', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï',
-}
-
-function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, body: string) => {
-    if (body[0] === '#') {
-      const code = body[1] === 'x' || body[1] === 'X' ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10)
-      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : ' '
-    }
-    return NAMED_ENTITIES[body.toLowerCase()] ?? entity
-  })
 }
 
 function extractFirst(html: string, pattern: RegExp): string | null {

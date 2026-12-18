@@ -1,0 +1,164 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Prospecting — reading a prospect's site
+// docs/cadrage-leads.md QUAL-1 to QUAL-3, R4, R5, R12 (P3)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// A handful of pages per domain, through the network guard ONLY (R12): its
+// robots.txt, its home, then up to three pages where a legal notice or a
+// contact is likely. It stops as soon as it holds a SIREN and an address.
+//
+// The robot says who it is (READER_USER_AGENT) and keeps out of what
+// robots.txt closes to it. A robots.txt the server cannot serve (5xx, or no
+// answer at all) closes the site, as RFC 9309 asks.
+//
+// Nothing read here is logged: the caller gets a class, SIRENs, and at most one
+// address with the page it was read on (R4, R14).
+
+import { guardedFetch, type GuardedFetchOptions, type GuardedResponse } from '@/src/adapters/infrastructure/http/guarded-fetch'
+import { nameAppearsIn } from '@/src/core/domain/leads/domains'
+import { robotsAllows, robotsRules, type RobotsRule } from '@/src/core/domain/leads/robots'
+import {
+  classifySite,
+  findSirens,
+  findSiteEmails,
+  homeFacts,
+  infoPageLinks,
+  pickEmail,
+  siteHost,
+  visibleText,
+  type FoundEmail,
+  type SiteClass,
+} from '@/src/core/domain/leads/site'
+
+/** The product token robots.txt files name us by. */
+export const READER_AGENT = 'CNXBot'
+export const READER_USER_AGENT = `Mozilla/5.0 (compatible; ${READER_AGENT}/1.0; +https://cnx-solutions.fr)`
+
+/** Pages read after the home, at most. */
+const INFO_PAGES = 3
+/** Past this, a domain gets no new request: the night has thousands of them. */
+const DOMAIN_BUDGET_MS = 30_000
+const PAGE_LIMITS = { timeoutMs: 10_000, maxBytes: 1_000_000 }
+const ROBOTS_LIMITS = { timeoutMs: 5_000, maxBytes: 100_000, accept: 'text/plain' }
+
+/** Where a domain that only forwards to someone else's page ends up. */
+const MARKETPLACES = [
+  'sedo.com', 'dan.com', 'afternic.com', 'hugedomains.com', 'parkingcrew.net', 'bodis.com', 'sav.com', 'atom.com',
+  'undeveloped.com', 'godaddy.com', 'dynadot.com', 'premiumdomains.com', 'nicsell.com',
+]
+const SOCIAL_PAGES = ['facebook.com', 'fb.com', 'instagram.com', 'linkedin.com', 'x.com', 'twitter.com', 'tiktok.com', 'youtube.com', 'pagesjaunes.fr', 'linktr.ee']
+
+export interface SiteReading {
+  /** Null: robots.txt closed the home to us. */
+  siteClass: SiteClass | null
+  /** The URL the home answered from. */
+  siteUrl: string | null
+  sirensFound: string[]
+  email: FoundEmail | null
+  /** The company's name and town were on the pages read — only when a company was given. */
+  nameSeen: boolean | null
+}
+
+export interface SiteReaderDeps {
+  fetch(url: string, options: GuardedFetchOptions): Promise<GuardedResponse>
+  now(): number
+}
+
+const defaultDeps: SiteReaderDeps = {
+  fetch: (url, options) => guardedFetch(url, options),
+  now: () => Date.now(),
+}
+
+const NOTHING: SiteReading = { siteClass: 'aucun', siteUrl: null, sirensFound: [], email: null, nameSeen: null }
+
+export async function readSite(
+  domain: string,
+  company: { name: string; city: string | null } | null,
+  deps: SiteReaderDeps = defaultDeps,
+): Promise<SiteReading> {
+  const started = deps.now()
+  const robots = new Map<string, RobotsRule[] | 'closed' | 'unreachable'>()
+  const get = (url: string, limits: Omit<GuardedFetchOptions, 'userAgent'>) => deps.fetch(url, { userAgent: READER_USER_AGENT, ...limits })
+
+  const allowed = async (url: URL): Promise<boolean> => {
+    if (!robots.has(url.origin)) robots.set(url.origin, await robotsOf(url.origin, get))
+    const rules = robots.get(url.origin)
+    return Array.isArray(rules) && robotsAllows(rules, `${url.pathname}${url.search}`)
+  }
+
+  // https first; http only when https cannot be reached at all.
+  let origin = `https://${domain}`
+  let rules = await robotsOf(origin, get)
+  if (rules === 'unreachable') {
+    origin = `http://${domain}`
+    rules = await robotsOf(origin, get)
+  }
+  if (rules === 'unreachable') return NOTHING
+  robots.set(origin, rules)
+  if (!(await allowed(new URL(`${origin}/`)))) return { ...NOTHING, siteClass: null }
+
+  let home: GuardedResponse
+  try {
+    home = await get(`${origin}/`, PAGE_LIMITS)
+  } catch {
+    return NOTHING
+  }
+
+  const landed = siteHost(new URL(home.url).hostname)
+  if (isOneOf(landed, MARKETPLACES)) return { ...NOTHING, siteClass: 'parking', siteUrl: home.url }
+  if (isOneOf(landed, SOCIAL_PAGES)) return { ...NOTHING, siteUrl: home.url }
+
+  const siteClass = classifySite(homeFacts(home))
+  const hosts = [...new Set([siteHost(domain), landed])]
+  const sirens = new Set(findSirens(visibleText(home.body)))
+  const emails: FoundEmail[] = findSiteEmails(home.body, hosts).map((email) => ({ email, page: home.url }))
+  const texts = [visibleText(home.body)]
+
+  if (siteClass === 'construction' || siteClass === 'faible' || siteClass === 'correct') {
+    for (const link of infoPageLinks(home.body, home.url, INFO_PAGES)) {
+      if ((sirens.size > 0 && emails.length > 0) || deps.now() - started > DOMAIN_BUDGET_MS) break
+      if (!(await allowed(new URL(link)))) continue
+      let page: GuardedResponse
+      try {
+        page = await get(link, PAGE_LIMITS)
+      } catch {
+        continue
+      }
+      if (page.status >= 400 || !/\b(?:text\/html|application\/xhtml)/i.test(page.contentType ?? '')) continue
+      const text = visibleText(page.body)
+      texts.push(text)
+      for (const siren of findSirens(text)) sirens.add(siren)
+      for (const email of findSiteEmails(page.body, hosts)) {
+        if (!emails.some((entry) => entry.email === email)) emails.push({ email, page: page.url })
+      }
+    }
+  }
+
+  return {
+    siteClass,
+    siteUrl: home.url,
+    sirensFound: [...sirens],
+    email: pickEmail(emails),
+    nameSeen: company ? nameAppearsIn(texts.join(' '), company.name, company.city) : null,
+  }
+}
+
+type Get = (url: string, limits: Omit<GuardedFetchOptions, 'userAgent'>) => Promise<GuardedResponse>
+
+/** The rules of an origin; `unreachable` when nothing answers there at all. */
+async function robotsOf(origin: string, get: Get): Promise<RobotsRule[] | 'closed' | 'unreachable'> {
+  let response: GuardedResponse
+  try {
+    response = await get(`${origin}/robots.txt`, ROBOTS_LIMITS)
+  } catch {
+    // No answer, or an internal address the guard refused: no site of the Internet either way.
+    return 'unreachable'
+  }
+  if (response.status >= 500) return 'closed'
+  if (response.status >= 400) return []
+  return robotsRules(response.body, READER_AGENT)
+}
+
+function isOneOf(host: string, hosts: readonly string[]): boolean {
+  return hosts.some((entry) => host === entry || host.endsWith(`.${entry}`))
+}

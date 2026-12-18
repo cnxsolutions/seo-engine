@@ -100,3 +100,35 @@ export async function opposedSirens(sirens: readonly string[]): Promise<Set<stri
   }
   return opposed
 }
+
+/** Fingerprints per read: 64 characters each, so fewer than SIRENs fit in a URL. */
+const FINGERPRINT_LOOKUP_BATCH = 100
+
+/**
+ * The addresses of a batch that are on the list, found by their fingerprints
+ * in a few reads (R1, before an address is kept for a prospect). An address
+ * that does not normalize is never found.
+ */
+export async function opposedEmails(emails: readonly string[]): Promise<Set<string>> {
+  const byFingerprint = new Map<string, string>()
+  for (const email of new Set(emails)) {
+    const fingerprint = await emailFingerprint(email)
+    if (fingerprint) byFingerprint.set(fingerprint, email)
+  }
+  const fingerprints = [...byFingerprint.keys()]
+  const opposed = new Set<string>()
+  const supabase = createServiceClient()
+  for (let start = 0; start < fingerprints.length; start += FINGERPRINT_LOOKUP_BATCH) {
+    const { data, error } = await supabase
+      .from('lead_suppressions')
+      .select('value')
+      .eq('kind', 'email')
+      .in('value', fingerprints.slice(start, start + FINGERPRINT_LOOKUP_BATCH))
+    if (error) throw new Error(`liste d'opposition illisible : ${error.message}`)
+    for (const row of data ?? []) {
+      const email = byFingerprint.get(row.value)
+      if (email) opposed.add(email)
+    }
+  }
+  return opposed
+}

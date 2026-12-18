@@ -136,6 +136,18 @@ describe('lead_companies.domains_checked_at', () => {
     expect((await pending()).has(SIRENS[1])).toBe(true)
   })
 
+  it('lit plus de 1 000 entreprises a verifier, au-dela de ce que l API rend d un coup', async () => {
+    // 1 200 entreprises fictives, 914000000 a 914001199, effacees a la fin du test.
+    const many = Array.from({ length: 1_200 }, (_, i) => company(String(914_000_000 + i)))
+    try {
+      await saveCompanies(many)
+      const pending = new Set((await uncheckedCompanies(100_000)).map((entry) => entry.siren))
+      expect(many.filter((entry) => pending.has(entry.siren))).toHaveLength(1_200)
+    } finally {
+      await db.query(`delete from public.lead_companies where siren between '914000000' and '914001199'`)
+    }
+  })
+
   it('une entreprise relue par la collecte ne perd pas sa verification', async () => {
     await markCompaniesChecked([SIRENS[1]])
     await saveCompanies([company(SIRENS[1])])

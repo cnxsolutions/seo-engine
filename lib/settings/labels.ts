@@ -74,6 +74,10 @@ export const GROUP_TEXT: Readonly<Record<SettingGroupId, GroupText>> = {
     fields: {
       enabled: { label: 'Collecte en service', hint: 'Décochée, toute la prospection s’arrête, sans redéployer' },
       sireneKey: { label: 'Clé de l’API Sirene', hint: 'Sur portail-api.insee.fr, celle d’une application abonnée à l’API Sirene 3.11 (pas seulement la V4)' },
+      priorityActivities: {
+        label: 'Activités prioritaires',
+        hint: 'Codes NAF séparés par des virgules : une division (43) ou un code précis (71.11Z). Vide : le BTP, les architectes et les paysagistes',
+      },
     },
     check: 'Vérifier la clé',
   },
