@@ -95,15 +95,38 @@ function words(text: string): string[] {
  * likely first: `nom.fr`, `nom-en-mots.fr`, the same in .com, then with the
  * town. Six at most: each one costs a DNS query, for ~1,150 companies a day.
  */
+/** The words of a company's name that name it: accents folded, legal form dropped. */
+export function companyNameWords(name: string): string[] {
+  return words(name).filter((word) => !LEGAL_FORMS.has(word))
+}
+
+/** The words of a town, without its arrondissement or postal suffix. */
+export function townNameWords(town: string | null): string[] {
+  return words(town ?? '').filter((word) => !TOWN_NOISE.test(word))
+}
+
+/**
+ * Whether a page names the company: its name, then its town when it has one,
+ * each as whole words. A hint, never a proof (R5): two companies may share both.
+ */
+export function nameAppearsIn(text: string, name: string, town: string | null): boolean {
+  const nameWords = companyNameWords(name)
+  if (nameWords.join('').length < MIN_NAME_LENGTH) return false
+  const haystack = ` ${words(text).join(' ')} `
+  if (!haystack.includes(` ${nameWords.join(' ')} `)) return false
+  const townWords = townNameWords(town)
+  return townWords.length === 0 || haystack.includes(` ${townWords.join(' ')} `)
+}
+
 export function candidateDomains(name: string, town: string | null): string[] {
-  const nameWords = words(name).filter((word) => !LEGAL_FORMS.has(word))
+  const nameWords = companyNameWords(name)
   const joined = nameWords.join('')
   if (joined.length < MIN_NAME_LENGTH) return []
   const hyphenated = nameWords.join('-')
 
   const stems = [`${joined}.fr`, `${hyphenated}.fr`, `${joined}.com`, `${hyphenated}.com`]
 
-  const townWords = words(town ?? '').filter((word) => !TOWN_NOISE.test(word))
+  const townWords = townNameWords(town)
   // « BOULANGERIE DE TROYES » in Troyes: the town is already in the name.
   if (townWords.length > 0 && !hyphenated.includes(townWords.join('-'))) {
     stems.push(`${joined}-${townWords.join('')}.fr`, `${hyphenated}-${townWords.join('-')}.fr`)

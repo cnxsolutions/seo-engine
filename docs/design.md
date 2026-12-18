@@ -305,7 +305,9 @@ Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN »
   (collecte en service, coupée, ou clé absente, avec le lien vers Paramètres), deux chiffres (entreprises gardées,
   dernière journée lue) et le tableau des dernières collectes : lues, gardées, écartées avec leurs motifs. En P2, deux
   chiffres de plus (domaines trouvés pour les entreprises, dont avec un site) et une colonne « Source » au tableau :
-  « Entreprises (Insee) » ou « Domaines .fr (AFNIC) », qui nomme aussi l'AFNIC comme ses conditions le demandent. En P5, la file de
+  « Entreprises (Insee) » ou « Domaines .fr (AFNIC) », qui nomme aussi l'AFNIC comme ses conditions le demandent. En P3, une
+  seconde rangée de quatre chiffres : sites lus, prospects, « Site confirmé » (il affiche leur numéro d'entreprise) et
+  adresses trouvées, avec leur part des prospects. En P5, la file de
   validation sur le modèle de la file des demandes (§ 9.5) : une ligne par e-mail prêt, l'entreprise, sa ville, la
   classe de son site, l'audit dépliable, et [Valider] [Corriger] [Écarter…]. « Écarter… » ouvre une `ConfirmDialog`.
 - **Page d'audit** (`/a/<lien>`, P4) : vue par le prospect, depuis son téléphone. Mobile d'abord (375 px), affichée en
