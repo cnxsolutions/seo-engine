@@ -2,6 +2,7 @@
 // null when the group is configured nowhere. Callers say what is missing in
 // their own words (« Clé OpenAI absente : à saisir dans Paramètres »).
 
+import { DEFAULT_PRIORITY_ACTIVITIES, parseActivityList } from '@/src/core/domain/leads/qualification'
 import { hasValue, type SettingValues } from '@/src/core/domain/settings/groups'
 import { settingsOf } from './store'
 
@@ -37,4 +38,15 @@ export async function prospectionSettings(): Promise<ProspectionSettings> {
     enabled: values.enabled === true,
     sireneKey: hasValue(values.sireneKey) ? String(values.sireneKey) : null,
   }
+}
+
+/**
+ * The activities served first (R2b): the codes typed in Paramètres >
+ * Prospection, or building, architects and landscapers when none is. A typed
+ * entry that is not a code is ignored, never a reason to drop the others.
+ */
+export async function priorityActivities(): Promise<readonly string[]> {
+  const { values } = await settingsOf('prospection')
+  const typed = hasValue(values.priorityActivities) ? parseActivityList(String(values.priorityActivities)).codes : []
+  return typed.length > 0 ? typed : DEFAULT_PRIORITY_ACTIVITIES
 }

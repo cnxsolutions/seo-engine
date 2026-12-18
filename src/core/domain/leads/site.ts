@@ -1,0 +1,327 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Prospecting — what a prospect's site says
+// docs/cadrage-leads.md QUAL-1, QUAL-2, QUAL-3, R4, R5 (P3)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// Pure reading of pages already downloaded (by the guarded reader, R12):
+//   - the SIRENs the site declares — the proof of R5. A number counts only next
+//     to the word that announces it (SIREN, SIRET, RCS, TVA…) and with a valid
+//     checksum: a phone number or an order number is not a company;
+//   - the e-mail addresses published ON THE SITE'S OWN DOMAIN (R4): never an
+//     address guessed, never one at a webmail;
+//   - the links to the pages that carry them (legal notice, contact);
+//   - the class of the site (QUAL-2): none, parked, under construction, weak,
+//     correct.
+//
+// Everything read here comes from a stranger's page: it is data, matched and
+// counted, never trusted (R13 escapes it wherever it is shown).
+
+import { decodeHtmlEntities, normalizeForMatch } from '@/src/core/domain/text/text-utils'
+import { normalizeEmail, normalizeSiren } from './suppression'
+
+export type SiteClass = 'aucun' | 'parking' | 'construction' | 'faible' | 'correct'
+export const SITE_CLASSES: readonly SiteClass[] = ['aucun', 'parking', 'construction', 'faible', 'correct']
+
+// ─── Visible text ────────────────────────────────────────────────────────────
+
+/** The text a visitor reads: no script, style or comment, entities decoded. */
+export function visibleText(html: string): string {
+  return decodeHtmlEntities(
+    html
+      .replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<!--[\s\S]*?-->/g, ' ')
+      .replace(/<[^>]+>/g, ' '),
+  )
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+// ─── SIREN ───────────────────────────────────────────────────────────────────
+
+/** `123 456 789`, `123.456.789`, `123456789`, a SIRET (`… 00012`) — never glued to another digit. */
+const SEPARATOR = '[ .\\u00a0\\u202f-]?'
+const COMPANY_NUMBER = new RegExp(`(?<!\\d)(\\d{3})${SEPARATOR}(\\d{3})${SEPARATOR}(\\d{3})(?:${SEPARATOR}\\d{5})?(?!\\d)`, 'g')
+/** The intra-community VAT number carries the SIREN: `FR 12 123456789`. */
+const VAT_NUMBER = /\bFR\s?[0-9A-Z]{2}\s?(\d{3})\s?(\d{3})\s?(\d{3})(?!\d)/gi
+/** What announces a company number, in the few words before it. */
+const ANNOUNCED = /(?:siren|siret|r\.?\s?c\.?\s?s\b|\btva\b|immatricul|registre|identification)/i
+const ANNOUNCE_REACH = 80
+
+/** The SIRENs a page declares, each once. */
+export function findSirens(text: string): string[] {
+  const found = new Set<string>()
+  for (const match of text.matchAll(COMPANY_NUMBER)) {
+    const before = text.slice(Math.max(0, (match.index ?? 0) - ANNOUNCE_REACH), match.index)
+    const siren = `${match[1]}${match[2]}${match[3]}`
+    if (ANNOUNCED.test(before) && normalizeSiren(siren)) found.add(siren)
+  }
+  for (const match of text.matchAll(VAT_NUMBER)) {
+    const siren = `${match[1]}${match[2]}${match[3]}`
+    if (normalizeSiren(siren)) found.add(siren)
+  }
+  return [...found]
+}
+
+// ─── E-mail addresses ────────────────────────────────────────────────────────
+
+const EMAIL = /[a-z0-9][a-z0-9._%+-]{0,63}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}\b/gi
+/** `logo@2x.png` has the shape of an address. */
+const FILE_EXTENSION = /\.(?:png|jpe?g|gif|webp|svg|avif|ico|css|js)$/i
+
+/** `www.exemple.fr` → `exemple.fr`: the form a site's addresses are compared to. */
+export function siteHost(hostname: string): string {
+  return hostname.toLowerCase().replace(/\.$/, '').replace(/^www\./, '')
+}
+
+/**
+ * Whether `email` is at one of `hosts` or at a subdomain of one. Never at a
+ * parent: a site at `dulac.wixsite.com` does not make `@wixsite.com` its own.
+ * The domain read is always among the hosts, so `boutique.dulac.fr` still
+ * takes `contact@dulac.fr` when `dulac.fr` is the domain read.
+ */
+export function isAtSite(email: string, hosts: readonly string[]): boolean {
+  const domain = email.slice(email.lastIndexOf('@') + 1)
+  return hosts.some((host) => domain === host || domain.endsWith(`.${host}`))
+}
+
+/**
+ * The addresses a page publishes at one of `hosts` (R4), each once, in page
+ * order: the links (`mailto:`) and the text alike, `&#64;` and `%40` decoded.
+ */
+export function findSiteEmails(html: string, hosts: readonly string[]): string[] {
+  const decoded = decodeHtmlEntities(html).replace(/%40/gi, '@')
+  const found = new Set<string>()
+  for (const [raw] of decoded.matchAll(EMAIL)) {
+    const email = normalizeEmail(raw)
+    if (email && !FILE_EXTENSION.test(email) && isAtSite(email, hosts)) found.add(email)
+  }
+  return [...found]
+}
+
+/** A mailbox of the company rather than of a person: the one an e-mail goes to first. */
+const GENERIC_MAILBOX =
+  /^(?:contacts?|infos?|information|bonjour|hello|accueil|devis|commercial|secretariat|administration|admin|agence|office|mail|courrier|direction|service-?client|sav|reservations?)$/
+
+export interface FoundEmail {
+  email: string
+  /** The page it was read on (R4). */
+  page: string
+}
+
+/** The address to write to: a company mailbox if there is one, else the first found. */
+export function pickEmail(found: readonly FoundEmail[]): FoundEmail | null {
+  return found.find((entry) => GENERIC_MAILBOX.test(entry.email.slice(0, entry.email.indexOf('@')))) ?? found[0] ?? null
+}
+
+// ─── Pages worth reading ─────────────────────────────────────────────────────
+
+const LEGAL_PAGE = /\b(?:mentions? legales?|informations? legales?|legal|cgv|cgu|conditions generales|impressum)\b/
+const CONTACT_PAGE = /\b(?:contact|contactez nous|nous contacter|nous joindre)\b/
+const ABOUT_PAGE = /\b(?:qui sommes nous|a propos|about|notre (?:entreprise|societe|histoire))\b/
+const NOT_A_PAGE = /\.(?:pdf|docx?|jpe?g|png|gif|webp|zip)$/i
+const ANCHOR = /<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))[^>]*>([\s\S]*?)<\/a>/gi
+
+/**
+ * The pages of the same site where a legal notice or a contact is likely, the
+ * legal notice first: it carries the SIREN and, often, the address.
+ */
+export function infoPageLinks(html: string, pageUrl: string, limit = 3): string[] {
+  const base = new URL(pageUrl)
+  const host = siteHost(base.hostname)
+  const ranked: Array<[number, string]> = []
+  for (const match of html.matchAll(ANCHOR)) {
+    const href = (match[1] ?? match[2] ?? match[3] ?? '').trim()
+    let target: URL
+    try {
+      target = new URL(decodeHtmlEntities(href), base)
+    } catch {
+      continue
+    }
+    if ((target.protocol !== 'http:' && target.protocol !== 'https:') || siteHost(target.hostname) !== host) continue
+    if (NOT_A_PAGE.test(target.pathname) || target.pathname === base.pathname) continue
+    const words = normalizeForMatch(`${decodeURIComponentSafe(target.pathname)} ${visibleText(match[4])}`)
+    const rank = LEGAL_PAGE.test(words) ? 0 : CONTACT_PAGE.test(words) ? 1 : ABOUT_PAGE.test(words) ? 2 : -1
+    if (rank < 0) continue
+    target.hash = ''
+    ranked.push([rank, target.toString()])
+  }
+  ranked.sort((a, b) => a[0] - b[0])
+  return [...new Set(ranked.map(([, url]) => url))].slice(0, limit)
+}
+
+function decodeURIComponentSafe(value: string): string {
+  try {
+    return decodeURIComponent(value).replace(/[-_/]+/g, ' ')
+  } catch {
+    return value.replace(/[-_/]+/g, ' ')
+  }
+}
+
+// ─── Class of the site ───────────────────────────────────────────────────────
+
+export interface HomePage {
+  /** The URL that answered, after the redirects. */
+  url: string
+  status: number
+  contentType: string | null
+  body: string
+}
+
+export interface HomeFacts {
+  https: boolean
+  html: boolean
+  status: number
+  title: string
+  /** The title, normalized: a signature found there counts whatever the length of the page. */
+  titleWords: string
+  /** The host, normalized (`lamaclean com`): a title that is only the domain is a placeholder. */
+  hostWords: string
+  /** Normalized visible text, title included. */
+  words: string
+  wordCount: number
+  /** Distinct pages of the same site the home links to. */
+  internalPages: number
+  hasViewport: boolean
+}
+
+export function homeFacts(page: HomePage): HomeFacts {
+  const url = new URL(page.url)
+  const html = /\b(?:text\/html|application\/xhtml)/i.test(page.contentType ?? '')
+  const title = html ? visibleText(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(page.body)?.[1] ?? '') : ''
+  const text = html ? visibleText(page.body.replace(/<title[^>]*>[\s\S]*?<\/title>/i, ' ')) : ''
+  const host = siteHost(url.hostname)
+  const paths = new Set<string>()
+  if (html) {
+    for (const match of page.body.matchAll(ANCHOR)) {
+      try {
+        const target = new URL(decodeHtmlEntities(match[1] ?? match[2] ?? match[3] ?? ''), url)
+        if (siteHost(target.hostname) === host && target.pathname !== '/' && target.pathname !== url.pathname) paths.add(target.pathname)
+      } catch {
+        // An href that is not a URL links nowhere.
+      }
+    }
+  }
+  return {
+    https: url.protocol === 'https:',
+    html,
+    status: page.status,
+    title,
+    titleWords: normalizeForMatch(title),
+    hostWords: normalizeForMatch(host),
+    words: normalizeForMatch(`${title} ${text}`),
+    wordCount: text.split(' ').filter((word) => /[\p{L}\p{N}]/u.test(word)).length,
+    internalPages: paths.size,
+    hasViewport: html && /<meta[^>]+name=["']?viewport/i.test(page.body),
+  }
+}
+
+// The signatures below come from the recette of 18/12/2026 on the real sites of
+// one day: 179 candidate domains and 286 new .fr. Matched on normalized text
+// (accents, case and punctuation folded), as whole words.
+
+/** A bot check stands between us and the site: we do not know what is behind it. */
+const CHALLENGE = ['just a moment', 'attention required', 'checking your browser', 'ddos guard']
+
+/** Registrars, hosts and marketplaces showing a domain nobody has built on. */
+const PARKED = [
+  'parked domain',
+  'domain is parked',
+  'domaine est parque',
+  'reserved domain',
+  'domaine reserve',
+  'nom de domaine reserve',
+  'domaine a ete reserve',
+  'domaine a vendre',
+  'domaine est a vendre',
+  'site web est a vendre',
+  'domain for sale',
+  'domain is for sale',
+  'domain may be for sale',
+  'buy this domain',
+  'acheter ce domaine',
+  'encherir sur le domaine',
+  'highest bidder',
+  'votre domaine a bien ete cree',
+  'a bien ete cree avec lws',
+  'en attente de validation',
+  'parkpage',
+  'sedoparking',
+  'parkingcrew',
+]
+
+/** Precise enough to count in a title, whatever the page holds besides. */
+const UNDER_CONSTRUCTION_TITLE = [
+  'site en construction',
+  'site web en construction',
+  'site internet en construction',
+  'page en construction',
+  'ce site est en construction',
+  'site en cours de construction',
+  'bientot disponible',
+  'prochainement disponible',
+  'bientot en ligne',
+  'coming soon',
+  'under construction',
+  'site en maintenance',
+  'this site is brand new',
+  'welcome to nginx',
+  'apache2 debian default page',
+  'index of',
+]
+
+/** Looser: only on a short page, where a real site would say more. */
+const UNDER_CONSTRUCTION_TEXT = [
+  ...UNDER_CONSTRUCTION_TITLE,
+  'en construction',
+  'en cours de construction',
+  'site en preparation',
+  'ouverture prochaine',
+  'en maintenance',
+  'maintenance mode',
+  'it works',
+  'bonjour tout le monde',
+  'just another wordpress site',
+  'un site utilisant wordpress',
+  'hosted by',
+]
+
+/** Below this, a page says nothing whatever its words. */
+const EMPTY_PAGE_WORDS = 30
+/** A text signature counts only on a short page: a real site may well say « en construction » once. */
+const SIGNATURE_PAGE_WORDS = 300
+/** A home this short, or one of the other signs, makes a weak site. */
+const WEAK_SITE_WORDS = 300
+const WEAK_SITE_PAGES = 3
+
+const hasAny = (words: string, signatures: readonly string[]) => signatures.some((signature) => ` ${words} `.includes(` ${signature} `))
+
+/** A title that is only the domain, or a hosting welcome: nobody has written anything yet. */
+function isPlaceholderTitle(facts: HomeFacts): boolean {
+  return [facts.hostWords, `bienvenue sur ${facts.hostWords}`, `welcome to ${facts.hostWords}`, 'wordpress'].includes(facts.titleWords)
+}
+
+/** Null: a bot check hides the site. */
+export function classifySite(facts: HomeFacts): SiteClass | null {
+  if (hasAny(facts.titleWords, CHALLENGE)) return null
+  if (!facts.html || facts.status >= 400) return 'aucun'
+  const short = facts.wordCount < SIGNATURE_PAGE_WORDS
+  const forSale = facts.titleWords.includes(facts.hostWords) && /\b(?:a vendre|en vente|for sale)\b/.test(facts.titleWords)
+  if (forSale || hasAny(facts.titleWords, PARKED) || (short && hasAny(facts.words, PARKED))) return 'parking'
+  if (
+    hasAny(facts.titleWords, UNDER_CONSTRUCTION_TITLE) ||
+    facts.wordCount < EMPTY_PAGE_WORDS ||
+    (short && (isPlaceholderTitle(facts) || hasAny(facts.words, UNDER_CONSTRUCTION_TEXT)))
+  ) {
+    return 'construction'
+  }
+  if (
+    facts.wordCount < WEAK_SITE_WORDS ||
+    facts.internalPages < WEAK_SITE_PAGES ||
+    !facts.hasViewport ||
+    !facts.https ||
+    facts.title === ''
+  ) {
+    return 'faible'
+  }
+  return 'correct'
+}

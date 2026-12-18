@@ -1,12 +1,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Prospection — the back-office of the prospecting module
-// docs/cadrage-leads.md § 4.5 (P1: the daily collection; P2: the domains; the queue arrives with P5)
+// docs/cadrage-leads.md § 4.5 (P1: the daily collection; P2: the domains; P3: the prospects; the queue arrives with P5)
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // `/` of leads.<domaine> lands here (proxy.ts, lib/leads/gate.ts), behind the
 // operator's gate like every other screen of the console.
 
-import { Building2, CalendarDays, Globe, Radar } from 'lucide-react'
+import { BadgeCheck, Building2, CalendarDays, Globe, Mail, Radar, ScanSearch, Users } from 'lucide-react'
 import { EmptyState, formatDay, formatDayLong, Notice, PageHeader, StatTile } from '@/components/ui'
 import { COLLECTION_SOURCE_LABELS, COLLECTION_STATUS_LABELS, LEADS_TEXT } from '@/lib/leads/labels'
 import { excludedDetail, excludedTotal, loadLeadsOverview, type LeadsOverview } from '@/lib/leads/overview'
@@ -50,6 +50,23 @@ export default async function LeadsPage() {
               hint={LEADS_TEXT.domainsFoundHint(overview.domains.checkedCompanies)}
             />
             <StatTile label={LEADS_TEXT.domainsWithSite} value={overview.domains.withSite} icon={Globe} hint={LEADS_TEXT.domainsWithSiteHint} />
+          </div>
+
+          <div className="stats-grid">
+            <StatTile label={LEADS_TEXT.sitesRead} value={overview.prospects.sitesRead} icon={ScanSearch} hint={LEADS_TEXT.sitesReadHint} />
+            <StatTile label={LEADS_TEXT.prospects} value={overview.prospects.prospects} icon={Users} hint={LEADS_TEXT.prospectsHint} />
+            <StatTile
+              label={LEADS_TEXT.prospectsProven}
+              value={overview.prospects.proven}
+              icon={BadgeCheck}
+              hint={LEADS_TEXT.prospectsProvenHint}
+            />
+            <StatTile
+              label={LEADS_TEXT.prospectsWithEmail}
+              value={overview.prospects.withEmail}
+              icon={Mail}
+              hint={LEADS_TEXT.prospectsWithEmailHint(overview.prospects.withEmail, overview.prospects.prospects)}
+            />
           </div>
 
           {overview.collections.length === 0 ? (

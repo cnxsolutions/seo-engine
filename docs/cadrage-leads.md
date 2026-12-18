@@ -81,10 +81,10 @@ Les identifiants nomment les branches et les PR (`feat/P1-SRC-1-sirene`). État 
 
 | Id | Fonctionnalité | Source | État | Lot |
 |---|---|---|---|---|
-| QUAL-1 | Rapprocher une entreprise d'un domaine : SIREN trouvé dans les mentions légales (preuve), sinon nom + ville (indice) | R5 | ❌ | P3 |
-| QUAL-2 | Classer le site : aucun · parking · en construction · faible · correct | Crawler durci (R12) | ❌ | P3 |
-| QUAL-3 | Trouver l'adresse e-mail publiée sur le site (contact, mentions légales), sur le même domaine | R4 | ❌ | P3 |
-| QUAL-4 | Score du prospect : besoin (classe du site) × priorité de l'activité (BTP et rénovation en tête, R2b) × fraîcheur | R2b, R6 | ❌ | P3 |
+| QUAL-1 | Rapprocher une entreprise d'un domaine : SIREN trouvé dans les mentions légales (preuve), sinon nom + ville (indice) | R5 | ✅ P3 (`src/core/domain/leads/qualification.ts`). Preuve : le SIREN (ou le numéro de TVA qui le contient) annoncé comme tel sur l'accueil ou les pages mentions légales, contact, à propos, clé de contrôle vérifiée. Indice : le nom et la ville de l'entreprise sur le site, ou un .fr enregistré moins de 30 jours après la création. Un site qui déclare le SIREN d'une **autre** entreprise n'est pas le sien. Un domaine prouvé devient celui de l'entreprise, même trouvé par la liste AFNIC | P3 |
+| QUAL-2 | Classer le site : aucun · parking · en construction · faible · correct | Crawler durci (R12) | ✅ P3 (`src/core/domain/leads/site.ts`, lecture par `src/adapters/leads/site-reader.ts`, chaque nuit à 1 h 30, toujours par la garde). Classe inconnue quand robots.txt ou une vérification anti-robot cache le site. Faible : moins de 300 mots, moins de 3 pages internes, sans viewport, sans https ou sans titre. Pages des hébergeurs et des places de marché reconnues par leur titre, quel que soit leur texte caché | P3 |
+| QUAL-3 | Trouver l'adresse e-mail publiée sur le site (contact, mentions légales), sur le même domaine | R4 | ✅ P3 : une adresse au nom du site ou d'un de ses sous-domaines (jamais d'un domaine parent), une boîte générique de préférence, gardée avec sa page ; écritures masquées (`&#64;`, `%40`) décodées. Collecte minimale : l'adresse d'un domaine AFNIC qui ne déclare aucun SIREN n'est pas gardée. Une adresse sur la liste d'opposition est retirée du prospect | P3 |
+| QUAL-4 | Score du prospect : besoin (classe du site) × priorité de l'activité (BTP et rénovation en tête, R2b) × fraîcheur | R2b, R6 | ✅ P3 : score = 100 × besoin (aucun et parking 1, en construction 0,9, faible 0,7, correct 0,3, inconnu 0,5) × activité (1 pour les activités prioritaires de Paramètres, 0,6 sinon). **Écart assumé** : la fraîcheur n'entre pas dans le score, qui vieillirait chaque jour en base ; le prospect garde sa fenêtre de contact (R6), sur laquelle la file de P5 filtre | P3 |
 | QUAL-5 | Revoir à J+30 et J+60 les entreprises sans site, qui ont pu en ouvrir un depuis | — | ❌ | P3 |
 
 ### AUD — Mini-audit
@@ -210,7 +210,7 @@ les colonnes de P5. P0 crée `lead_suppressions` (031).
 | `lead_companies` | SIREN, nom, NAF et sa nomenclature, forme juridique, adresse, date de création, source. Seules les fiches diffusibles y entrent (R1) : le statut de diffusion n'y est donc pas gardé (033) |
 | `lead_collections` | Une ligne par journée lue : lues, gardées, écartées par motif, état, erreur (033) |
 | `lead_domains` | Nom de domaine, liste AFNIC où il est apparu, entreprise dont le nom l'a fait essayer, résultat DNS. Un candidat inexistant n'est pas gardé ; un domaine AFNIC qu'aucune entreprise n'a réclamé est effacé après 60 jours (034). `lead_collections` reçoit une source (Sirene, AFNIC), `lead_companies` la date où ses domaines ont été cherchés (034) |
-| `leads` | Entreprise × domaine, niveau de confiance, classe du site, adresse e-mail et page où elle a été trouvée, score, statut |
+| `leads` | Une ligne par entreprise : domaine retenu (ou aucun), niveau de rapprochement (preuve ou indice), classe du site, adresse e-mail et page où elle a été trouvée, score, fenêtre de contact (035). `lead_domains` reçoit ce que la lecture du site a trouvé — classe, SIREN déclarés, adresse et sa page —, `lead_companies` la date de sa qualification (035). Le statut arrive avec la file (P5) |
 | `lead_audits` | Constats, sujets proposés, jeton public, date de consultation |
 | `lead_messages` | E-mail rendu, statut (prêt, validé, envoyé, rebond, réponse), dates ; unicité par prospect et par étape |
 | `lead_suppressions` | Empreinte de l'adresse ou SIREN, date, motif. **Jamais purgée** |
@@ -228,6 +228,9 @@ Tables préfixées `lead_` pour séparer les données des prospects de celles de
 - **Index** sur SIREN, domaine, statut, score et dates ; toutes les listes du back-office sont paginées.
 - **Migrations** idempotentes, prouvées en local (`npm run db:local:reset -- --keep`, `npm run test:db`), appliquées à
   la main **avant** le merge de la PR qui en dépend. On régénère `db/000_baseline.sql` ensuite.
+- **Un site qui déclare deux SIREN** reste au premier qui l'a prouvé, et peut porter le prospect de l'autre. Effacer
+  la première entreprise échoue alors (`leads_domain_fkey`) au lieu de laisser un prospect sans domaine : la purge
+  de P6 retire d'abord ces prospects et remet leurs entreprises à qualifier (`db/leads.db.test.ts`).
 
 ### 4.5 Rendu et pages publiques
 
@@ -356,7 +359,7 @@ cadrage coché. La recette se fait contre le Supabase local ; quand elle lit la 
 | Chaque déploiement du démarchage redémarre aussi le moteur (~10 s) | La contrepartie assumée de l'instance unique (CLAUDE.md), comme pour tout lot du moteur |
 | Les pages publiques ouvrent une brèche dans la barrière | Deux chemins exacts, avec jeton aléatoire, sur le modèle déjà testé de l'espace client ; tests de `proxy.ts` étendus |
 | E-mail à la mauvaise entreprise (homonyme) | Preuve par le SIREN des mentions légales ; sinon validation humaine obligatoire (R5) |
-| Peu d'adresses trouvées : une entreprise de 15 jours a rarement un site | Le mesurer dès la recette de P3 ; revues à J+30 et J+60 ; courrier en P7 |
+| Peu d'adresses trouvées : une entreprise de 15 jours a rarement un site | **Confirmé** par la recette de P3 (18/12, journée réelle du 16/12, en lecture seule) : 1 150 entreprises gardées, 182 domaines candidats avec un site, 10 entreprises avec un domaine retenu (toutes sur indice), **6 adresses, soit 0,5 %**. Sur 272 sites de la liste AFNIC du 17/12, 30 déclarent un SIREN, aucun celui d'une entreprise du 16/12. Revues à J+30 et J+60 (QUAL-5) ; courrier en P7 |
 | Une source change : lien AFNIC différent à chaque fois, quota Sirene de 30 requêtes par minute | Adaptateurs isolés et testés sur des réponses enregistrées ; alerte si une collecte rend zéro ligne |
 | Le format du fichier quotidien AFNIC n'est pas documenté publiquement | ✅ Relevé le 18/12/2026 (P2) et décrit dans `src/adapters/leads/afnic.ts` ; un changement de format fait échouer la journée, nommée à l'écran, au lieu de la lire vide |
 | Ciblage lisible dans un dépôt public | Réglages en base (décision 10) |

@@ -20,7 +20,7 @@ export const LEADS_TEXT = {
   noKeyBody: 'Saisissez-la dans Paramètres, groupe Prospection : sans elle, la collecte ne lit rien.',
   onTitle: 'La collecte tourne chaque jour à 11 h',
   onBody:
-    'Elle lit les entreprises enregistrées la veille par l’Insee, garde celles qui ont l’usage d’un site, puis cherche leurs noms de domaine. Aucun e-mail ne part : la file de validation viendra ensuite.',
+    'Elle lit les entreprises enregistrées la veille par l’Insee, garde celles qui ont l’usage d’un site, puis cherche leurs noms de domaine. La nuit suivante, leurs sites sont lus et chaque entreprise devient un prospect. Aucun e-mail ne part : la file de validation viendra ensuite.',
   settingsAction: 'Ouvrir les Paramètres',
   unreadableTitle: 'Prospection illisible',
   unreadableBody: 'Les collectes n’ont pas pu être lues. Rechargez la page, puis consultez les journaux si cela persiste.',
@@ -31,6 +31,15 @@ export const LEADS_TEXT = {
   domainsFoundHint: (checked: number) => `Pour ${checked.toLocaleString('fr-FR')} entreprises vérifiées`,
   domainsWithSite: 'Dont avec un site',
   domainsWithSiteHint: 'Une adresse web répond : site, page d’attente ou parking',
+  sitesRead: 'Sites lus',
+  sitesReadHint: 'Chaque nuit, consignes des sites respectées',
+  prospects: 'Prospects',
+  prospectsHint: 'Entreprises qualifiées, hors clients',
+  prospectsProven: 'Site confirmé',
+  prospectsProvenHint: 'Il affiche leur numéro d’entreprise',
+  prospectsWithEmail: 'Adresses trouvées',
+  prospectsWithEmailHint: (withEmail: number, prospects: number) =>
+    prospects === 0 ? 'Publiées sur leur propre site' : `${Math.round((100 * withEmail) / prospects)} % des prospects`,
   collectionsTitle: 'Dernières collectes',
   collectionsSubtitle:
     'Une ligne par journée et par source : les entreprises enregistrées par l’Insee, et les .fr enregistrés chez l’AFNIC. Combien lus, combien gardés, et pourquoi les autres ne le sont pas.',
