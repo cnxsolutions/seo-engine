@@ -5,8 +5,10 @@
 //
 // Written by batches of 500 on the domain, never one request per domain.
 // Each source writes only its own columns: an AFNIC day sets `registered_on`,
-// a candidate sets `siren`, and an upsert touches only the columns it carries —
-// a candidate found again keeps the AFNIC day it appeared on, and the reverse.
+// a candidate sets `siren` — a candidate found again keeps the AFNIC day it
+// appeared on, and the reverse. A domain that already belongs to a company
+// stays its own (`lead_domains_save_candidates`, migration 036): only a proof
+// takes it over (P3).
 
 import { createServiceClient } from '@/lib/supabase'
 import type { DnsResult } from '@/src/core/domain/leads/domains'
@@ -18,12 +20,15 @@ export interface CheckedDomain {
   dns: DnsResult
 }
 
-/** A company whose domains are still to be looked for. */
-export interface UncheckedCompany {
+/** A company, as much as its domains need: the name and the town they are built from. */
+export interface CompanyName {
   siren: string
   name: string
   city: string | null
 }
+
+/** A company whose domains are still to be looked for. */
+export type UncheckedCompany = CompanyName
 
 async function upsertDomains(rows: ReadonlyArray<Record<string, string>>): Promise<void> {
   const supabase = createServiceClient()
@@ -39,10 +44,18 @@ export async function saveListedDomains(day: string, domains: readonly CheckedDo
   await upsertDomains(domains.map(({ domain, dns }) => ({ domain, registered_on: day, dns, dns_checked_at: checkedAt })))
 }
 
-/** The domains found for companies, each with the company whose name led to it. */
+/**
+ * The domains found for companies, each with the company whose name led to it.
+ * A domain already some company's stays its own: a homonym found later does
+ * not take it, and the reading of its site, made for the first, stays true.
+ */
 export async function saveCandidateDomains(domains: ReadonlyArray<CheckedDomain & { siren: string }>): Promise<void> {
-  const checkedAt = new Date().toISOString()
-  await upsertDomains(domains.map(({ domain, siren, dns }) => ({ domain, siren, dns, dns_checked_at: checkedAt })))
+  const supabase = createServiceClient()
+  for (let start = 0; start < domains.length; start += UPSERT_BATCH) {
+    const batch = domains.slice(start, start + UPSERT_BATCH).map(({ domain, siren, dns }) => ({ domain, siren, dns }))
+    const { error } = await supabase.rpc('lead_domains_save_candidates', { p_domains: batch })
+    if (error) throw new Error(`domaines non enregistrés : ${error.message}`)
+  }
 }
 
 /**

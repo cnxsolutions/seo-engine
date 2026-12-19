@@ -22,6 +22,17 @@ import { normalizeEmail, normalizeSiren } from './suppression'
 export type SiteClass = 'aucun' | 'parking' | 'construction' | 'faible' | 'correct'
 export const SITE_CLASSES: readonly SiteClass[] = ['aucun', 'parking', 'construction', 'faible', 'correct']
 
+/**
+ * No site yet, whatever the domain: what the review at J+30 and J+60 looks at
+ * again (QUAL-5). Same list as `lead_reviews_due` (migration 036).
+ */
+export const NO_SITE_CLASSES: readonly SiteClass[] = ['aucun', 'parking', 'construction']
+
+/** A real site, poor or not; false when there is none, or it could not be read. */
+export function hasSite(siteClass: SiteClass | null): boolean {
+  return siteClass !== null && !NO_SITE_CLASSES.includes(siteClass)
+}
+
 // ─── Visible text ────────────────────────────────────────────────────────────
 
 /** The text a visitor reads: no script, style or comment, entities decoded. */

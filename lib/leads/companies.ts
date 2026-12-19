@@ -9,6 +9,7 @@
 
 import { createServiceClient } from '@/lib/supabase'
 import type { CreatedCompany } from '@/src/core/domain/leads/intake'
+import type { CompanyName } from './domains'
 
 /** § 4.4: « upsert de 500 lignes sur le SIREN ». */
 export const UPSERT_BATCH = 500
@@ -63,4 +64,27 @@ export async function countCompanies(): Promise<number> {
     .select('id', { count: 'exact', head: true })
   if (error) throw new Error(`entreprises illisibles : ${error.message}`)
   return count ?? 0
+}
+
+/**
+ * The companies to review on `today` (QUAL-5), by SIREN after `after`: still
+ * without a site, 30 then 60 days after their creation. The rule is the SQL
+ * function's (`lead_reviews_due`, migration 036), which sends 1,000 at most.
+ */
+export async function companiesDueForReview(today: string, after: string | null, limit: number): Promise<CompanyName[]> {
+  const { data, error } = await createServiceClient().rpc('lead_reviews_due', { p_today: today, p_after: after, p_limit: limit })
+  if (error) throw new Error(`entreprises à revoir illisibles : ${error.message}`)
+  return (data ?? []) as CompanyName[]
+}
+
+/**
+ * Dates the review of these companies, gives back to the night's reading
+ * their domains that showed no site, and sends them back to qualification.
+ * Returns how many domains are to be read again.
+ */
+export async function markCompaniesReviewed(sirens: readonly string[], today: string): Promise<number> {
+  if (sirens.length === 0) return 0
+  const { data, error } = await createServiceClient().rpc('lead_review_companies', { p_sirens: sirens, p_today: today })
+  if (error) throw new Error(`revue non enregistrée : ${error.message}`)
+  return typeof data === 'number' ? data : 0
 }

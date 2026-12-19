@@ -37,7 +37,8 @@ ce qu'exige le régime de la prospection entre professionnels.
 - Lecture des sites mesurée (P3) : l'accueil et trois pages au plus (mentions légales, contact, à propos), sous un nom
   de robot qui renvoie à cnx-solutions.fr (`CNXBot`), en respectant `robots.txt` ; un site fermé par `robots.txt` ou par
   une vérification anti-robot n'est pas lu. Une seule adresse gardée par site, de préférence une boîte générique
-  (contact, accueil), et seulement au nom du site lui-même.
+  (contact, accueil), et seulement au nom du site lui-même. Une entreprise sans site à sa première lecture est revue
+  deux fois, un et deux mois après sa création (P3c), puis plus jamais.
 - Aucun suivi d'ouverture (pixel), conformément à la recommandation de la CNIL du 14/04/2026.
 
 **3. Les droits des personnes l'emportent-ils ?** Non, au vu des garanties :
