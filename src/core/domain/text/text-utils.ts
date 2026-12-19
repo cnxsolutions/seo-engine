@@ -49,6 +49,28 @@ export function stripHtmlToText(html: string): string {
     .trim()
 }
 
+/**
+ * The named entities a French page actually uses, and every numeric one.
+ * WordPress writes the dash of « Logiciel madrasa – DARSEO » as `&#8211;`: left
+ * encoded, the keyword extraction read « madrasa 8211 darseo », then glued the
+ * brand to the keyword.
+ */
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  nbsp: ' ', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', commat: '@',
+  ndash: '–', mdash: '—', hellip: '…', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', middot: '·', bull: '•',
+  eacute: 'é', egrave: 'è', ecirc: 'ê', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï',
+}
+
+export function decodeHtmlEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, body: string) => {
+    if (body[0] === '#') {
+      const code = body[1] === 'x' || body[1] === 'X' ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10)
+      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : ' '
+    }
+    return NAMED_ENTITIES[body.toLowerCase()] ?? entity
+  })
+}
+
 /** A heading with its level, as opposed to a bare string of heading text. */
 export interface HeadingNode {
   level: number

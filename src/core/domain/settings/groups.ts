@@ -68,6 +68,7 @@ export const SETTING_GROUPS: Readonly<Record<SettingGroupId, SettingGroup>> = {
     fields: [
       { key: 'enabled', kind: 'boolean', required: false },
       { key: 'sireneKey', kind: 'secret', required: true },
+      { key: 'priorityActivities', kind: 'text', required: false },
     ],
   },
 }

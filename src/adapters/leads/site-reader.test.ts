@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest'
+import type { GuardedFetchOptions, GuardedResponse } from '@/src/adapters/infrastructure/http/guarded-fetch'
+import { BlockedRequestError } from '@/src/adapters/infrastructure/http/guarded-fetch'
+import { READER_USER_AGENT, readSite, type SiteReaderDeps } from './site-reader'
+
+// The network of these tests: a URL answers what the table says; anything else
+// is a connection that never answers. Each request is recorded.
+
+type Answer = Partial<GuardedResponse> | Error
+
+function network(table: Record<string, Answer>, clock: { now: number } = { now: 0 }) {
+  const asked: string[] = []
+  const deps: SiteReaderDeps = {
+    fetch: async (url: string, options: GuardedFetchOptions) => {
+      asked.push(url)
+      expect(options.userAgent).toBe(READER_USER_AGENT)
+      const answer = table[url]
+      if (answer === undefined) throw new Error('ECONNREFUSED')
+      if (answer instanceof Error) throw answer
+      return { url, status: 200, contentType: 'text/html; charset=utf-8', body: '', truncated: false, ...answer }
+    },
+    now: () => clock.now,
+  }
+  return { deps, asked }
+}
+
+const words = (count: number) => Array.from({ length: count }, (_, i) => `mot${i}`).join(' ')
+const HOME = `<title>Plomberie Dulac à Troyes</title><meta name="viewport" content="width=device-width">
+  <a href="/realisations">Réalisations</a><a href="/services">Services</a><a href="/zones">Zones</a>
+  <a href="/contact">Contact</a><a href="/mentions-legales">Mentions légales</a>
+  <p>Plomberie Dulac, votre plombier à Troyes. ${words(400)}</p>`
+const LEGAL = '<p>Plomberie Dulac SARL — SIREN 912 345 675 — contact&#64;plomberie-dulac.fr — hébergeur : webmaster@hebergeur.com</p>'
+const ROBOTS_OPEN = { status: 200, contentType: 'text/plain', body: 'User-agent: *\nDisallow: /wp-admin/' }
+
+describe('readSite', () => {
+  it('lit l accueil puis les mentions legales, et s arrete des qu il tient un SIREN et une adresse', async () => {
+    const { deps, asked } = network({
+      'https://plomberie-dulac.fr/robots.txt': ROBOTS_OPEN,
+      'https://plomberie-dulac.fr/': { body: HOME },
+      'https://plomberie-dulac.fr/mentions-legales': { body: LEGAL },
+      'https://plomberie-dulac.fr/contact': { body: '<p>jean@plomberie-dulac.fr</p>' },
+    })
+    const reading = await readSite('plomberie-dulac.fr', { name: 'PLOMBERIE DULAC', city: 'TROYES' }, deps)
+    expect(reading).toEqual({
+      siteClass: 'correct',
+      siteUrl: 'https://plomberie-dulac.fr/',
+      sirensFound: ['912345675'],
+      email: { email: 'contact@plomberie-dulac.fr', page: 'https://plomberie-dulac.fr/mentions-legales' },
+      nameSeen: true,
+    })
+    expect(asked).not.toContain('https://plomberie-dulac.fr/contact')
+  })
+
+  it('sans entreprise donnee, ne dit rien du nom', async () => {
+    const { deps } = network({ 'https://plomberie-dulac.fr/robots.txt': ROBOTS_OPEN, 'https://plomberie-dulac.fr/': { body: HOME } })
+    expect((await readSite('plomberie-dulac.fr', null, deps)).nameSeen).toBeNull()
+  })
+
+  it('passe en http quand https ne repond pas du tout', async () => {
+    const { deps } = network({ 'http://dulac.fr/robots.txt': { status: 404 }, 'http://dulac.fr/': { body: '<p>Bonjour</p>' } })
+    expect(await readSite('dulac.fr', null, deps)).toMatchObject({ siteClass: 'construction', siteUrl: 'http://dulac.fr/' })
+  })
+
+  it('rien ne repond, ou la garde refuse l adresse : aucun site', async () => {
+    expect(await readSite('dulac.fr', null, network({}).deps)).toMatchObject({ siteClass: 'aucun', siteUrl: null })
+    const blocked = network({
+      'https://interne.fr/robots.txt': new BlockedRequestError('adresse interne', 'address'),
+      'http://interne.fr/robots.txt': new BlockedRequestError('adresse interne', 'address'),
+    })
+    expect(await readSite('interne.fr', null, blocked.deps)).toMatchObject({ siteClass: 'aucun' })
+    expect(blocked.asked).toEqual(['https://interne.fr/robots.txt', 'http://interne.fr/robots.txt'])
+  })
+
+  it('robots.txt ferme le site, ou ne peut pas etre servi : on ne lit pas l accueil', async () => {
+    for (const robots of [{ status: 200, contentType: 'text/plain', body: 'User-agent: *\nDisallow: /' }, { status: 503 }]) {
+      const { deps, asked } = network({ 'https://dulac.fr/robots.txt': robots, 'https://dulac.fr/': { body: HOME } })
+      expect(await readSite('dulac.fr', null, deps)).toMatchObject({ siteClass: null })
+      expect(asked).toEqual(['https://dulac.fr/robots.txt'])
+    }
+  })
+
+  it('ne lit pas une page que robots.txt ferme', async () => {
+    const { deps, asked } = network({
+      'https://plomberie-dulac.fr/robots.txt': { status: 200, contentType: 'text/plain', body: 'User-agent: CNXBot\nDisallow: /mentions-legales' },
+      'https://plomberie-dulac.fr/': { body: HOME },
+      'https://plomberie-dulac.fr/mentions-legales': { body: LEGAL },
+      'https://plomberie-dulac.fr/contact': { body: '<p>jean@plomberie-dulac.fr</p>' },
+    })
+    const reading = await readSite('plomberie-dulac.fr', null, deps)
+    expect(asked).not.toContain('https://plomberie-dulac.fr/mentions-legales')
+    expect(reading).toMatchObject({ sirensFound: [], email: { email: 'jean@plomberie-dulac.fr' } })
+  })
+
+  it('un domaine qui renvoie vers une place de marche est parque, vers un reseau social n a pas de site', async () => {
+    const forSale = network({ 'https://dulac.fr/robots.txt': { status: 404 }, 'https://dulac.fr/': { url: 'https://forsale.godaddy.com/dulac.fr' } })
+    expect(await readSite('dulac.fr', null, forSale.deps)).toMatchObject({ siteClass: 'parking', siteUrl: 'https://forsale.godaddy.com/dulac.fr' })
+    const social = network({ 'https://dulac.fr/robots.txt': { status: 404 }, 'https://dulac.fr/': { url: 'https://www.facebook.com/plomberiedulac' } })
+    expect(await readSite('dulac.fr', null, social.deps)).toMatchObject({ siteClass: 'aucun', siteUrl: 'https://www.facebook.com/plomberiedulac' })
+  })
+
+  it('une page parquee ne fait lire aucune autre page', async () => {
+    const { deps, asked } = network({
+      'https://dulac.fr/robots.txt': { status: 404 },
+      'https://dulac.fr/': { body: '<title>Parked Domain name on Hostinger DNS system</title><a href="/contact">Contact</a>' },
+    })
+    expect(await readSite('dulac.fr', null, deps)).toMatchObject({ siteClass: 'parking' })
+    expect(asked).toEqual(['https://dulac.fr/robots.txt', 'https://dulac.fr/'])
+  })
+
+  it('passe le temps alloue au domaine, ne demande plus rien', async () => {
+    const clock = { now: 0 }
+    const { deps, asked } = network(
+      {
+        'https://plomberie-dulac.fr/robots.txt': ROBOTS_OPEN,
+        'https://plomberie-dulac.fr/': { body: HOME },
+        'https://plomberie-dulac.fr/mentions-legales': { body: LEGAL },
+      },
+      clock,
+    )
+    const slowDeps: SiteReaderDeps = {
+      ...deps,
+      fetch: async (url, options) => {
+        const response = await deps.fetch(url, options)
+        clock.now += 20_000
+        return response
+      },
+    }
+    await readSite('plomberie-dulac.fr', null, slowDeps)
+    expect(asked).toEqual(['https://plomberie-dulac.fr/robots.txt', 'https://plomberie-dulac.fr/'])
+  })
+})

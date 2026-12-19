@@ -1,0 +1,154 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Prospecting — what the reading of each site found (migration 035)
+// docs/cadrage-leads.md QUAL-1 to QUAL-3 (P3)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// The night's reading writes its results by batches, through one SQL function
+// (`lead_domains_save_readings`): an upsert could not leave the other columns
+// of a domain alone. The qualification then reads them back per company.
+//
+// R14: an error carries the database's message, never an address.
+
+import { createServiceClient } from '@/lib/supabase'
+import type { DnsResult } from '@/src/core/domain/leads/domains'
+import type { DomainReading } from '@/src/core/domain/leads/qualification'
+import type { SiteClass } from '@/src/core/domain/leads/site'
+import { UPSERT_BATCH } from './companies'
+import { readPaged } from './paged'
+
+interface CompanyRef {
+  name: string
+  city: string | null
+}
+
+/** A domain whose site is still to be read, with the company its name was tried for. */
+export interface UnreadDomain {
+  domain: string
+  company: CompanyRef | null
+}
+
+/** What the reading of one site found, as it is stored. */
+export interface StoredSiteReading {
+  domain: string
+  siteClass: SiteClass | null
+  siteUrl: string | null
+  sirensFound: readonly string[]
+  email: string | null
+  emailPage: string | null
+  nameSeen: boolean | null
+}
+
+/** A domain as the qualification sees it: its reading, and the company it belongs to. */
+export type OwnedReading = DomainReading & { siren: string | null }
+
+/** Past any real need: a whole day of domains is ~5,000. */
+const NO_LIMIT = 1_000_000
+
+/**
+ * The domains with a web address not read yet, up to `limit`: the companies'
+ * candidates first, oldest first — they make prospects —, then AFNIC's, the
+ * most recent day first.
+ */
+export async function unreadDomains(limit: number): Promise<UnreadDomain[]> {
+  const supabase = createServiceClient()
+  const candidates = await readPaged<{ domain: string; lead_companies: CompanyRef | CompanyRef[] | null }>(limit, 'domaines', (from, to) =>
+    supabase
+      .from('lead_domains')
+      .select('domain,lead_companies!lead_domains_siren_fkey(name,city)')
+      .eq('dns', 'web')
+      .is('read_at', null)
+      .not('siren', 'is', null)
+      .order('created_at', { ascending: true })
+      .order('domain', { ascending: true })
+      .range(from, to),
+  )
+  const listed =
+    candidates.length < limit
+      ? await readPaged<{ domain: string }>(limit - candidates.length, 'domaines', (from, to) =>
+          supabase
+            .from('lead_domains')
+            .select('domain')
+            .eq('dns', 'web')
+            .is('read_at', null)
+            .is('siren', null)
+            .order('registered_on', { ascending: false })
+            .order('domain', { ascending: true })
+            .range(from, to),
+        )
+      : []
+  return [
+    // One company per domain: PostgREST sends it as an object, the untyped client calls it a list.
+    ...candidates.map((row) => ({ domain: row.domain, company: Array.isArray(row.lead_companies) ? (row.lead_companies[0] ?? null) : row.lead_companies })),
+    ...listed.map((row) => ({ domain: row.domain, company: null })),
+  ]
+}
+
+/** Records the readings, and sends back to qualification any company a site just declared. */
+export async function saveReadings(readings: readonly StoredSiteReading[]): Promise<void> {
+  const supabase = createServiceClient()
+  for (let start = 0; start < readings.length; start += UPSERT_BATCH) {
+    const batch = readings.slice(start, start + UPSERT_BATCH).map((reading) => ({
+      domain: reading.domain,
+      site_class: reading.siteClass,
+      site_url: reading.siteUrl,
+      sirens_found: reading.sirensFound,
+      email: reading.email,
+      email_page: reading.emailPage,
+      name_seen: reading.nameSeen,
+    }))
+    const { error } = await supabase.rpc('lead_domains_save_readings', { p_readings: batch })
+    if (error) throw new Error(`lectures non enregistrées : ${error.message}`)
+  }
+}
+
+interface ReadingRow {
+  domain: string
+  siren: string | null
+  dns: DnsResult
+  registered_on: string | null
+  read_at: string | null
+  site_class: SiteClass | null
+  site_url: string | null
+  sirens_found: string[] | null
+  email: string | null
+  email_page: string | null
+  name_seen: boolean | null
+}
+
+const READING_COLUMNS = 'domain,siren,dns,registered_on,read_at,site_class,site_url,sirens_found,email,email_page,name_seen'
+
+/** Every domain that may be one of these companies': the ones tried for them, and the sites that declare their SIREN. */
+export async function readingsFor(sirens: readonly string[]): Promise<OwnedReading[]> {
+  if (sirens.length === 0) return []
+  const supabase = createServiceClient()
+  const [owned, declaring] = await Promise.all([
+    readPaged<ReadingRow>(NO_LIMIT, 'domaines', (from, to) =>
+      supabase.from('lead_domains').select(READING_COLUMNS).in('siren', sirens).order('domain', { ascending: true }).range(from, to),
+    ),
+    readPaged<ReadingRow>(NO_LIMIT, 'domaines', (from, to) =>
+      supabase
+        .from('lead_domains')
+        .select(READING_COLUMNS)
+        .overlaps('sirens_found', sirens)
+        .order('domain', { ascending: true })
+        .range(from, to),
+    ),
+  ])
+  const byDomain = new Map<string, OwnedReading>()
+  for (const row of [...owned, ...declaring]) {
+    byDomain.set(row.domain, {
+      domain: row.domain,
+      siren: row.siren,
+      dns: row.dns,
+      registeredOn: row.registered_on,
+      readAt: row.read_at,
+      siteClass: row.site_class,
+      siteUrl: row.site_url,
+      sirensFound: row.sirens_found ?? [],
+      email: row.email,
+      emailPage: row.email_page,
+      nameSeen: row.name_seen,
+    })
+  }
+  return [...byDomain.values()]
+}

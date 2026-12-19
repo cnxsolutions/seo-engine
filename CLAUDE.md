@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 079 tests (169 fichiers), tous verts
+npm test             # Vitest          — 2 152 tests (175 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -114,7 +114,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `034`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `035`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`).
@@ -241,8 +241,13 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   passage : la liste AFNIC des .fr de la veille, et les domaines que le nom de
   chaque entreprise gardee suggere, tous verifies dans le DNS. Un domaine
   candidat n'est qu'un indice : seul le SIREN lu sur le site prouve (R5, P3).
-  Rien n'ouvre encore de connexion vers un domaine : ce sera derriere la garde
-  reseau.
+- **La qualification** (P3, `lib/leads/qualify.ts`) tourne chaque nuit a 1 h 30,
+  sous le meme interrupteur : elle lit les sites trouves (`CNXBot`, robots.txt
+  respecte, accueil et trois pages au plus, toujours par la garde reseau), les
+  classe, puis ecrit **un prospect par entreprise** (`leads`) : domaine retenu,
+  preuve ou indice, adresse publiee et sa page, score, fenetre de contact (R6).
+  Une lecture qui peut depasser 1 000 lignes passe par `readPaged`
+  (`lib/leads/paged.ts`) : l'API de Supabase coupe en silence au-dela.
 - **La garde reseau** (R12, `src/adapters/infrastructure/http/guarded-fetch.ts`) :
   toute lecture d'un site qu'on n'a pas choisi passe par `guardedFetch`, **jamais**
   par `fetch`. Elle refuse les adresses internes au moment meme de la connexion

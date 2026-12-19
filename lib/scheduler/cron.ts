@@ -48,6 +48,7 @@ import { followProduction } from '@/lib/keyword-requests/progress'
 import { sendDueEmails } from '@/lib/email/send-due'
 import { collectCreations } from '@/lib/leads/collect'
 import { collectDomains } from '@/lib/leads/collect-domains'
+import { qualifyProspects } from '@/lib/leads/qualify'
 import {
   claimEditorialSlot,
   claimGenerationForPublishing,
@@ -355,6 +356,21 @@ export function initScheduler(): void {
     })
   })
 
+  // Prospection : la qualification, chaque nuit a 1 h 30 (docs/cadrage-leads.md P3)
+  //
+  // La nuit, comme le veut le § 4.6 : elle lit les sites des prospects (jusqu'a
+  // 10 000, seize a la fois, a travers la garde reseau R12) puis calcule un
+  // prospect par entreprise. Apres minuit et avant les taches de 3 h 30, 4 h et
+  // 5 h, qui tirent sur Google. Sans effet tant que Parametres > Prospection
+  // n'est pas coche ; ses erreurs restent dans sa tache.
+  cron.schedule('30 1 * * *', async () => {
+    await runWithConcurrencyControl('leadsQualify', async () => {
+      await runQualification().catch((error) =>
+        log('ERROR', 'leadsQualify', 'Lead qualification failed', undefined, error instanceof Error ? error : new Error(String(error)))
+      )
+    })
+  })
+
   // Cleanup old logs - daily
   cron.schedule('0 0 * * *', () => {
     cleanupOldLogs()
@@ -399,6 +415,23 @@ async function runDomainCollection(): Promise<void> {
     log('WARN', 'leadsCollect', 'Company domains not checked', { reason: outcome.candidates.message })
   }
   if (outcome.purge.status === 'failed') log('WARN', 'leadsCollect', 'Domain purge failed', { reason: outcome.purge.message })
+}
+
+async function runQualification(): Promise<void> {
+  const outcome = await qualifyProspects()
+  if (outcome.status === 'off') return
+  if (outcome.reading.status === 'done') {
+    const { read, classes, withSiren, withEmail } = outcome.reading
+    log('INFO', 'leadsQualify', 'Sites read', { read, ...classes, withSiren, withEmail })
+  } else {
+    log('WARN', 'leadsQualify', 'Site reading stopped', { read: outcome.reading.read, reason: outcome.reading.message })
+  }
+  if (outcome.qualifying.status === 'done') {
+    const { prospects, proven, hinted, withEmail, clients, opposed, waiting } = outcome.qualifying
+    log('INFO', 'leadsQualify', 'Prospects qualified', { prospects, proven, hinted, withEmail, clients, opposed, waiting })
+  } else {
+    log('WARN', 'leadsQualify', 'Prospects not qualified', { reason: outcome.qualifying.message })
+  }
 }
 
 // ─── Concurrency Control ────────────────────────────────────────────────────────
