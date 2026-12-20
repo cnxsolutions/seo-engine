@@ -169,6 +169,40 @@ describe('adresse de la prospection (leads.<domaine>)', () => {
     expect(passesThrough(await proxy(onLeads(path, { method: 'POST' })))).toBe(true)
   })
 
+  it('sert ces pages avec une CSP a nonce, la meme pour Next et pour le navigateur, et sans referent ni indexation', async () => {
+    const response = await proxy(onLeads(`/a/${TOKEN}`))
+    const csp = response.headers.get('content-security-policy') ?? ''
+    expect(csp).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/)
+    expect(csp).toContain("frame-ancestors 'none'")
+    expect(csp).not.toContain('unsafe-inline')
+    // Next lit le nonce dans l'en-tete de la REQUETE.
+    expect(response.headers.get('x-middleware-request-content-security-policy')).toBe(csp)
+    expect(response.headers.get('referrer-policy')).toBe('no-referrer')
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+    const again = await proxy(onLeads(`/a/${TOKEN}`))
+    expect(again.headers.get('content-security-policy')).not.toBe(csp)
+  })
+
+  it('ouvre la politique de confidentialite des prospects sur cette adresse seulement', async () => {
+    for (const path of ['/confidentialite', '/confidentialite/']) {
+      expect(passesThrough(await proxy(onLeads(path))), path).toBe(true)
+    }
+    for (const path of ['/confidentialite/x', '/confidentialites', '/confidentialite.json']) {
+      expect((await proxy(onLeads(path))).status, path).toBe(401)
+    }
+    expect((await proxy(request('/confidentialite'))).status).toBe(401)
+  })
+
+  it('compte ces pages par adresse IP', async () => {
+    const from = (ip: string) => onLeads(`/a/${TOKEN}`, { headers: { 'x-real-ip': ip } })
+    for (let i = 0; i < 30; i++) expect(passesThrough(await proxy(from('203.0.113.9')))).toBe(true)
+    const refused = await proxy(from('203.0.113.9'))
+    expect(refused.status).toBe(429)
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect(passesThrough(await proxy(from('203.0.113.10')))).toBe(true)
+  })
+
   it('reste fermee sans secret configure, pages publiques comprises', async () => {
     vi.stubEnv('APP_ACCESS_SECRET', '')
     expect((await proxy(onLeads(`/a/${TOKEN}`))).status).toBe(503)

@@ -21,6 +21,14 @@
 //
 // Each of these pages answers 404 for a token it does not know: the token is
 // what opens them, the path alone opens nothing.
+//
+// One more page opens on that name, without a token: the prospects' privacy
+// policy (`/confidentialite`, P4), which the first e-mail links to (R8).
+//
+// Every public page of that name goes out with strict headers (§ 4.5): a CSP
+// that runs no script but the framework's own, carried by a nonce drawn per
+// request; no framing, no sniffing, no referrer (the token is in the URL), no
+// indexing. The proxy also counts them per IP.
 
 /** The first label of the name the module is served on: leads.<domaine>, leads.localhost in dev. */
 const LEADS_LABEL = 'leads'
@@ -44,3 +52,42 @@ export function isPublicLeadPath(pathname: string): boolean {
 
 /** Where `/` of the prospecting name leads, once the operator is through the gate. */
 export const LEADS_HOME = '/leads'
+
+/** The prospects' privacy policy: public on the prospecting name, no token. */
+export const LEADS_PRIVACY_PATH = '/confidentialite'
+
+export function isLeadsPrivacyPath(pathname: string): boolean {
+  return pathname === LEADS_PRIVACY_PATH || pathname === `${LEADS_PRIVACY_PATH}/`
+}
+
+/** Public pages per IP and per minute: a prospect opens one or two, a scanner of tokens many. */
+export const PUBLIC_LEAD_PAGES = { limit: 30, windowMs: 60_000 } as const
+
+/**
+ * The Content-Security-Policy of a public page. Next reads the nonce from the
+ * request's copy of this header and puts it on its own scripts; nothing else
+ * runs. `development` adds what React's dev build needs (eval), never shipped.
+ */
+export function publicPageCsp(nonce: string, development = false): string {
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${development ? " 'unsafe-eval'" : ''}`,
+    `style-src 'self' 'nonce-${nonce}'`,
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ')
+}
+
+/** The other headers of a public page, besides its CSP. */
+export const PUBLIC_PAGE_HEADERS: Readonly<Record<string, string>> = {
+  'Cache-Control': 'private, no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'X-Robots-Tag': 'noindex, nofollow',
+}

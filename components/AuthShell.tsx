@@ -14,9 +14,11 @@ interface AuthShellProps {
   title: string
   intro?: React.ReactNode
   children?: React.ReactNode
+  /** The privacy policy the footer links to: the prospects' one on their pages (P4). */
+  privacyHref?: string
 }
 
-export function AuthShell({ eyebrow, title, intro, children }: AuthShellProps) {
+export function AuthShell({ eyebrow, title, intro, children, privacyHref = PRIVACY_URL }: AuthShellProps) {
   return (
     <main id="contenu" className="auth-shell">
       <div className="auth-shell__inner">
@@ -32,7 +34,7 @@ export function AuthShell({ eyebrow, title, intro, children }: AuthShellProps) {
         <p className="auth-shell__footer">
           Une question ? <a href={`mailto:${CLIENT_SUPPORT_EMAIL}`}>{CLIENT_SUPPORT_EMAIL}</a>
           {' · '}
-          <a href={PRIVACY_URL}>Confidentialité</a>
+          <a href={privacyHref}>Confidentialité</a>
         </p>
       </div>
     </main>

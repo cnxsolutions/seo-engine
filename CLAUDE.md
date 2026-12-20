@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 161 tests (176 fichiers), tous verts
+npm test             # Vitest          — 2 201 tests (182 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -53,7 +53,7 @@ La base de developpement est un **Supabase local** (Docker Desktop doit tourner)
 ```bash
 npm run db:local:start   # API :54321 · Postgres :54322 · Studio :54323 · Mailpit :54324
 npm run db:local:reset   # baseline + migrations + demonstration (sites fictifs, campagnes inactives)
-npm run test:db          # tests d'integration *.db.test.ts (105) — rejoues en CI dans le job « base »
+npm run test:db          # tests d'integration *.db.test.ts (162) — rejoues en CI dans le job « base »
 ```
 
 `.env.local` pointe sur cette base ; il ne contient **aucun** acces a la
@@ -114,7 +114,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `036`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `037`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`).
@@ -230,8 +230,13 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
 - **`proxy.ts` aiguille par le nom** (`lib/leads/gate.ts`) : sur leads.<domaine>,
   `/` mene a `/leads`, derriere le secret. Seuls trois chemins a jeton s'ouvrent
   sans lui, et seulement sur ce nom : `/a/<jeton>`, `/desinscription/<jeton>`,
-  `/api/leads/desinscription/<jeton>`. Toute nouvelle page publique s'ajoute a
-  la regle **et** a `proxy.test.ts`, avec un chemin voisin qui doit rester ferme.
+  `/api/leads/desinscription/<jeton>` ; plus `/confidentialite`, la politique
+  des prospects. Toute nouvelle page publique s'ajoute a la regle **et** a
+  `proxy.test.ts`, avec un chemin voisin qui doit rester ferme. Ces pages
+  partent avec une CSP a nonce tire par requete (Next le lit dans l'en-tete de
+  la requete), sans referent ni indexation, comptees par IP ; elles sont donc
+  rendues a la demande (`force-dynamic`), jamais statiques : une page
+  prerendue n'aurait pas le nonce.
 - **La collecte** (P1, `lib/leads/collect.ts`) tourne chaque jour a 11 h : elle lit
   dans Sirene les entreprises traitees la veille, les passe aux regles d'entree
   (`src/core/domain/leads/intake.ts`) et ne garde que celles-la. Rien ne tourne
@@ -253,12 +258,21 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   preuve par le SIREN le reprend.
   Une lecture qui peut depasser 1 000 lignes passe par `readPaged`
   (`lib/leads/paged.ts`) : l'API de Supabase coupe en silence au-dela.
+- **Le mini-audit** (P4, `lib/leads/audits.ts`) suit la qualification, la meme
+  nuit : chaque prospect joignable (une adresse, une fenetre pas passee) recoit
+  l'audit de son site, FIGE dans `lead_audits` avec deux jetons de 256 bits (la
+  page, la desinscription), qui ne changent jamais. La page `/a/<jeton>` montre
+  cet audit, jamais un nouveau crawl. L'e-mail (`lib/leads/email.ts`) refuse de
+  se rendre sans ses trois mentions (R8) ; une desinscription met l'empreinte
+  de l'adresse et le SIREN sur la liste d'opposition et efface l'adresse sur-le-
+  champ (`lib/leads/audit-pages.ts`, seule porte des pages publiques vers la base).
 - **La garde reseau** (R12, `src/adapters/infrastructure/http/guarded-fetch.ts`) :
   toute lecture d'un site qu'on n'a pas choisi passe par `guardedFetch`, **jamais**
   par `fetch`. Elle refuse les adresses internes au moment meme de la connexion
   (un nom dont une seule adresse est interne est refuse en entier), reverifie
   chaque redirection, n'accepte que http(s) sur 80 et 443, et plafonne duree et
-  taille. Le `crawler.ts` du moteur ne passe pas encore par elle (AUD-1, P4).
+  taille. Le `crawler.ts` du moteur passe aussi par elle depuis P4 (AUD-1) :
+  concurrents d'une SERP, sites clients et prospects.
 - **La liste d'opposition** (`lead_suppressions`, `lib/leads/suppressions.ts`) est
   lue avant toute collecte et juste avant tout envoi. Elle ne garde que
   l'empreinte d'une adresse ou un SIREN, et ne se purge jamais.

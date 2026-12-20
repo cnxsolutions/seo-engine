@@ -40,6 +40,10 @@ export const LEADS_TEXT = {
   prospectsWithEmail: 'Adresses trouvées',
   prospectsWithEmailHint: (withEmail: number, prospects: number) =>
     prospects === 0 ? 'Publiées sur leur propre site' : `${Math.round((100 * withEmail) / prospects)} % des prospects`,
+  audits: 'Audits prêts',
+  auditsHint: 'Le site de chaque prospect joignable, lu la nuit',
+  opposed: 'Désinscriptions',
+  opposedHint: 'Définitives : plus aucun message',
   collectionsTitle: 'Dernières collectes',
   collectionsSubtitle:
     'Une ligne par journée et par source : les entreprises enregistrées par l’Insee, et les .fr enregistrés chez l’AFNIC. Combien lus, combien gardés, et pourquoi les autres ne le sont pas.',

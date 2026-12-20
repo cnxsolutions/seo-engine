@@ -1,0 +1,206 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   The prospect's audit — docs/design.md § 9.7 (P4).
+   Mobile first, 375 px; tokens only (components/tokens.css); the hero register
+   of the status pages (app/(espace)/espace.css .auth-shell), a column of cards.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+.prospect {
+  min-height: 100dvh;
+  padding: var(--space-6) var(--space-4) var(--space-8);
+  background:
+    radial-gradient(120% 90% at 20% 0%, var(--hero-2) 0%, var(--hero-1) 60%),
+    linear-gradient(140deg, var(--hero-1) 0%, var(--hero-3) 100%);
+  color: var(--hero-ink);
+}
+
+.prospect__inner {
+  width: 100%;
+  max-width: 36rem;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.prospect__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-md);
+}
+
+.prospect__card {
+  background: var(--surface-card);
+  color: var(--ink-primary);
+  border-radius: var(--radius-2xl);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-lg);
+}
+
+.prospect__title {
+  margin: var(--space-2) 0 var(--space-1);
+  font-family: var(--font-display);
+  font-size: var(--fs-2xl);
+  font-weight: 800;
+  letter-spacing: var(--ls-title);
+  line-height: var(--lh-tight);
+  overflow-wrap: anywhere;
+}
+
+.prospect__lede {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.prospect__meta,
+.prospect__text {
+  margin: 0 0 var(--space-3);
+  color: var(--ink-secondary);
+  line-height: var(--lh-normal);
+}
+
+.prospect__summary {
+  margin: 0;
+  font-weight: 600;
+}
+
+.prospect__heading {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: var(--lh-snug);
+}
+
+.prospect__card--action .prospect__text {
+  margin-bottom: var(--space-4);
+}
+
+/* ═══ The findings ═════════════════════════════════════════════════════════ */
+
+.prospect-findings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.prospect-finding {
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  border-left: 4px solid var(--status-neutral-text);
+  background: var(--status-neutral-wash);
+}
+
+.prospect-finding--bad {
+  border-left-color: var(--status-critical);
+  background: var(--status-critical-wash);
+}
+
+.prospect-finding--warn {
+  border-left-color: var(--status-warning);
+  background: var(--status-warning-wash);
+}
+
+.prospect-finding--ok {
+  border-left-color: var(--status-good);
+  background: var(--status-good-wash);
+}
+
+.prospect-finding__verdict {
+  display: inline-block;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: var(--ls-eyebrow);
+  text-transform: uppercase;
+}
+
+.prospect-finding--bad .prospect-finding__verdict {
+  color: var(--status-critical-text);
+}
+
+.prospect-finding--warn .prospect-finding__verdict {
+  color: var(--status-warning-text);
+}
+
+.prospect-finding--ok .prospect-finding__verdict {
+  color: var(--status-good-text);
+}
+
+.prospect-finding__title {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  line-height: var(--lh-snug);
+}
+
+.prospect-finding__detail {
+  margin: var(--space-2) 0 0;
+  color: var(--ink-secondary);
+  line-height: var(--lh-normal);
+}
+
+/* ═══ The pages we would write ═════════════════════════════════════════════ */
+
+.prospect-subjects {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-weight: 600;
+  line-height: var(--lh-snug);
+}
+
+/* ═══ Foot ═════════════════════════════════════════════════════════════════ */
+
+.prospect__footer {
+  text-align: center;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--hero-ink-muted);
+}
+
+.prospect__footer p {
+  margin: 0 0 var(--space-2);
+}
+
+.prospect__footer a {
+  color: var(--hero-ink);
+  text-underline-offset: 3px;
+}
+
+.prospect-policy h2 {
+  margin: var(--space-5) 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.prospect-policy p,
+.prospect-policy li {
+  color: var(--ink-secondary);
+  line-height: var(--lh-normal);
+}
+
+.prospect-policy ul {
+  padding-left: var(--space-5);
+}
+
+@media (min-width: 48rem) {
+  .prospect {
+    padding-top: var(--space-10);
+  }
+
+  .prospect__card {
+    padding: var(--space-6);
+  }
+}

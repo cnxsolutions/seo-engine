@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GuardedFetchOptions, GuardedResponse } from '@/src/adapters/infrastructure/http/guarded-fetch'
 import { BlockedRequestError } from '@/src/adapters/infrastructure/http/guarded-fetch'
-import { READER_USER_AGENT, readSite, type SiteReaderDeps } from './site-reader'
+import { auditSite, READER_USER_AGENT, readSite, type SiteReaderDeps } from './site-reader'
 
 // The network of these tests: a URL answers what the table says; anything else
 // is a connection that never answers. Each request is recorded.
@@ -127,5 +127,62 @@ describe('readSite', () => {
     }
     await readSite('plomberie-dulac.fr', null, slowDeps)
     expect(asked).toEqual(['https://plomberie-dulac.fr/robots.txt', 'https://plomberie-dulac.fr/'])
+  })
+})
+
+describe('auditSite — la lecture du mini-audit (AUD-1)', () => {
+  const SITEMAP = `<?xml version="1.0"?><urlset>${Array.from({ length: 12 }, (_, i) => `<url><loc>https://plomberie-dulac.fr/page-${i}</loc></url>`).join('')}<url><loc>https://ailleurs.fr/x</loc></url></urlset>`
+  const AUDITED_HOME = `${HOME}<meta name="description" content="Plombier a Troyes"><h1>Plombier à Troyes</h1>`
+
+  it('mesure l accueil sur la regle du crawler, chronometre sa reponse et compte son plan de site', async () => {
+    const clock = { now: 1_000 }
+    const { deps } = network(
+      {
+        'https://plomberie-dulac.fr/robots.txt': ROBOTS_OPEN,
+        'https://plomberie-dulac.fr/': { body: AUDITED_HOME },
+        'https://plomberie-dulac.fr/sitemap.xml': { contentType: 'application/xml', body: SITEMAP },
+      },
+      clock,
+    )
+    const fetch = deps.fetch
+    deps.fetch = async (url, options) => {
+      if (url === 'https://plomberie-dulac.fr/') clock.now += 640
+      return fetch(url, options)
+    }
+    expect(await auditSite('https://plomberie-dulac.fr/', { city: 'TROYES' }, deps)).toEqual({
+      siteUrl: 'https://plomberie-dulac.fr/',
+      https: true,
+      responseMs: 640,
+      title: 'Plomberie Dulac à Troyes',
+      metaDescription: 'Plombier a Troyes',
+      h1: 'Plombier à Troyes',
+      wordCount: expect.any(Number),
+      internalPages: 5,
+      sitemapPages: 12,
+      hasViewport: true,
+      robotsNoindex: false,
+      hasLocalBusiness: false,
+      cityOnHome: true,
+    })
+  })
+
+  it('ne lit ni l accueil ni le plan de site que robots.txt ferme', async () => {
+    const { deps, asked } = network({
+      'https://ferme.fr/robots.txt': { status: 200, contentType: 'text/plain', body: 'User-agent: CNXBot\nDisallow: /' },
+    })
+    expect(await auditSite('https://ferme.fr/', { city: null }, deps)).toBeNull()
+    expect(asked).toEqual(['https://ferme.fr/robots.txt'])
+  })
+
+  it('sans plan de site, le dit ; sans ville, ne cherche pas la ville', async () => {
+    const { deps } = network({ 'https://dulac.fr/robots.txt': ROBOTS_OPEN, 'https://dulac.fr/': { body: HOME } })
+    expect(await auditSite('https://dulac.fr/', { city: null }, deps)).toMatchObject({ sitemapPages: null, cityOnHome: null })
+  })
+
+  it('un site qui ne repond pas, ou pas une page, ne s audite pas', async () => {
+    const { deps } = network({ 'https://dulac.fr/robots.txt': ROBOTS_OPEN, 'https://dulac.fr/': { status: 500, body: 'erreur' } })
+    expect(await auditSite('https://dulac.fr/', { city: 'TROYES' }, deps)).toBeNull()
+    const refused = network({ 'https://interne.fr/robots.txt': ROBOTS_OPEN, 'https://interne.fr/': new BlockedRequestError('adresse interne', 'address') })
+    expect(await auditSite('https://interne.fr/', { city: 'TROYES' }, refused.deps)).toBeNull()
   })
 })

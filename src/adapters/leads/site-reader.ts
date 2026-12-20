@@ -13,9 +13,16 @@
 //
 // Nothing read here is logged: the caller gets a class, SIRENs, and at most one
 // address with the page it was read on (R4, R14).
+//
+// `auditSite` is the second read, for the mini-audit (P4, AUD-1): the same
+// robot, the same robots.txt, the same guard; the home measured on the
+// crawler's ruler (lib/analyzer/crawler.ts `parsePage`), and its sitemap
+// counted.
 
+import { extractUrlsFromSitemap, isSameSite, parsePage } from '@/lib/analyzer/crawler'
+import type { SiteObservation } from '@/src/core/domain/leads/audit'
 import { guardedFetch, type GuardedFetchOptions, type GuardedResponse } from '@/src/adapters/infrastructure/http/guarded-fetch'
-import { nameAppearsIn } from '@/src/core/domain/leads/domains'
+import { nameAppearsIn, townAppearsIn } from '@/src/core/domain/leads/domains'
 import { robotsAllows, robotsRules, type RobotsRule } from '@/src/core/domain/leads/robots'
 import {
   classifySite,
@@ -141,6 +148,90 @@ export async function readSite(
     email: pickEmail(emails),
     nameSeen: company ? nameAppearsIn(texts.join(' '), company.name, company.city) : null,
   }
+}
+
+// ─── The audit's read (P4) ───────────────────────────────────────────────────
+
+const SITEMAP_LIMITS = { timeoutMs: 10_000, maxBytes: 5_000_000, accept: 'application/xml,text/xml;q=0.9,*/*;q=0.5' }
+const SITEMAPS = ['/sitemap.xml', '/sitemap_index.xml', '/wp-sitemap.xml']
+
+/**
+ * The home of a site and its sitemap, measured for the audit. Null when the
+ * site cannot be audited: closed by robots.txt, unreachable, or not answering
+ * a page.
+ */
+export async function auditSite(
+  siteUrl: string,
+  company: { city: string | null },
+  deps: SiteReaderDeps = defaultDeps,
+): Promise<SiteObservation | null> {
+  const get = (url: string, limits: Omit<GuardedFetchOptions, 'userAgent'>) => deps.fetch(url, { userAgent: READER_USER_AGENT, ...limits })
+  const robots = new Map<string, RobotsRule[] | 'closed' | 'unreachable'>()
+  const allowed = async (url: URL): Promise<boolean> => {
+    if (!robots.has(url.origin)) robots.set(url.origin, await robotsOf(url.origin, get))
+    const rules = robots.get(url.origin)
+    return Array.isArray(rules) && robotsAllows(rules, `${url.pathname}${url.search}`)
+  }
+
+  let start: URL
+  try {
+    start = new URL(siteUrl)
+  } catch {
+    return null
+  }
+  if (!(await allowed(start))) return null
+
+  const started = deps.now()
+  let home: GuardedResponse
+  try {
+    home = await get(start.toString(), PAGE_LIMITS)
+  } catch {
+    return null
+  }
+  const responseMs = deps.now() - started
+  const facts = homeFacts(home)
+  if (!facts.html || home.status >= 400) return null
+  // A redirect to another site is checked against that site's robots.txt too.
+  if (!(await allowed(new URL(home.url)))) return null
+
+  const origin = new URL(home.url).origin
+  const page = parsePage(home.body, home.url, origin)
+  return {
+    siteUrl: home.url,
+    https: facts.https,
+    responseMs,
+    title: facts.title,
+    metaDescription: page.metaDescription,
+    h1: page.h1,
+    wordCount: facts.wordCount,
+    internalPages: facts.internalPages,
+    sitemapPages: await sitemapPages(origin, get, allowed),
+    hasViewport: facts.hasViewport,
+    robotsNoindex: page.robotsNoindex,
+    hasLocalBusiness: page.hasLocalBusiness,
+    cityOnHome: company.city ? townAppearsIn(visibleText(home.body), company.city) : null,
+  }
+}
+
+/** Pages of the site its sitemap lists, nested sitemaps included; null when it has none we may read. */
+async function sitemapPages(origin: string, get: Get, allowed: (url: URL) => Promise<boolean>): Promise<number | null> {
+  const fetchSitemap = async (url: string): Promise<string | null> => {
+    try {
+      if (!(await allowed(new URL(url)))) return null
+      const response = await get(url, SITEMAP_LIMITS)
+      return response.status >= 200 && response.status < 300 ? response.body : null
+    } catch {
+      return null
+    }
+  }
+  for (const path of SITEMAPS) {
+    const xml = await fetchSitemap(`${origin}${path}`)
+    if (!xml) continue
+    const entries = await extractUrlsFromSitemap(xml, origin, fetchSitemap)
+    const pages = entries.filter((entry) => isSameSite(entry.url, origin)).length
+    if (pages > 0) return pages
+  }
+  return null
 }
 
 type Get = (url: string, limits: Omit<GuardedFetchOptions, 'userAgent'>) => Promise<GuardedResponse>
