@@ -109,7 +109,7 @@ beforeAll(async () => {
     const email = entry.email ? emailOf(entry.siren) : null
     const { rows } = await db.query<{ id: string }>(
       `insert into public.leads (siren, domain, match, site_class, email, email_page, score, contact_from, contact_until)
-       values ($1, $2, 'siren', 'faible', $3, $4, 70, '2026-12-04', $5) returning id`,
+       values ($1, $2, 'siren', 'faible', $3, $4, 70, '2026-11-25', $5) returning id`,
       [entry.siren, domain, email, email ? `https://${domain}/contact` : null, entry.until],
     )
     leadIds.set(entry.siren, rows[0].id)
