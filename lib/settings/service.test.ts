@@ -125,12 +125,12 @@ describe('candidateValues — vérifier la clé en service sans la ressaisir', (
 })
 
 describe('readSettingsScreen', () => {
-  it('décrit les sept groupes sans aucun secret, avec l’adresse de retour Google', async () => {
+  it('décrit les huit groupes sans aucun secret, avec l’adresse de retour Google', async () => {
     await saveGroup('openai', { values: { apiKey: 'sk-proj-0123456789abcdefghijwxyz' } }, deps)
     const screen = await readSettingsScreen(deps)
     expect(screen.groups.map((group) => [group.id, group.source])).toEqual([
       ['email', 'server'], ['openai', 'screen'], ['anthropic', 'none'], ['serpapi', 'none'], ['google_oauth', 'none'], ['google_indexing', 'none'],
-      ['prospection', 'none'],
+      ['prospection', 'none'], ['prospection_email', 'none'],
     ])
     expect(screen.canSave).toBe(true)
     expect(screen.googleRedirectUri).toBe('https://seo.cnx-solutions.fr/api/google/callback')

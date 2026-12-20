@@ -33,8 +33,10 @@ import { clientIp } from '@/lib/client-ip'
 import {
   isLeadsHost,
   isLeadsPrivacyPath,
+  isLeadsWebhookPath,
   isPublicLeadPath,
   LEADS_HOME,
+  LEADS_WEBHOOK_CALLS,
   PUBLIC_LEAD_PAGES,
   PUBLIC_PAGE_HEADERS,
   publicPageCsp,
@@ -57,6 +59,8 @@ const MIN_SECRET_LENGTH = 16
 
 /** The prospects' pages, counted per IP: a token is long, but a scanner is patient. */
 const publicLeadPages = createRateLimiter(PUBLIC_LEAD_PAGES)
+/** Brevo's reports, counted apart: a burst of bounces must not lock the prospects' pages, nor the reverse. */
+const leadsWebhookCalls = createRateLimiter(LEADS_WEBHOOK_CALLS)
 
 export async function proxy(req: NextRequest) {
   const expected = process.env.APP_ACCESS_SECRET
@@ -84,6 +88,8 @@ export async function proxy(req: NextRequest) {
 
   // A prospect's page: the token decides, and its answer is the prospect's alone.
   if (onLeadsHost && (isPublicLeadPath(pathname) || isLeadsPrivacyPath(pathname))) return publicLeadPage(req)
+  // Brevo's reports: the route checks Brevo's own secret.
+  if (onLeadsHost && isLeadsWebhookPath(pathname)) return leadsWebhook(req)
 
   if (isClientSpacePath(pathname)) return clientSpaceGate(req)
 
@@ -119,6 +125,17 @@ function publicLeadPage(req: NextRequest) {
   response.headers.set('Content-Security-Policy', csp)
   for (const [name, value] of Object.entries(PUBLIC_PAGE_HEADERS)) response.headers.set(name, value)
   return response
+}
+
+function leadsWebhook(req: NextRequest) {
+  const verdict = leadsWebhookCalls.hit(`ip:${clientIp(req.headers)}`)
+  if (!verdict.allowed) {
+    return NextResponse.json(
+      { error: 'Trop de demandes, reessayez dans une minute.' },
+      { status: 429, headers: { 'Retry-After': String(verdict.retryAfterSeconds), 'Cache-Control': 'no-store' } },
+    )
+  }
+  return NextResponse.next()
 }
 
 function crossSiteRefusal() {

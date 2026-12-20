@@ -26,6 +26,17 @@ export async function emailValues(): Promise<SettingValues> {
   return (await settingsOf('email')).values
 }
 
+/** The prospecting's own SMTP group (P5), read by lib/email/config.ts like the clients' one. */
+export async function prospectingEmailValues(): Promise<SettingValues> {
+  return (await settingsOf('prospection_email')).values
+}
+
+/** What Brevo must present to report a bounce or a complaint; null: the webhook refuses everything. */
+export async function leadsWebhookSecret(): Promise<string | null> {
+  const { values } = await settingsOf('prospection_email')
+  return hasValue(values.webhookSecret) ? String(values.webhookSecret) : null
+}
+
 export interface ProspectionSettings {
   /** The switch of docs/cadrage-leads.md § 4.6. False when the group is configured nowhere. */
   enabled: boolean

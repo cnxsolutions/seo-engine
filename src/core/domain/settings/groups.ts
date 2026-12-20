@@ -10,7 +10,15 @@
 // Pure: no environment, no database, no crypto. lib/settings/ does the rest.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type SettingGroupId = 'email' | 'openai' | 'anthropic' | 'serpapi' | 'google_oauth' | 'google_indexing' | 'prospection'
+export type SettingGroupId =
+  | 'email'
+  | 'openai'
+  | 'anthropic'
+  | 'serpapi'
+  | 'google_oauth'
+  | 'google_indexing'
+  | 'prospection'
+  | 'prospection_email'
 
 export type FieldKind = 'text' | 'email' | 'port' | 'boolean' | 'secret' | 'secret_json'
 
@@ -69,6 +77,23 @@ export const SETTING_GROUPS: Readonly<Record<SettingGroupId, SettingGroup>> = {
       { key: 'enabled', kind: 'boolean', required: false },
       { key: 'sireneKey', kind: 'secret', required: true },
       { key: 'priorityActivities', kind: 'text', required: false },
+    ],
+  },
+  // docs/cadrage-leads.md § 4.2, MAIL-5, MAIL-6 (P5): the Brevo SMTP of the
+  // prospecting, apart from the clients' one — a key typed here never leaves
+  // through the e-mail group, and revoking it stops only the prospecting. The
+  // webhook secret is what Brevo presents when it reports a bounce or a
+  // complaint: without it, nothing would pause the sending, so nothing sends.
+  prospection_email: {
+    id: 'prospection_email',
+    fields: [
+      { key: 'host', kind: 'text', required: true, destination: true },
+      { key: 'port', kind: 'port', required: true, destination: true },
+      { key: 'secure', kind: 'boolean', required: false, destination: true },
+      { key: 'user', kind: 'text', required: true, destination: true },
+      { key: 'password', kind: 'secret', required: true },
+      { key: 'from', kind: 'text', required: false },
+      { key: 'webhookSecret', kind: 'secret', required: true },
     ],
   },
 }

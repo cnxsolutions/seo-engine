@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 201 tests (182 fichiers), tous verts
+npm test             # Vitest          — 2 260 tests (186 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -53,7 +53,7 @@ La base de developpement est un **Supabase local** (Docker Desktop doit tourner)
 ```bash
 npm run db:local:start   # API :54321 · Postgres :54322 · Studio :54323 · Mailpit :54324
 npm run db:local:reset   # baseline + migrations + demonstration (sites fictifs, campagnes inactives)
-npm run test:db          # tests d'integration *.db.test.ts (162) — rejoues en CI dans le job « base »
+npm run test:db          # tests d'integration *.db.test.ts (209) — rejoues en CI dans le job « base »
 ```
 
 `.env.local` pointe sur cette base ; il ne contient **aucun** acces a la
@@ -114,7 +114,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `037`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `038`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`).
@@ -231,7 +231,9 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   `/` mene a `/leads`, derriere le secret. Seuls trois chemins a jeton s'ouvrent
   sans lui, et seulement sur ce nom : `/a/<jeton>`, `/desinscription/<jeton>`,
   `/api/leads/desinscription/<jeton>` ; plus `/confidentialite`, la politique
-  des prospects. Toute nouvelle page publique s'ajoute a la regle **et** a
+  des prospects, et `/api/leads/brevo`, le webhook de Brevo, ferme par son
+  propre secret (Parametres > Envoi de la prospection) et limite a 120 appels
+  par minute et par IP. Toute nouvelle page publique s'ajoute a la regle **et** a
   `proxy.test.ts`, avec un chemin voisin qui doit rester ferme. Ces pages
   partent avec une CSP a nonce tire par requete (Next le lit dans l'en-tete de
   la requete), sans referent ni indexation, comptees par IP ; elles sont donc
@@ -266,6 +268,22 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   se rendre sans ses trois mentions (R8) ; une desinscription met l'empreinte
   de l'adresse et le SIREN sur la liste d'opposition et efface l'adresse sur-le-
   champ (`lib/leads/audit-pages.ts`, seule porte des pages publiques vers la base).
+- **L'envoi** (P5, `lib/leads/send.ts`, `lib/leads/messages.ts`) : la nuit, a
+  1 h 30, la fonction SQL `lead_prepare_messages` (038) met dans
+  `lead_messages` le premier e-mail de chaque prospect audite et joignable, et
+  la relance a J+6 d'un premier e-mail sans suite. **Rien ne part sans un clic
+  « Valider »** dans `/leads/envois`, relance comprise : la validation fige le
+  rendu. Les jours ouvres, de 9 h a 18 h, toutes les 10 min, un passage envoie
+  une part du plafond du jour (R10 : 20 la premiere semaine, 30, 40, puis 50,
+  comptes depuis le premier envoi), en relisant R1 juste avant. Un message ne
+  part qu'une fois : `sending` est pris avant l'envoi, et un message reste en
+  `sending` plus de 15 min passe `failed`, jamais renvoye. Rien ne part sans
+  l'interrupteur, le SMTP de Parametres > Envoi de la prospection (une cle
+  Brevo a part), le secret du webhook, et sans pause ouverte. Brevo signale
+  rebonds, plaintes et desinscriptions (`lib/leads/brevo-events.ts`) : une
+  plainte vaut opposition, et la pause s'ouvre seule au-dela de 3 % de rebonds
+  ou de 0,1 % de plaintes sur 30 jours (`lead_sending_pauses`). Seul un geste
+  dans la console la leve.
 - **La garde reseau** (R12, `src/adapters/infrastructure/http/guarded-fetch.ts`) :
   toute lecture d'un site qu'on n'a pas choisi passe par `guardedFetch`, **jamais**
   par `fetch`. Elle refuse les adresses internes au moment meme de la connexion
@@ -284,7 +302,7 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
 - **Ne se coupent jamais** : exclusions (R1), mentions du premier e-mail (R8),
   garde reseau du crawler avant tout domaine inconnu (R12), echappement de tout
   texte lu sur un site tiers (R13), desinscription definitive, plafonds, pause et
-  interrupteur. Aucun e-mail reel avant P5, et alors seulement apres validation.
+  interrupteur. Aucun e-mail reel sans validation dans la file.
 - Conformite : `docs/leads-rgpd.md` (registre, interet legitime, mentions).
 
 ---

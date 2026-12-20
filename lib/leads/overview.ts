@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Prospecting — what the « Prospection » screen shows (P1 to P3)
+// Prospecting — what the « Prospection » screen shows (P1 to P5)
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // The switch and the key as Paramètres holds them, how many companies the
@@ -12,6 +12,7 @@ import { countCompanies } from './companies'
 import { COLLECTION_EXCLUSIONS, latestCollections, type CollectionExclusions, type CollectionRecord } from './collections'
 import { domainFigures, type DomainFigures } from './domains'
 import { EXCLUSION_LABELS } from './labels'
+import { messageCounts, type QueueView } from './messages'
 import { prospectFigures, type ProspectFigures } from './prospects'
 
 export type CollectionState = 'on' | 'off' | 'no_key'
@@ -24,19 +25,22 @@ export interface LeadsOverview {
   domains: DomainFigures
   prospects: ProspectFigures
   collections: CollectionRecord[]
+  /** The e-mails to validate, waiting to leave, sent (P5). */
+  messages: Record<QueueView, number>
 }
 
 export async function loadLeadsOverview(): Promise<LeadsOverview> {
-  const [settings, keptTotal, domains, prospects, collections] = await Promise.all([
+  const [settings, keptTotal, domains, prospects, collections, messages] = await Promise.all([
     prospectionSettings(),
     countCompanies(),
     domainFigures(),
     prospectFigures(),
     latestCollections(),
+    messageCounts(),
   ])
   const state: CollectionState = !settings.enabled ? 'off' : settings.sireneKey ? 'on' : 'no_key'
   const lastCompaniesDay = collections.find((collection) => collection.source === 'sirene')?.day ?? null
-  return { state, keptTotal, lastCompaniesDay, domains, prospects, collections }
+  return { state, keptTotal, lastCompaniesDay, domains, prospects, collections, messages }
 }
 
 /** « 412 entrepreneurs individuels · 38 SCI et sociétés civiles », in the order of the rules; null when none. */

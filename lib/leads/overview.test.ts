@@ -7,6 +7,7 @@ vi.mock('@/lib/settings/values', () => ({ prospectionSettings: async () => setti
 vi.mock('./companies', () => ({ countCompanies: async () => 12 }))
 vi.mock('./domains', () => ({ domainFigures: async () => ({ checkedCompanies: 10, found: 4, withSite: 3 }) }))
 vi.mock('./prospects', () => ({ prospectFigures: async () => ({ sitesRead: 9, prospects: 5, proven: 2, withEmail: 1, audits: 1, opposed: 0 }) }))
+vi.mock('./messages', () => ({ messageCounts: async () => ({ ready: 2, validated: 1, sent: 0 }) }))
 vi.mock('./collections', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./collections')>()),
   latestCollections: async () => collections.current,
@@ -41,6 +42,7 @@ describe('loadLeadsOverview', () => {
       domains: { checkedCompanies: 10, found: 4, withSite: 3 },
       prospects: { sitesRead: 9, prospects: 5, proven: 2, withEmail: 1, audits: 1, opposed: 0 },
       collections: [],
+      messages: { ready: 2, validated: 1, sent: 0 },
     })
 
     settings.current = { enabled: false, sireneKey: 'cle' }

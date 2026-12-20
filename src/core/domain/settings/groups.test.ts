@@ -28,16 +28,28 @@ const SERVICE_ACCOUNT = JSON.stringify({
 })
 
 describe('les groupes', () => {
-  it('connaît ses sept groupes, et rien d’autre', () => {
-    expect(SETTING_GROUP_IDS).toEqual(['email', 'openai', 'anthropic', 'serpapi', 'google_oauth', 'google_indexing', 'prospection'])
+  it('connaît ses huit groupes, et rien d’autre', () => {
+    expect(SETTING_GROUP_IDS).toEqual(['email', 'openai', 'anthropic', 'serpapi', 'google_oauth', 'google_indexing', 'prospection', 'prospection_email'])
     expect(isSettingGroupId('openai')).toBe(true)
     expect(isSettingGroupId('toString')).toBe(false)
     expect(isSettingGroupId('supabase')).toBe(false)
   })
 
-  it('seuls les e-mails et la connexion Google ont une destination modifiable', () => {
-    expect(SETTING_GROUP_IDS.filter((id) => !hasFixedDestination(id))).toEqual(['email', 'google_oauth'])
+  it('seuls les deux serveurs d’envoi et la connexion Google ont une destination modifiable', () => {
+    expect(SETTING_GROUP_IDS.filter((id) => !hasFixedDestination(id))).toEqual(['email', 'google_oauth', 'prospection_email'])
     expect(SETTING_GROUPS.email.fields.filter((field) => field.destination).map((field) => field.key)).toEqual(['host', 'port', 'secure', 'user'])
+    expect(SETTING_GROUPS.prospection_email.fields.filter((field) => field.destination).map((field) => field.key)).toEqual(['host', 'port', 'secure', 'user'])
+  })
+
+  it('une clé SMTP du démarchage ne suit pas un serveur saisi après elle (§ 4.2)', () => {
+    const previous = {
+      host: 'smtp-relay.brevo.com', port: 587, secure: false, user: 'compte@brevo', password: 'cle-smtp-du-demarchage',
+      from: '', webhookSecret: 'secret-du-webhook-assez-long-0001',
+    }
+    const moved = prepareSave('prospection_email', previous, { ...previous, host: 'smtp.ailleurs.test', password: '', webhookSecret: '' })
+    expect(moved).toEqual({ ok: false, refusal: { code: 'secret_again', field: 'password' } })
+    const kept = prepareSave('prospection_email', previous, { ...previous, from: 'CNX <contact@cnx-solutions.fr>', password: '', webhookSecret: '' })
+    expect(kept).toMatchObject({ ok: true, values: { password: 'cle-smtp-du-demarchage', webhookSecret: 'secret-du-webhook-assez-long-0001' } })
   })
 })
 

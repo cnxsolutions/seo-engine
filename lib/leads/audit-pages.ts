@@ -12,18 +12,17 @@
 // crawl at the prospect's click. Its first opening is dated (P6 counts the
 // audits seen); a link scanner opening it too is a known limit of that figure.
 //
-// Unsubscribing is final (MAIL-3): the fingerprint of the address and the
-// company's number go on the opposition list (031), which is never purged, and
-// the address is erased from the prospect at once (R11). The prospect row
+// Unsubscribing is final (MAIL-3, lib/leads/opposition.ts): the fingerprint of
+// the address and the company's number go on the opposition list (031), which
+// is never purged, and the address is erased from the prospect at once (R11). The prospect row
 // stays, without an address, so that its page can say it is done; the next
 // qualification finds the company opposed and removes it.
 
 import { maskEmail } from '@/lib/client-space/email-preference'
 import { createServiceClient } from '@/lib/supabase'
 import { readReport, type AuditReport } from '@/src/core/domain/leads/audit'
-import { normalizeSiren } from '@/src/core/domain/leads/suppression'
 import { isLeadToken } from './links'
-import { suppress } from './suppressions'
+import { oppose } from './opposition'
 
 export interface PublicAudit {
   companyName: string
@@ -113,16 +112,6 @@ export async function unsubscribe(token: string): Promise<UnsubscribeState | nul
   if (!prospect) return null
   if (prospect.opposed_at !== null) return stateOf(prospect)
 
-  // The list first: should the erasure fail, nothing will be sent to this address or company again anyway.
-  if (prospect.email) await suppress('email', prospect.email, 'opposition')
-  // A number INSEE built without its check key (a few public bodies) cannot be listed; its address is.
-  if (normalizeSiren(prospect.siren)) await suppress('siren', prospect.siren, 'opposition')
-
-  const { error } = await createServiceClient()
-    .from('leads')
-    .update({ email: null, email_page: null, opposed_at: new Date().toISOString() })
-    .eq('id', prospect.id)
-  // R14: the error is the database's, never the address.
-  if (error) throw new Error(`désinscription non enregistrée : ${error.message}`)
+  await oppose(prospect, 'opposition')
   return { maskedEmail: null, done: true }
 }

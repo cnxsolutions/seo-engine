@@ -1,0 +1,406 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Prospecting — the validation queue and the operator's gestures
+// docs/cadrage-leads.md MAIL-4, MAIL-6, MAIL-7, MAIL-8, R7 (P5)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// Every night prepares the e-mails that may leave (`lead_prepare_messages`,
+// migration 038: the only place the sequence of R7 is written). Nothing leaves
+// before the operator validates it here. A ready e-mail is rendered live from
+// the frozen audit; validating it FREEZES the rendering — subject, HTML, text,
+// headers — and that exact e-mail is what the sending pass sends.
+//
+// The gestures are conditional writes (`… where status = 'ready'`): a row that
+// moved meanwhile answers `changed`, and the console reloads, never overwrites.
+
+import { readPublicUrl } from '@/lib/email/config'
+import type { OutgoingEmail } from '@/lib/email/templates'
+import { createServiceClient } from '@/lib/supabase'
+import { headlineChecks, readReport } from '@/src/core/domain/leads/audit'
+import type { MatchLevel } from '@/src/core/domain/leads/qualification'
+import type { PauseReason, SendingFigures } from '@/src/core/domain/leads/sending'
+import type { SiteClass } from '@/src/core/domain/leads/site'
+import { checkText } from './audit-text'
+import { renderProspectEmail, renderReminderEmail } from './email'
+import { leadsOrigin, prospectLinks } from './links'
+
+export type MessageStatus = 'ready' | 'validated' | 'sending' | 'sent' | 'discarded' | 'expired' | 'failed'
+export type MessageOutcome = 'replied' | 'bounced' | 'complained'
+export type QueueView = 'ready' | 'validated' | 'sent'
+
+export const QUEUE_VIEWS: readonly QueueView[] = ['ready', 'validated', 'sent']
+export const QUEUE_PAGE_SIZE = 20
+
+/** Echoed by Brevo's webhook as `X-Mailin-custom`: how a bounce finds its message. */
+export const BREVO_MESSAGE_PREFIX = 'cnx-lead:'
+export const BREVO_TAG = 'prospection'
+
+// ─── One message, as the queue and the gestures read it ─────────────────────
+
+export interface MessageRow {
+  id: string
+  step: 1 | 2
+  status: MessageStatus
+  outcome: MessageOutcome | null
+  company_label: string | null
+  subject_label: string | null
+  subject: string | null
+  body_text: string | null
+  error: string | null
+  validated_at: string | null
+  sent_at: string | null
+  outcome_at: string | null
+  lead_id: string
+  domain: string | null
+  match: MatchLevel | null
+  site_class: SiteClass | null
+  email: string | null
+  email_page: string | null
+  score: number
+  contact_until: string
+  name: string
+  city: string | null
+  activity: string | null
+  created_on: string
+  audit_token: string | null
+  unsubscribe_token: string | null
+  report: unknown
+}
+
+export interface QueueMessage {
+  id: string
+  step: 1 | 2
+  status: MessageStatus
+  outcome: MessageOutcome | null
+  companyName: string
+  companyLabel: string | null
+  subjectLabel: string | null
+  town: string | null
+  activity: string | null
+  leadId: string
+  domain: string | null
+  match: MatchLevel | null
+  siteClass: SiteClass | null
+  email: string | null
+  emailPage: string | null
+  score: number
+  contactUntil: string
+  /** The audit's worst findings, as the e-mail words them; null without an audit. */
+  findings: { title: string; detail: string | null }[] | null
+  /** What will leave: rendered now for a ready e-mail, the frozen one afterwards. */
+  preview: { subject: string; text: string } | null
+  /** Why a ready e-mail cannot be rendered (no audit, no address): it cannot be validated either. */
+  previewError: string | null
+  error: string | null
+  validatedAt: string | null
+  sentAt: string | null
+  outcomeAt: string | null
+}
+
+export interface Corrections {
+  companyLabel: string | null
+  subjectLabel: string | null
+}
+
+/** The prospecting origin of the links, or why there is none. */
+function prospectOrigin(): { ok: true; origin: string } | { ok: false; reason: string } {
+  const url = readPublicUrl()
+  return url.ok ? { ok: true, origin: leadsOrigin(url.url) } : url
+}
+
+/** The e-mail a message would send now, with these corrections. Throws what is missing. */
+export function renderMessage(row: MessageRow, corrections: Corrections, origin: string): OutgoingEmail {
+  const report = readReport(row.report)
+  if (!row.email) throw new Error('le prospect n’a plus d’adresse')
+  if (!row.audit_token || !row.unsubscribe_token || !report || !row.domain) throw new Error('l’audit du site manque')
+  const input = {
+    to: row.email,
+    company: { name: corrections.companyLabel ?? row.name, createdOn: row.created_on, town: row.city },
+    domain: row.domain,
+    report,
+    links: prospectLinks(origin, { token: row.audit_token, unsubscribeToken: row.unsubscribe_token }),
+    subject: corrections.subjectLabel,
+  }
+  return row.step === 2 ? renderReminderEmail(input) : renderProspectEmail(input)
+}
+
+function findingsOf(row: MessageRow): QueueMessage['findings'] {
+  const report = readReport(row.report)
+  if (!report) return null
+  return headlineChecks(report).map((check) => checkText(check, { town: row.city }))
+}
+
+function toQueueMessage(row: MessageRow, origin: string | null): QueueMessage {
+  let preview: QueueMessage['preview'] = row.subject && row.body_text ? { subject: row.subject, text: row.body_text } : null
+  let previewError: string | null = null
+  if (row.status === 'ready') {
+    try {
+      if (!origin) throw new Error('APP_PUBLIC_URL absente du serveur')
+      const email = renderMessage(row, { companyLabel: row.company_label, subjectLabel: row.subject_label }, origin)
+      preview = { subject: email.subject, text: email.text }
+    } catch (error) {
+      previewError = error instanceof Error ? error.message : String(error)
+    }
+  }
+  return {
+    id: row.id,
+    step: row.step,
+    status: row.status,
+    outcome: row.outcome,
+    companyName: row.name,
+    companyLabel: row.company_label,
+    subjectLabel: row.subject_label,
+    town: row.city,
+    activity: row.activity,
+    leadId: row.lead_id,
+    domain: row.domain,
+    match: row.match,
+    siteClass: row.site_class,
+    email: row.email,
+    emailPage: row.email_page,
+    score: row.score,
+    contactUntil: row.contact_until,
+    findings: findingsOf(row),
+    preview,
+    previewError,
+    error: row.error,
+    validatedAt: row.validated_at,
+    sentAt: row.sent_at,
+    outcomeAt: row.outcome_at,
+  }
+}
+
+// ─── Reading the queue ───────────────────────────────────────────────────────
+
+export interface QueuePage {
+  items: QueueMessage[]
+  lastPage: number
+  counts: Readonly<Record<QueueView, number>>
+}
+
+/** How many e-mails each view holds. */
+export async function messageCounts(): Promise<Record<QueueView, number>> {
+  const { data, error } = await createServiceClient().rpc('lead_message_counts').single()
+  if (error) throw new Error(`file d’envoi illisible : ${error.message}`)
+  const totals = data as { ready: number; validated: number; sent: number }
+  return { ready: totals.ready, validated: totals.validated, sent: totals.sent }
+}
+
+export async function readMessageQueue(view: QueueView, page: number): Promise<QueuePage> {
+  const [queue, counts] = await Promise.all([
+    createServiceClient().rpc('lead_message_queue', { p_view: view, p_offset: (page - 1) * QUEUE_PAGE_SIZE, p_limit: QUEUE_PAGE_SIZE }),
+    messageCounts(),
+  ])
+  if (queue.error) throw new Error(`file d’envoi illisible : ${queue.error.message}`)
+  const rows = (queue.data ?? []) as (MessageRow & { total: number })[]
+  const origin = prospectOrigin()
+  return {
+    items: rows.map((row) => toQueueMessage(row, origin.ok ? origin.origin : null)),
+    lastPage: Math.max(1, Math.ceil(Number(rows[0]?.total ?? 0) / QUEUE_PAGE_SIZE)),
+    counts,
+  }
+}
+
+interface EmbeddedMessage {
+  id: string
+  step: 1 | 2
+  status: MessageStatus
+  outcome: MessageOutcome | null
+  company_label: string | null
+  subject_label: string | null
+  leads: {
+    id: string
+    domain: string | null
+    match: MatchLevel | null
+    site_class: SiteClass | null
+    email: string | null
+    email_page: string | null
+    score: number
+    contact_until: string
+    lead_companies: { name: string; city: string | null; activity: string | null; created_on: string }
+    lead_audits: AuditJoin | AuditJoin[] | null
+  }
+}
+
+interface AuditJoin {
+  token: string
+  unsubscribe_token: string
+  report: unknown
+}
+
+/** One message by its id, in the queue's shape; null when there is none. */
+async function readMessage(id: string): Promise<MessageRow | null> {
+  const { data, error } = await createServiceClient()
+    .from('lead_messages')
+    .select(
+      'id, step, status, outcome, company_label, subject_label, ' +
+        'leads!inner(id, domain, match, site_class, email, email_page, score, contact_until, ' +
+        'lead_companies!inner(name, city, activity, created_on), lead_audits(token, unsubscribe_token, report))',
+    )
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw new Error(`message illisible : ${error.message}`)
+  const row = data as EmbeddedMessage | null
+  if (!row) return null
+  // A one-to-one embedding comes as an object; an older API would send a list.
+  const audit = Array.isArray(row.leads.lead_audits) ? (row.leads.lead_audits[0] ?? null) : row.leads.lead_audits
+  return {
+    id: row.id,
+    step: row.step,
+    status: row.status,
+    outcome: row.outcome,
+    company_label: row.company_label,
+    subject_label: row.subject_label,
+    subject: null,
+    body_text: null,
+    error: null,
+    validated_at: null,
+    sent_at: null,
+    outcome_at: null,
+    lead_id: row.leads.id,
+    domain: row.leads.domain,
+    match: row.leads.match,
+    site_class: row.leads.site_class,
+    email: row.leads.email,
+    email_page: row.leads.email_page,
+    score: row.leads.score,
+    contact_until: row.leads.contact_until,
+    name: row.leads.lead_companies.name,
+    city: row.leads.lead_companies.city,
+    activity: row.leads.lead_companies.activity,
+    created_on: row.leads.lead_companies.created_on,
+    audit_token: audit?.token ?? null,
+    unsubscribe_token: audit?.unsubscribe_token ?? null,
+    report: audit?.report ?? null,
+  }
+}
+
+// ─── The gestures ────────────────────────────────────────────────────────────
+
+export type GestureOutcome =
+  | { kind: 'done'; status: MessageStatus }
+  | { kind: 'not_found' }
+  | { kind: 'changed' }
+  | { kind: 'problem'; message: string }
+
+/** MAIL-4: validates a ready e-mail, with the operator's corrections; freezes what will leave. */
+export async function validateMessage(id: string, corrections: Corrections): Promise<GestureOutcome> {
+  const row = await readMessage(id)
+  if (!row) return { kind: 'not_found' }
+  if (row.status !== 'ready') return { kind: 'changed' }
+  const origin = prospectOrigin()
+  if (!origin.ok) return { kind: 'problem', message: origin.reason }
+
+  let email: OutgoingEmail
+  try {
+    email = renderMessage(row, corrections, origin.origin)
+  } catch (error) {
+    return { kind: 'problem', message: error instanceof Error ? error.message : String(error) }
+  }
+
+  const { data, error } = await createServiceClient()
+    .from('lead_messages')
+    .update({
+      status: 'validated',
+      company_label: corrections.companyLabel,
+      subject_label: corrections.subjectLabel,
+      domain: row.domain,
+      subject: email.subject,
+      html: email.html,
+      body_text: email.text,
+      headers: { ...email.headers, 'X-Mailin-custom': `${BREVO_MESSAGE_PREFIX}${row.id}`, 'X-Mailin-Tag': BREVO_TAG },
+      validated_at: new Date().toISOString(),
+      error: null,
+    })
+    .eq('id', id)
+    .eq('status', 'ready')
+    .select('id')
+  if (error) throw new Error(`validation non enregistrée : ${error.message}`)
+  return (data ?? []).length === 1 ? { kind: 'done', status: 'validated' } : { kind: 'changed' }
+}
+
+/** MAIL-4: sets an e-mail aside, ready or validated; it never leaves. */
+export async function discardMessage(id: string): Promise<GestureOutcome> {
+  const { data, error } = await createServiceClient()
+    .from('lead_messages')
+    .update({ status: 'discarded' })
+    .eq('id', id)
+    .in('status', ['ready', 'validated'])
+    .select('id')
+  if (error) throw new Error(`message non écarté : ${error.message}`)
+  if ((data ?? []).length === 1) return { kind: 'done', status: 'discarded' }
+  return (await readMessage(id)) ? { kind: 'changed' } : { kind: 'not_found' }
+}
+
+/** MAIL-8: the prospect answered. The sequence stops there (R7): a reminder still waiting expires. */
+export async function markReplied(id: string): Promise<GestureOutcome> {
+  const supabase = createServiceClient()
+  const { data, error } = await supabase
+    .from('lead_messages')
+    .update({ outcome: 'replied', outcome_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('status', 'sent')
+    .is('outcome', null)
+    .select('lead_id, step')
+  if (error) throw new Error(`réponse non enregistrée : ${error.message}`)
+  const marked = (data ?? []) as { lead_id: string; step: number }[]
+  if (marked.length !== 1) return (await readMessage(id)) ? { kind: 'changed' } : { kind: 'not_found' }
+
+  const { error: expireError } = await supabase
+    .from('lead_messages')
+    .update({ status: 'expired' })
+    .eq('lead_id', marked[0].lead_id)
+    .gt('step', marked[0].step)
+    .in('status', ['ready', 'validated'])
+  // The sending pass checks it again before anything leaves: the answer is recorded, say the rest.
+  if (expireError) console.warn(`[leads] relance non expirée (prospect ${marked[0].lead_id}) : ${expireError.message}`)
+  return { kind: 'done', status: 'sent' }
+}
+
+// ─── The pauses (MAIL-6) ─────────────────────────────────────────────────────
+
+export interface SendingPause {
+  reason: PauseReason
+  startedAt: string
+  figures: SendingFigures | null
+}
+
+export async function currentPause(): Promise<SendingPause | null> {
+  const { data, error } = await createServiceClient()
+    .from('lead_sending_pauses')
+    .select('reason, started_at, figures')
+    .is('ended_at', null)
+    .maybeSingle()
+  if (error) throw new Error(`pause illisible : ${error.message}`)
+  const row = data as { reason: PauseReason; started_at: string; figures: SendingFigures | null } | null
+  return row ? { reason: row.reason, startedAt: row.started_at, figures: row.figures } : null
+}
+
+/** Opens a pause; one already open stays as it is (the first reason is the one to read). */
+export async function pauseSending(reason: PauseReason, figures: SendingFigures | null = null): Promise<void> {
+  const { error } = await createServiceClient().from('lead_sending_pauses').insert({ reason, figures })
+  // 23505: a pause is already open (lead_sending_pauses_one_open).
+  if (error && error.code !== '23505') throw new Error(`pause non enregistrée : ${error.message}`)
+}
+
+export async function resumeSending(): Promise<void> {
+  const { error } = await createServiceClient()
+    .from('lead_sending_pauses')
+    .update({ ended_at: new Date().toISOString() })
+    .is('ended_at', null)
+  if (error) throw new Error(`reprise non enregistrée : ${error.message}`)
+}
+
+// ─── The figures of the sending ──────────────────────────────────────────────
+
+export interface SendingWindow extends SendingFigures {
+  replied: number
+  /** The very first send, ever: the daily cap climbs from that day (R10). */
+  firstSentAt: string | null
+}
+
+export async function sendingFigures(since: string): Promise<SendingWindow> {
+  const { data, error } = await createServiceClient().rpc('lead_sending_figures', { p_since: since }).single()
+  if (error) throw new Error(`envois illisibles : ${error.message}`)
+  const row = data as { sent: number; bounced: number; complained: number; replied: number; first_sent_at: string | null }
+  return { sent: row.sent, bounced: row.bounced, complained: row.complained, replied: row.replied, firstSentAt: row.first_sent_at }
+}

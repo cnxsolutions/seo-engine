@@ -81,6 +81,24 @@ export const GROUP_TEXT: Readonly<Record<SettingGroupId, GroupText>> = {
     },
     check: 'Vérifier la clé',
   },
+  prospection_email: {
+    title: 'Envoi de la prospection',
+    description:
+      'Le serveur Brevo qui envoie les e-mails aux prospects, avec une clé SMTP réservée au démarchage : la révoquer arrête la prospection sans toucher aux e-mails des clients. Aucun envoi sans ces réglages.',
+    fields: {
+      host: { label: 'Serveur d’envoi (SMTP)', hint: 'smtp-relay.brevo.com' },
+      port: { label: 'Port', hint: '587' },
+      secure: { label: 'Connexion chiffrée dès l’ouverture (SSL)', hint: 'À cocher pour le port 465 seulement' },
+      user: { label: 'Identifiant SMTP', hint: 'Celui que Brevo affiche à côté des clés SMTP' },
+      password: { label: 'Clé SMTP du démarchage', hint: 'Une clé créée pour lui seul dans Brevo' },
+      from: { label: 'Expéditeur', hint: 'CNX Solutions <contact@cnx-solutions.fr> si vide' },
+      webhookSecret: {
+        label: 'Secret du webhook Brevo',
+        hint: '24 caractères au moins, à reprendre comme mot de passe du webhook déclaré dans Brevo (rebonds, plaintes)',
+      },
+    },
+    check: 'Envoyer un e-mail de test',
+  },
 }
 
 export const SOURCE_TEXT: Readonly<Record<SettingSource, string>> = {
