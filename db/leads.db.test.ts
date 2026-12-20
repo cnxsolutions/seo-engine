@@ -185,7 +185,7 @@ describe('la qualification', () => {
     await setQualified([A, B, C], false)
     const ours = async (after: string | null) => (await companiesToQualify(after, 1_000)).filter((entry) => SIRENS.includes(entry.siren))
 
-    expect(await ours('915999999')).toEqual([A, B, C].map((siren) => ({ siren, activity: '43.22A', createdOn: '2026-12-10' })))
+    expect(await ours('915999999')).toEqual([A, B, C].map((siren) => ({ siren, activity: '43.22A', createdOn: '2026-12-10', reviewedOn: null })))
     expect((await ours(A)).map((entry) => entry.siren)).toEqual([B, C])
   })
 

@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 152 tests (175 fichiers), tous verts
+npm test             # Vitest          — 2 161 tests (176 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -114,7 +114,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `035`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `036`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`).
@@ -246,6 +246,11 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   respecte, accueil et trois pages au plus, toujours par la garde reseau), les
   classe, puis ecrit **un prospect par entreprise** (`leads`) : domaine retenu,
   preuve ou indice, adresse publiee et sa page, score, fenetre de contact (R6).
+  **La revue** (P3c, `lib/leads/review.ts`), a 11 h apres les domaines, reprend
+  a J+30 puis a J+60 les entreprises toujours sans site : la regle des
+  echeances vit dans la fonction SQL `lead_reviews_due` (036), nulle part
+  ailleurs. Un domaine reste a la premiere entreprise qui l'a eu : seule une
+  preuve par le SIREN le reprend.
   Une lecture qui peut depasser 1 000 lignes passe par `readPaged`
   (`lib/leads/paged.ts`) : l'API de Supabase coupe en silence au-dela.
 - **La garde reseau** (R12, `src/adapters/infrastructure/http/guarded-fetch.ts`) :

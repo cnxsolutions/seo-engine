@@ -13,7 +13,7 @@ import {
 
 const SIREN = '912345675'
 const OTHER = '732829320'
-const company: CompanyToQualify = { siren: SIREN, activity: '43.22A', createdOn: '2026-12-10' }
+const company: CompanyToQualify = { siren: SIREN, activity: '43.22A', createdOn: '2026-12-10', reviewedOn: null }
 
 function reading(domain: string, overrides: Partial<DomainReading> = {}): DomainReading {
   return {
@@ -126,5 +126,23 @@ describe('fenetre de contact (R6)', () => {
     expect(contactWindow('2026-12-10', null)).toEqual({ from: '2026-12-13', until: '2027-01-09' })
     expect(contactWindow('2026-12-10', '2026-12-20')).toEqual({ from: '2026-12-23', until: '2027-01-19' })
     expect(contactWindow('2026-12-10', '2026-11-30')).toEqual({ from: '2026-12-13', until: '2027-01-09' })
+  })
+
+  it('part du jour le plus tardif : creation, depot du domaine, revue', () => {
+    expect(contactWindow('2026-12-10', '2026-12-20', '2027-01-09')).toEqual({ from: '2027-01-12', until: '2027-02-08' })
+    expect(contactWindow('2026-12-10', null, null)).toEqual({ from: '2026-12-13', until: '2027-01-09' })
+  })
+
+  it('un site que la revue a trouve ouvre sa fenetre a la revue (QUAL-5)', () => {
+    const reviewed = { ...company, reviewedOn: '2027-01-09' }
+    const found = qualify(reviewed, [reading('dulac.fr', { sirensFound: [SIREN], email: 'contact@dulac.fr', emailPage: 'https://dulac.fr/contact' })], options)
+    expect(found).toMatchObject({ status: 'prospect', prospect: { domain: 'dulac.fr', contactFrom: '2027-01-12', contactUntil: '2027-02-08' } })
+  })
+
+  it('une revue qui ne trouve toujours aucun site ne rouvre pas la fenetre', () => {
+    const reviewed = { ...company, reviewedOn: '2027-01-09' }
+    for (const readings of [[], [reading('dulac.fr', { sirensFound: [SIREN], siteClass: 'construction' })], [reading('dulac.fr', { sirensFound: [SIREN], siteClass: null })]]) {
+      expect(qualify(reviewed, readings, options)).toMatchObject({ prospect: { contactFrom: '2026-12-13', contactUntil: '2027-01-09' } })
+    }
   })
 })

@@ -16,11 +16,12 @@
 // The score (QUAL-4) is the need (the class of the site) times the priority of
 // the activity (R2b). Freshness is not frozen into it: it changes every day.
 // The contact window of R6 is stored instead, and the queue of P5 keeps only
-// the prospects inside it, freshest first.
+// the prospects inside it, freshest first. A site that a review (QUAL-5) finds
+// appeared since the previous look: its window starts at the review.
 
 import { shiftDay } from './collection-days'
 import type { DnsResult } from './domains'
-import type { SiteClass } from './site'
+import { hasSite, type SiteClass } from './site'
 
 export type MatchLevel = 'siren' | 'indice'
 export const MATCH_LEVELS: readonly MatchLevel[] = ['siren', 'indice']
@@ -46,6 +47,8 @@ export interface CompanyToQualify {
   siren: string
   activity: string | null
   createdOn: string
+  /** The day of its last review at J+30 or J+60 (QUAL-5), null before any. */
+  reviewedOn: string | null
 }
 
 export interface Prospect {
@@ -102,7 +105,9 @@ export function qualify(
   )
   const best = theirs[0] ?? null
   const siteClass = best ? siteClassOf(best.reading) : 'aucun'
-  const window = contactWindow(company.createdOn, best?.reading.registeredOn ?? null)
+  // Only companies without a site are reviewed: one they have now opened since.
+  const appearedOn = company.reviewedOn && hasSite(siteClass) ? company.reviewedOn : null
+  const window = contactWindow(company.createdOn, best?.reading.registeredOn ?? null, appearedOn)
   return {
     status: 'prospect',
     prospect: {
@@ -157,9 +162,12 @@ export function isPriorityActivity(activity: string | null, prefixes: readonly s
 export const CONTACT_FROM_DAYS = 3
 export const CONTACT_UNTIL_DAYS = 30
 
-/** From J+3 to J+30 after the creation, or after the domain appeared if later. */
-export function contactWindow(createdOn: string, registeredOn: string | null): { from: string; until: string } {
-  const start = registeredOn && registeredOn > createdOn ? registeredOn : createdOn
+/**
+ * From J+3 to J+30 after the creation, or after the domain or the site appeared
+ * if later: its AFNIC registration, the review that found it.
+ */
+export function contactWindow(createdOn: string, ...appeared: ReadonlyArray<string | null>): { from: string; until: string } {
+  const start = appeared.reduce<string>((latest, day) => (day && day > latest ? day : latest), createdOn)
   return { from: shiftDay(start, CONTACT_FROM_DAYS), until: shiftDay(start, CONTACT_UNTIL_DAYS) }
 }
 

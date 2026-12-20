@@ -31,6 +31,7 @@ import {
   saveListedDomains,
   uncheckedCompanies,
   type CheckedDomain,
+  type CompanyName,
   type UncheckedCompany,
 } from './domains'
 
@@ -143,35 +144,54 @@ async function collectListDay(day: string, deps: CollectDomainsDeps): Promise<Li
 async function collectCandidates(deps: CollectDomainsDeps): Promise<CandidatesOutcome> {
   try {
     const companies = await deps.uncheckedCompanies(COMPANIES_PER_RUN)
-    const tried = companies.map((company) => ({ siren: company.siren, domains: candidateDomains(company.name, company.city) }))
-    const answers = await deps.checkDomains([...new Set(tried.flatMap((company) => company.domains))])
-
-    // One row per domain: two companies whose names give the same domain — the
-    // first one read keeps it, and P3 settles whose it is.
-    const found = new Map<string, CheckedDomain & { siren: string }>()
-    let unknown = 0
-    for (const company of tried) {
-      for (const domain of company.domains) {
-        const dns = answers.get(domain) ?? 'unknown'
-        if (dns === 'unknown') unknown += 1
-        if (isFound(dns) && !found.has(domain)) found.set(domain, { domain, siren: company.siren, dns })
-      }
-    }
-    await deps.saveCandidateDomains([...found.values()])
+    const search = await findCandidateDomains(companies, deps.checkDomains)
+    await deps.saveCandidateDomains(search.found)
     await deps.markCompaniesChecked(companies.map((company) => company.siren))
-
-    const kept = [...found.values()]
     return {
       status: 'done',
       companies: companies.length,
-      tried: answers.size,
-      found: kept.length,
-      withSite: kept.filter((entry) => entry.dns === 'web').length,
-      unknown,
+      tried: search.tried,
+      found: search.found.length,
+      withSite: search.found.filter((entry) => entry.dns === 'web').length,
+      unknown: search.unknown,
     }
   } catch (error) {
     return { status: 'failed', message: messageOf(error) }
   }
+}
+
+export interface CandidateSearch {
+  /** The candidates that exist, each with the first company whose name gave it. */
+  found: Array<CheckedDomain & { siren: string }>
+  /** Distinct domains asked to the DNS. */
+  tried: number
+  /** Candidates the DNS could not answer: not kept. */
+  unknown: number
+}
+
+/**
+ * The domains the companies' names suggest (SRC-5), checked in the DNS. Used
+ * by the day's companies and by their reviews at J+30 and J+60 (QUAL-5).
+ */
+export async function findCandidateDomains(
+  companies: readonly CompanyName[],
+  check: (domains: readonly string[]) => Promise<Map<string, DnsResult>>,
+): Promise<CandidateSearch> {
+  const tried = companies.map((company) => ({ siren: company.siren, domains: candidateDomains(company.name, company.city) }))
+  const answers = await check([...new Set(tried.flatMap((company) => company.domains))])
+
+  // One row per domain: two companies whose names give the same domain — the
+  // first one read keeps it, and P3 settles whose it is.
+  const found = new Map<string, CheckedDomain & { siren: string }>()
+  let unknown = 0
+  for (const company of tried) {
+    for (const domain of company.domains) {
+      const dns = answers.get(domain) ?? 'unknown'
+      if (dns === 'unknown') unknown += 1
+      if (isFound(dns) && !found.has(domain)) found.set(domain, { domain, siren: company.siren, dns })
+    }
+  }
+  return { found: [...found.values()], tried: answers.size, unknown }
 }
 
 function countAnswers(results: readonly DnsResult[]): DnsCounts {

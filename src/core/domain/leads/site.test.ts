@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifySite, findSirens, findSiteEmails, homeFacts, infoPageLinks, isAtSite, pickEmail, siteHost, visibleText, type HomePage } from './site'
+import { classifySite, findSirens, findSiteEmails, hasSite, homeFacts, infoPageLinks, isAtSite, pickEmail, siteHost, SITE_CLASSES, visibleText, type HomePage } from './site'
 
 // Fictitious numbers with a valid key: 912345675, 880000013. 123456789 has none.
 
@@ -159,5 +159,12 @@ describe('classifySite (QUAL-2)', () => {
     expect(classify(`<title>Dulac</title>${links}<p>${words(400)}</p>`)).toBe('faible')
     expect(classify(correct, { url: 'http://exemple.fr/' })).toBe('faible')
     expect(classify(`${viewport}${links}<p>${words(400)}</p>`)).toBe('faible')
+  })
+})
+
+describe('hasSite — ce que la revue a J+30 et J+60 regarde de nouveau (QUAL-5)', () => {
+  it('un site faible ou correct est un site ; rien, un parking, une page en construction ou un site illisible n en sont pas', () => {
+    expect(SITE_CLASSES.filter(hasSite)).toEqual(['faible', 'correct'])
+    expect(hasSite(null)).toBe(false)
   })
 })

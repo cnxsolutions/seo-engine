@@ -48,6 +48,7 @@ import { followProduction } from '@/lib/keyword-requests/progress'
 import { sendDueEmails } from '@/lib/email/send-due'
 import { collectCreations } from '@/lib/leads/collect'
 import { collectDomains } from '@/lib/leads/collect-domains'
+import { reviewCompanies } from '@/lib/leads/review'
 import { qualifyProspects } from '@/lib/leads/qualify'
 import {
   claimEditorialSlot,
@@ -334,14 +335,16 @@ export function initScheduler(): void {
     })
   })
 
-  // Prospection : les entreprises creees, puis les domaines, chaque jour a 11 h
-  // (docs/cadrage-leads.md P1, P2)
+  // Prospection : les entreprises creees, les domaines, puis la revue des
+  // entreprises sans site, chaque jour a 11 h (docs/cadrage-leads.md P1, P2, P3c)
   //
   // A 11 h et non la nuit : l'Insee publie chaque matin les traitements de la
   // veille, et conseille de verifier a 10 h. Quelques requetes a Sirene, rien
   // de lourd ; le crawl des sites des prospects, lui, tournera la nuit (P3).
   // Les domaines ensuite, dans le meme passage : ceux des entreprises qu'on
   // vient de garder, et la liste AFNIC de la veille (publiee dans la nuit).
+  // Enfin la revue (QUAL-5) : les entreprises toujours sans site a J+30 et
+  // J+60, dont les domaines sont cherches de nouveau ; la nuit relit leurs sites.
   // Sans effet tant que Parametres > Prospection n'est pas coche. Ses erreurs
   // restent dans sa tache (§ 4.6) : ni la generation ni la publication n'en
   // souffrent, et un echec des entreprises n'empeche pas les domaines.
@@ -352,6 +355,9 @@ export function initScheduler(): void {
       )
       await runDomainCollection().catch((error) =>
         log('ERROR', 'leadsCollect', 'Domain collection failed', undefined, error instanceof Error ? error : new Error(String(error)))
+      )
+      await runReview().catch((error) =>
+        log('ERROR', 'leadsCollect', 'Company review failed', undefined, error instanceof Error ? error : new Error(String(error)))
       )
     })
   })
@@ -415,6 +421,17 @@ async function runDomainCollection(): Promise<void> {
     log('WARN', 'leadsCollect', 'Company domains not checked', { reason: outcome.candidates.message })
   }
   if (outcome.purge.status === 'failed') log('WARN', 'leadsCollect', 'Domain purge failed', { reason: outcome.purge.message })
+}
+
+async function runReview(): Promise<void> {
+  const outcome = await reviewCompanies()
+  if (outcome.status === 'off') return
+  if (outcome.status === 'done') {
+    const { reviewed, found, withSite, unknown, reopened } = outcome
+    log('INFO', 'leadsCollect', 'Companies reviewed', { reviewed, found, withSite, unknown, reopened })
+  } else {
+    log('WARN', 'leadsCollect', 'Company review stopped', { reviewed: outcome.reviewed, reason: outcome.message })
+  }
 }
 
 async function runQualification(): Promise<void> {
