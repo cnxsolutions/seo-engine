@@ -25,6 +25,15 @@ const VARIABLES: Readonly<Record<SettingGroupId, Readonly<Record<string, string>
   google_oauth: { clientId: 'GOOGLE_CLIENT_ID', clientSecret: 'GOOGLE_CLIENT_SECRET' },
   google_indexing: { credentials: 'GOOGLE_INDEXING_CREDENTIALS' },
   prospection: { enabled: 'LEADS_ENABLED', sireneKey: 'SIRENE_API_KEY' },
+  prospection_email: {
+    host: 'LEADS_SMTP_HOST',
+    port: 'LEADS_SMTP_PORT',
+    secure: 'LEADS_SMTP_SECURE',
+    user: 'LEADS_SMTP_USER',
+    password: 'LEADS_SMTP_PASSWORD',
+    from: 'LEADS_EMAIL_FROM',
+    webhookSecret: 'LEADS_WEBHOOK_SECRET',
+  },
 }
 
 /** The submission port when SMTP_PORT is absent, as before this lot. */
@@ -36,7 +45,7 @@ export function serverValues(group: SettingGroupId, env: Env = process.env): Set
     const raw = env[name]?.trim()
     if (raw) values[key] = raw
   }
-  if (group === 'email' && values.host) {
+  if ((group === 'email' || group === 'prospection_email') && values.host) {
     values.secure = values.secure === 'true'
     const port = values.port === undefined ? DEFAULT_PORT : Number(values.port)
     // An unreadable SMTP_PORT stays text: lib/email/config.ts refuses it by name

@@ -60,6 +60,20 @@ export function isLeadsPrivacyPath(pathname: string): boolean {
   return pathname === LEADS_PRIVACY_PATH || pathname === `${LEADS_PRIVACY_PATH}/`
 }
 
+/**
+ * Where Brevo reports a bounce or a complaint (P5, MAIL-6). Open without the
+ * operator's secret, on the prospecting name only: the route asks for its own
+ * (Paramètres > Envoi de la prospection), and refuses everything without it.
+ */
+export const LEADS_WEBHOOK_PATH = '/api/leads/brevo'
+
+export function isLeadsWebhookPath(pathname: string): boolean {
+  return pathname === LEADS_WEBHOOK_PATH
+}
+
+/** Brevo's calls per IP and per minute: one per event, a few dozen sends a day. */
+export const LEADS_WEBHOOK_CALLS = { limit: 120, windowMs: 60_000 } as const
+
 /** Public pages per IP and per minute: a prospect opens one or two, a scanner of tokens many. */
 export const PUBLIC_LEAD_PAGES = { limit: 30, windowMs: 60_000 } as const
 

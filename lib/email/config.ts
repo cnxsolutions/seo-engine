@@ -63,9 +63,8 @@ export function readEmailConfig(values: SettingValues, env: Env = process.env): 
   const pass = typeof values.password === 'string' && values.password !== '' ? values.password : null
   if (Boolean(user) !== Boolean(pass)) return { ok: false, reason: 'l’identifiant et le mot de passe du serveur d’envoi vont ensemble.' }
 
-  const publicUrl = (env.APP_PUBLIC_URL?.trim() || (production ? '' : LOCAL_PUBLIC_URL)).replace(/\/+$/, '')
-  if (!publicUrl) return { ok: false, reason: 'APP_PUBLIC_URL absente du serveur : les liens des e-mails seraient faux.' }
-  if (production && !publicUrl.startsWith('https://')) return { ok: false, reason: 'APP_PUBLIC_URL doit commencer par https:// en production.' }
+  const publicUrl = readPublicUrl(env)
+  if (!publicUrl.ok) return publicUrl
 
   return {
     ok: true,
@@ -79,9 +78,18 @@ export function readEmailConfig(values: SettingValues, env: Env = process.env): 
       },
       from: text(values.from) || DEFAULT_FROM,
       operatorEmail: text(values.operatorEmail) || null,
-      publicUrl,
+      publicUrl: publicUrl.url,
     },
   }
+}
+
+/** The origin the e-mails' links point to: APP_PUBLIC_URL, https in production, localhost:3000 otherwise. */
+export function readPublicUrl(env: Env = process.env): { ok: true; url: string } | { ok: false; reason: string } {
+  const production = env.NODE_ENV === 'production'
+  const url = (env.APP_PUBLIC_URL?.trim() || (production ? '' : LOCAL_PUBLIC_URL)).replace(/\/+$/, '')
+  if (!url) return { ok: false, reason: 'APP_PUBLIC_URL absente du serveur : les liens des e-mails seraient faux.' }
+  if (production && !url.startsWith('https://')) return { ok: false, reason: 'APP_PUBLIC_URL doit commencer par https:// en production.' }
+  return { ok: true, url }
 }
 
 function text(value: SettingValue | undefined): string {

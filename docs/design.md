@@ -310,6 +310,15 @@ Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN »
   adresses trouvées, avec leur part des prospects. En P5, la file de
   validation sur le modèle de la file des demandes (§ 9.5) : une ligne par e-mail prêt, l'entreprise, sa ville, la
   classe de son site, l'audit dépliable, et [Valider] [Corriger] [Écarter…]. « Écarter… » ouvre une `ConfirmDialog`.
+  Construite en P5 sur son propre écran, `/leads/envois` (`components/leads/MessageQueue.tsx`), où mène un bandeau de
+  `/leads` : en tête, l'état de l'envoi (coupé et pourquoi, en pause et pourquoi, ou « L'envoi tourne ») avec
+  « Mettre en pause » / « Reprendre l'envoi » (reprendre passe par une `ConfirmDialog`), puis quatre chiffres (envoyés
+  aujourd'hui sur le plafond du jour, envoyés sur 30 jours et réponses, rebonds, plaintes), puis trois onglets
+  « À valider », « Validés », « Envoyés », paginés par 20. Chaque ligne : l'étape (premier e-mail ou relance),
+  l'entreprise et sa ville, son site, la preuve ou l'indice, l'adresse et la page où elle a été lue ; au centre, deux
+  plis, « Ce que l'audit a relevé » et « L'e-mail tel qu'il partira » (objet, puis le texte brut dans un `pre`). « Corriger »
+  ouvre une `ConfirmDialog` à deux champs (nom de l'entreprise, objet) qui valide en même temps. Une ligne disparaît
+  dès le geste, revient avec les mots du serveur s'il refuse ; « A répondu » sur un e-mail envoyé.
 - **Page d'audit** (`/a/<lien>`, P4) : vue par le prospect, depuis son téléphone. Mobile d'abord (375 px), affichée en
   moins de 2 s, aucun script. Même registre que l'espace client (§ 9.1) : logo CNX, le nom de SON entreprise en titre,
   trois constats sur SON site, trois pages qu'on écrirait pour lui, un seul appel à l'action (répondre à l'e-mail).

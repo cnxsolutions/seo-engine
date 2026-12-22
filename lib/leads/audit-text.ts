@@ -187,8 +187,8 @@ export const EMAIL_TEXT = {
   signature: ['Bonne continuation,', 'L’équipe CNX Solutions'],
   // R8 — the three blocks the first e-mail cannot go without (docs/leads-rgpd.md § 3).
   whyTitle: 'Pourquoi vous recevez ce message',
-  why: (company: string, createdOn: string, domain: string) =>
-    `Votre entreprise, ${company}, est inscrite au répertoire Sirene depuis le ${frenchDate(createdOn)}, et votre site ${domain} publie cette adresse de contact. CNX Solutions l’utilise pour vous proposer ses services de création de site et de référencement : ce message, et au plus un rappel.`,
+  why: (company: string, createdOn: string, domain: string, reminder = false) =>
+    `Votre entreprise, ${company}, est inscrite au répertoire Sirene depuis le ${frenchDate(createdOn)}, et votre site ${domain} publie cette adresse de contact. CNX Solutions l’utilise pour vous proposer ses services de création de site et de référencement : ${reminder ? 'un premier message, et ce rappel, le dernier' : 'ce message, et au plus un rappel'}.`,
   dataTitle: 'Vos données',
   data: 'Nous ne conservons que des informations sur votre entreprise (nom, activité, adresse du siège, site) et cette adresse. Détails et vos droits :',
   dataLink: 'notre politique de confidentialité',
@@ -196,4 +196,10 @@ export const EMAIL_TEXT = {
   optOutLink: 'Me désinscrire',
   optOut: 'Un clic suffit, et c’est définitif.',
   sender: `CNX Solutions · ${CNX_CONTACT}`,
+  // The reminder (MAIL-7, decision 9): once, at J+6, shorter than the first e-mail.
+  reminderSubject: (domain: string) => `${domain} : l’audit de votre site, pour mémoire`,
+  reminderIntro: (domain: string) =>
+    `La semaine dernière, nous vous avons envoyé l’audit de votre site ${domain}. Il reste consultable en une page :`,
+  reminderOutro:
+    'Si le sujet vous intéresse, répondez simplement à cet e-mail. Sinon, ce message est le dernier : nous ne vous écrirons plus.',
 } as const

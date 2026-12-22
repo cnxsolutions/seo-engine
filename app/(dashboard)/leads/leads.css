@@ -25,3 +25,81 @@
   margin-top: var(--space-1);
   max-width: 56ch;
 }
+
+/* ── The e-mails to prospects (P5, docs/design.md § 9.7) ── */
+
+.leads__back {
+  justify-self: start;
+}
+
+.leads-sending {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.leads-sending__switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* The address and the page it was found on: a long address wraps on a phone. */
+.lead-message__address {
+  overflow-wrap: anywhere;
+}
+
+.lead-message__fold {
+  width: 100%;
+  margin-top: var(--space-2);
+}
+
+.lead-message__fold > summary {
+  cursor: pointer;
+  color: var(--accent-text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.lead-message__findings {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+  font-size: var(--fs-sm);
+}
+
+.lead-message__subject {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+/* The e-mail as text, exactly as it leaves: its line breaks are part of it. */
+.lead-message__preview {
+  max-height: 24rem;
+  margin: 0;
+  padding: var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-hover);
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lead-message__form {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.lead-message__field {
+  display: grid;
+  gap: var(--space-1);
+}

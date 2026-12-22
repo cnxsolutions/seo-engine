@@ -51,6 +51,7 @@ import { collectDomains } from '@/lib/leads/collect-domains'
 import { reviewCompanies } from '@/lib/leads/review'
 import { qualifyProspects } from '@/lib/leads/qualify'
 import { buildAudits } from '@/lib/leads/audits'
+import { prepareMessages, sendProspectEmails } from '@/lib/leads/send'
 import {
   claimEditorialSlot,
   claimGenerationForPublishing,
@@ -363,8 +364,8 @@ export function initScheduler(): void {
     })
   })
 
-  // Prospection : la qualification, puis les mini-audits, chaque nuit a 1 h 30
-  // (docs/cadrage-leads.md P3, P4)
+  // Prospection : la qualification, puis les mini-audits, puis la file des
+  // e-mails, chaque nuit a 1 h 30 (docs/cadrage-leads.md P3, P4, P5)
   //
   // La nuit, comme le veut le § 4.6 : elle lit les sites des prospects (jusqu'a
   // 10 000, seize a la fois, a travers la garde reseau R12) puis calcule un
@@ -380,6 +381,25 @@ export function initScheduler(): void {
       )
       await runAudits().catch((error) =>
         log('ERROR', 'leadsQualify', 'Lead audits failed', undefined, error instanceof Error ? error : new Error(String(error)))
+      )
+      await runMessagePreparation().catch((error) =>
+        log('ERROR', 'leadsQualify', 'Lead messages not prepared', undefined, error instanceof Error ? error : new Error(String(error)))
+      )
+    })
+  })
+
+  // Prospection : l'envoi des e-mails valides, toutes les dix minutes, en
+  // semaine de 9 h a 18 h (docs/cadrage-leads.md P5, MAIL-5, R10)
+  //
+  // Seulement ce que l'operateur a valide, quelques-uns par passe sous le
+  // plafond du jour, par le SMTP de la prospection (jamais celui des clients).
+  // Sans effet sans l'interrupteur, ce SMTP, le secret du webhook de Brevo, ou
+  // avec une pause ouverte. Le conteneur est a l'heure de Paris (TZ) ; la regle
+  // des heures relit tout de meme l'heure de Paris (src/core/domain/leads/sending.ts).
+  cron.schedule('*/10 9-17 * * 1-5', async () => {
+    await runWithConcurrencyControl('leadsSend', async () => {
+      await runProspectSending().catch((error) =>
+        log('ERROR', 'leadsSend', 'Prospect sending failed', undefined, error instanceof Error ? error : new Error(String(error)))
       )
     })
   })
@@ -463,6 +483,32 @@ async function runAudits(): Promise<void> {
   if (outcome.status === 'off') return
   if (outcome.status === 'done') log('INFO', 'leadsQualify', 'Audits built', { audited: outcome.audited, unreadable: outcome.unreadable })
   else log('WARN', 'leadsQualify', 'Audits stopped', { audited: outcome.audited, reason: outcome.message })
+}
+
+async function runMessagePreparation(): Promise<void> {
+  const outcome = await prepareMessages()
+  if (outcome.status === 'off') return
+  if (outcome.status === 'done') {
+    const { firstReady, remindersReady, expired, reset } = outcome
+    log('INFO', 'leadsQualify', 'Lead messages prepared', { firstReady, remindersReady, expired, reset })
+  } else {
+    log('WARN', 'leadsQualify', 'Lead messages not prepared', { reason: outcome.message })
+  }
+}
+
+// Figures and message ids only (R14): the addresses stay in the database.
+async function runProspectSending(): Promise<void> {
+  const outcome = await sendProspectEmails()
+  if (outcome.status === 'off') {
+    log('DEBUG', 'leadsSend', 'Prospect sending off', { reason: outcome.reason })
+    return
+  }
+  const { sent, excluded, failed } = outcome
+  if (outcome.status === 'done') {
+    if (sent + excluded + failed > 0) log('INFO', 'leadsSend', 'Prospect e-mails sent', { sent, excluded, failed, cap: outcome.cap, sentToday: outcome.sentToday })
+  } else {
+    log('WARN', 'leadsSend', 'Prospect sending stopped', { sent, excluded, failed, reason: outcome.message })
+  }
 }
 
 // ─── Concurrency Control ────────────────────────────────────────────────────────

@@ -63,6 +63,8 @@ export async function runCheck(group: SettingGroupId, values: SettingValues, dep
         return { ok: false, message: 'Ce groupe se vérifie en reconnectant un site depuis ses Réglages.' }
       case 'prospection':
         return await checkSireneKey(String(values.sireneKey), deps)
+      case 'prospection_email':
+        return await checkProspectingEmail(values, deps)
     }
   } catch (error) {
     return { ok: false, message: `Service injoignable : ${error instanceof Error ? error.message : String(error)}` }
@@ -95,6 +97,45 @@ async function checkEmail(values: SettingValues, deps: CheckDeps): Promise<Check
     return { ok: false, message: `Le serveur d’envoi a refusé : ${error instanceof Error ? error.message : String(error)}` }
   }
   return { ok: true, message: `E-mail de test envoyé à ${to}. Vérifiez qu’il est bien arrivé, au besoin dans les indésirables.` }
+}
+
+/**
+ * The prospecting's SMTP sends its test to the sender itself, contact@: the
+ * box where the prospects' answers land. Reading it there also shows whether
+ * Brevo rewrote its links (R9: its click tracking must be off).
+ */
+async function checkProspectingEmail(values: SettingValues, deps: CheckDeps): Promise<CheckResult> {
+  const config = readEmailConfig({ ...values, operatorEmail: '' }, deps.env)
+  if (!config.ok) return { ok: false, message: sentence(config.reason) }
+  const to = senderAddress(config.config.from)
+  if (!to) return { ok: false, message: `« ${GROUP_TEXT.prospection_email.fields.from.label} » n’est pas une adresse.` }
+
+  try {
+    await deps.mailer(config.config.smtp, config.config.from).send({
+      to,
+      subject: 'E-mail de test de la prospection',
+      html: emailFrame({
+        eyebrow: 'Paramètres',
+        title: 'E-mail de test de la prospection',
+        body:
+          paragraph(`Si vous lisez ceci, le serveur <strong>${escapeHtml(config.config.smtp.host)}</strong> envoie les e-mails aux prospects.`) +
+          paragraph(`Survolez ce lien : <a href="https://www.cnx-solutions.fr/">www.cnx-solutions.fr</a>. S’il ne mène pas directement à cnx-solutions.fr, le suivi des clics de Brevo est actif : coupez-le avant le premier envoi.`),
+        action: null,
+        footer: 'Envoyé depuis les Paramètres du moteur SEO de CNX Solutions.',
+      }),
+      text: `Si vous lisez ceci, le serveur ${config.config.smtp.host} envoie les e-mails aux prospects. Lien de contrôle : https://www.cnx-solutions.fr/`,
+      headers: {},
+    })
+  } catch (error) {
+    return { ok: false, message: `Le serveur d’envoi a refusé : ${error instanceof Error ? error.message : String(error)}` }
+  }
+  return { ok: true, message: `E-mail de test envoyé à ${to}. Vérifiez qu’il est arrivé, et que son lien n’a pas été réécrit par Brevo.` }
+}
+
+/** `contact@cnx-solutions.fr` out of `CNX Solutions <contact@cnx-solutions.fr>`. */
+export function senderAddress(from: string): string | null {
+  const address = (/<([^<>\s]+@[^<>\s]+)>$/.exec(from)?.[1] ?? from).trim()
+  return /^[^<>\s@]+@[^<>\s@]+\.[^<>\s@]+$/.test(address) ? address : null
 }
 
 // ─── OpenAI, Anthropic ───────────────────────────────────────────────────────

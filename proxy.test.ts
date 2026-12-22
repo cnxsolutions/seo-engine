@@ -206,6 +206,23 @@ describe('adresse de la prospection (leads.<domaine>)', () => {
   it('reste fermee sans secret configure, pages publiques comprises', async () => {
     vi.stubEnv('APP_ACCESS_SECRET', '')
     expect((await proxy(onLeads(`/a/${TOKEN}`))).status).toBe(503)
+    expect((await proxy(onLeads('/api/leads/brevo', { method: 'POST' }))).status).toBe(503)
+  })
+
+  it('laisse Brevo poster ses retours sans le secret de la console, sur cette adresse et ce chemin seulement', async () => {
+    const response = await proxy(onLeads('/api/leads/brevo', { method: 'POST', headers: { authorization: 'Bearer autre-chose' } }))
+    expect(passesThrough(response)).toBe(true)
+    for (const path of ['/api/leads/brevo/', '/api/leads/brevo/x', '/api/leads/brevox', '/api/leads/messages', '/api/leads/envoi']) {
+      expect((await proxy(onLeads(path, { method: 'POST' }))).status, path).toBe(401)
+    }
+    expect((await proxy(request('/api/leads/brevo', { method: 'POST' }))).status).toBe(401)
+  })
+
+  it('compte les retours de Brevo a part des pages des prospects', async () => {
+    const from = (path: string, method = 'GET') => onLeads(path, { method, headers: { 'x-real-ip': '203.0.113.20' } })
+    for (let i = 0; i < 120; i++) expect(passesThrough(await proxy(from('/api/leads/brevo', 'POST')))).toBe(true)
+    expect((await proxy(from('/api/leads/brevo', 'POST'))).status).toBe(429)
+    expect(passesThrough(await proxy(from(`/a/${TOKEN}`)))).toBe(true)
   })
 })
 

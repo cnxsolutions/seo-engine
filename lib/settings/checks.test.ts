@@ -97,3 +97,20 @@ describe('runCheck — Prospection', () => {
     expect(await runCheck('prospection', { enabled: true, sireneKey: 'cle-saisie' }, deps(json(401, {})).given)).toMatchObject({ ok: false })
   })
 })
+
+describe('runCheck — envoi de la prospection', () => {
+  const values = { host: '127.0.0.1', port: 54325, secure: false, user: 'compte', password: 'cle', from: '', webhookSecret: 'x'.repeat(24) }
+
+  it('envoie le test a l expediteur, la boite des reponses, avec un lien a survoler', async () => {
+    const { given, sent } = deps(json(200, {}))
+    expect(await runCheck('prospection_email', values, given)).toMatchObject({ ok: true, message: expect.stringContaining('contact@cnx-solutions.fr') })
+    expect(sent[0].to).toBe('contact@cnx-solutions.fr')
+    expect(sent[0].html).toContain('href="https://www.cnx-solutions.fr/"')
+  })
+
+  it('refuse, hors production, un autre serveur que celui du poste', async () => {
+    const { given, sent } = deps(json(200, {}))
+    expect(await runCheck('prospection_email', { ...values, host: 'smtp-relay.brevo.com' }, given)).toMatchObject({ ok: false })
+    expect(sent).toHaveLength(0)
+  })
+})

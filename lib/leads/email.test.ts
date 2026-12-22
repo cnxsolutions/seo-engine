@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildReport, type SiteObservation } from '@/src/core/domain/leads/audit'
 import { pageSubjects } from '@/src/core/domain/leads/subjects'
-import { renderProspectEmail, type ProspectEmailInput } from './email'
+import { renderProspectEmail, renderReminderEmail, type ProspectEmailInput } from './email'
 import { prospectLinks } from './links'
 
 const SITE: SiteObservation = {
@@ -99,5 +99,44 @@ describe('renderProspectEmail — tout texte venu d ailleurs est echappe (R13)',
     expect(email.html).not.toContain('<a href="https://piege.fr"')
     expect(email.html).not.toMatch(/<img/i)
     expect(email.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+  })
+})
+
+describe('les corrections de l operateur (MAIL-4)', () => {
+  it('l objet corrige remplace celui du gabarit, sur une seule ligne', () => {
+    expect(renderProspectEmail(input({ subject: '  Votre site,\r\nBcc: piege@exemple.fr  ' })).subject).toBe('Votre site, Bcc: piege@exemple.fr')
+    expect(renderProspectEmail(input({ subject: '   ' })).subject).toBe('plomberie-du-lac.fr : 3 points à revoir sur votre site')
+  })
+
+  it('le nom corrige reste echappe', () => {
+    const email = renderProspectEmail(input({ company: { name: 'Plomberie <b>du Lac</b>', createdOn: '2026-11-18', town: 'TROYES' } }))
+    expect(email.html).toContain('Plomberie &lt;b&gt;du Lac&lt;/b&gt;')
+  })
+})
+
+describe('renderReminderEmail — la relance (MAIL-7)', () => {
+  const reminder = renderReminderEmail(input())
+
+  it('est courte : le lien de l audit, et la promesse d etre la derniere', () => {
+    expect(reminder.subject).toBe('plomberie-du-lac.fr : l’audit de votre site, pour mémoire')
+    expect(reminder.text).toContain(LINKS.audit)
+    expect(reminder.text).toContain('ce message est le dernier')
+    expect(reminder.text).not.toContain('trois pages que nous écririons')
+    expect(reminder.text.length).toBeLessThan(renderProspectEmail(input()).text.length)
+  })
+
+  it('porte les memes trois mentions, et dit qu elle est le dernier message', () => {
+    for (const part of [reminder.html, reminder.text]) {
+      expect(part).toContain('Pourquoi vous recevez ce message')
+      expect(part).toContain('un premier message, et ce rappel, le dernier')
+      expect(part).toContain(LINKS.privacy)
+      expect(part).toContain(LINKS.unsubscribePage)
+    }
+    expect(reminder.headers['List-Unsubscribe']).toBe(`<${LINKS.unsubscribeOneClick}>`)
+    expect(reminder.html).not.toMatch(/<img|url\(|background=/i)
+  })
+
+  it('refuse, elle aussi, de partir sans lien de desinscription', () => {
+    expect(() => renderReminderEmail(input({ links: { ...LINKS, unsubscribePage: '' } }))).toThrow(/incomplet/)
   })
 })
