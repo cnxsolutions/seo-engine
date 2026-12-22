@@ -6,9 +6,10 @@
 // `/` of leads.<domaine> lands here (proxy.ts, lib/leads/gate.ts), behind the
 // operator's gate like every other screen of the console.
 
-import { BadgeCheck, Building2, CalendarDays, ClipboardCheck, Globe, Mail, MailX, Radar, ScanSearch, Send, Users } from 'lucide-react'
+import Link from 'next/link'
+import { BadgeCheck, Building2, CalendarDays, ChartLine, ClipboardCheck, Globe, Mail, MailX, Radar, ScanSearch, Send, Users } from 'lucide-react'
 import { EmptyState, formatDay, formatDayLong, Notice, PageHeader, StatTile } from '@/components/ui'
-import { COLLECTION_SOURCE_LABELS, COLLECTION_STATUS_LABELS, LEADS_TEXT, SENDING_TEXT } from '@/lib/leads/labels'
+import { COLLECTION_SOURCE_LABELS, COLLECTION_STATUS_LABELS, LEADS_TEXT, SENDING_TEXT, TRACKING_TEXT } from '@/lib/leads/labels'
 import { excludedDetail, excludedTotal, loadLeadsOverview, type LeadsOverview } from '@/lib/leads/overview'
 import './leads.css'
 
@@ -43,6 +44,9 @@ export default async function LeadsPage() {
             body={SENDING_TEXT.queueSummary(overview.messages)}
             action={{ label: SENDING_TEXT.openQueue(overview.messages.ready), href: '/leads/envois' }}
           />
+          <Link href="/leads/suivi" className="btn-ghost btn-sm leads__link">
+            <ChartLine size={13} aria-hidden="true" /> {TRACKING_TEXT.openTracking}
+          </Link>
 
           <div className="stats-grid">
             <StatTile label={LEADS_TEXT.keptTotal} value={overview.keptTotal} icon={Building2} hint={LEADS_TEXT.keptTotalHint} />

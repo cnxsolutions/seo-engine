@@ -318,7 +318,18 @@ Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN »
   l'entreprise et sa ville, son site, la preuve ou l'indice, l'adresse et la page où elle a été lue ; au centre, deux
   plis, « Ce que l'audit a relevé » et « L'e-mail tel qu'il partira » (objet, puis le texte brut dans un `pre`). « Corriger »
   ouvre une `ConfirmDialog` à deux champs (nom de l'entreprise, objet) qui valide en même temps. Une ligne disparaît
-  dès le geste, revient avec les mots du serveur s'il refuse ; « A répondu » sur un e-mail envoyé.
+  dès le geste, revient avec les mots du serveur s'il refuse ; « A répondu » sur un e-mail envoyé. En P6, deux gestes
+  de plus sur un e-mail envoyé, « Devenu client » (qui ouvre l'ajout d'un site, pré-rempli du nom et de l'adresse du
+  site, la ville et l'activité dans un bandeau) et « A refusé » ; la date à laquelle le prospect a ouvert son audit, et
+  « validé par son segment automatique » quand ce n'est pas l'opérateur. Puis un écran **Suivi** (`/leads/suivi`), où
+  mènent `/leads` et `/leads/envois` : trois onglets de période (30, 90, 365 jours) ; neuf chiffres, un par statut
+  (repérées, qualifiées, e-mail prêt, envoyé, audit consulté, ont répondu, clients, ont refusé, opposées) ; un tableau
+  des taux par activité, région ou source du site (onglets), chaque nombre avec sa part en dessous ; enfin
+  « Envoi automatique par segment », paginé par 20 : chaque segment, ses envois, réponses, rebonds et plaintes sur
+  90 jours, et son état — « Automatique depuis le … » avec [Repasser en manuel], immédiat, ou [Passer en automatique],
+  qui passe par une `ConfirmDialog` disant ce qui change ; un segment qui ne remplit pas les conditions dit pourquoi
+  (« Une plainte », « Encore 15 e-mails avant de pouvoir juger »). Les tableaux défilent à 375 px, la colonne
+  « Segment » garde une largeur lisible.
 - **Page d'audit** (`/a/<lien>`, P4) : vue par le prospect, depuis son téléphone. Mobile d'abord (375 px), affichée en
   moins de 2 s, aucun script. Même registre que l'espace client (§ 9.1) : logo CNX, le nom de SON entreprise en titre,
   trois constats sur SON site, trois pages qu'on écrirait pour lui, un seul appel à l'action (répondre à l'e-mail).

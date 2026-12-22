@@ -8,7 +8,7 @@
 // why not, the day's count under its cap, and the rates that would pause it.
 
 import Link from 'next/link'
-import { ArrowLeft, Inbox, Send } from 'lucide-react'
+import { ArrowLeft, ChartLine, Inbox, Send } from 'lucide-react'
 import { MessageQueue } from '@/components/leads/MessageQueue'
 import { SendingPanel } from '@/components/leads/SendingPanel'
 import { EmptyState, Notice, PageHeader } from '@/components/ui'
@@ -58,9 +58,14 @@ export default async function LeadMessagesPage({ searchParams }: { searchParams:
   return (
     <div className="leads">
       <PageHeader icon={Send} badge={SENDING_TEXT.eyebrow} title={SENDING_TEXT.title} subtitle={SENDING_TEXT.subtitle} />
-      <Link href="/leads" className="btn-ghost btn-sm leads__back">
-        <ArrowLeft size={13} aria-hidden="true" /> {SENDING_TEXT.backToLeads}
-      </Link>
+      <div className="leads__links">
+        <Link href="/leads" className="btn-ghost btn-sm">
+          <ArrowLeft size={13} aria-hidden="true" /> {SENDING_TEXT.backToLeads}
+        </Link>
+        <Link href="/leads/suivi" className="btn-ghost btn-sm">
+          <ChartLine size={13} aria-hidden="true" /> {SENDING_TEXT.openTracking}
+        </Link>
+      </div>
 
       {screen === null ? (
         <Notice tone="critical" title={LEADS_TEXT.unreadableTitle} body={LEADS_TEXT.unreadableBody} />

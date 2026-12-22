@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Prospecting — the validation queue and the operator's gestures
-// docs/cadrage-leads.md MAIL-4, MAIL-6, MAIL-7, MAIL-8, R7 (P5)
+// docs/cadrage-leads.md MAIL-4, MAIL-6, MAIL-7, MAIL-8, R7 (P5), SUIV-1, SUIV-4 (P6)
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // Every night prepares the e-mails that may leave (`lead_prepare_messages`,
@@ -24,7 +24,11 @@ import { renderProspectEmail, renderReminderEmail } from './email'
 import { leadsOrigin, prospectLinks } from './links'
 
 export type MessageStatus = 'ready' | 'validated' | 'sending' | 'sent' | 'discarded' | 'expired' | 'failed'
-export type MessageOutcome = 'replied' | 'bounced' | 'complained'
+export type MessageOutcome = 'replied' | 'bounced' | 'complained' | 'client' | 'declined'
+/** What the operator records on a sent e-mail (MAIL-8, SUIV-4); Brevo reports the rest. */
+export type OperatorOutcome = 'replied' | 'client' | 'declined'
+/** Who validated: the operator, or a segment sending on its own (SUIV-3). */
+export type ValidatedBy = 'operator' | 'segment'
 export type QueueView = 'ready' | 'validated' | 'sent'
 
 export const QUEUE_VIEWS: readonly QueueView[] = ['ready', 'validated', 'sent']
@@ -64,6 +68,9 @@ export interface MessageRow {
   audit_token: string | null
   unsubscribe_token: string | null
   report: unknown
+  validated_by: ValidatedBy | null
+  /** When the prospect first opened the audit page. */
+  viewed_at: string | null
 }
 
 export interface QueueMessage {
@@ -92,8 +99,10 @@ export interface QueueMessage {
   previewError: string | null
   error: string | null
   validatedAt: string | null
+  validatedBy: ValidatedBy | null
   sentAt: string | null
   outcomeAt: string | null
+  auditViewedAt: string | null
 }
 
 export interface Corrections {
@@ -164,8 +173,10 @@ function toQueueMessage(row: MessageRow, origin: string | null): QueueMessage {
     previewError,
     error: row.error,
     validatedAt: row.validated_at,
+    validatedBy: row.validated_by,
     sentAt: row.sent_at,
     outcomeAt: row.outcome_at,
+    auditViewedAt: row.viewed_at,
   }
 }
 
@@ -191,13 +202,40 @@ export async function readMessageQueue(view: QueueView, page: number): Promise<Q
     messageCounts(),
   ])
   if (queue.error) throw new Error(`file d’envoi illisible : ${queue.error.message}`)
-  const rows = (queue.data ?? []) as (MessageRow & { total: number })[]
+  const rows = (queue.data ?? []) as (Omit<MessageRow, keyof PageExtras> & { total: number })[]
+  const extras = await readPageExtras(rows.map((row) => row.id))
   const origin = prospectOrigin()
   return {
-    items: rows.map((row) => toQueueMessage(row, origin.ok ? origin.origin : null)),
+    items: rows.map((row) => toQueueMessage({ ...row, ...(extras.get(row.id) ?? NO_EXTRAS) }, origin.ok ? origin.origin : null)),
     lastPage: Math.max(1, Math.ceil(Number(rows[0]?.total ?? 0) / QUEUE_PAGE_SIZE)),
     counts,
   }
+}
+
+/** What the queue of 038 does not return (P6): who validated, when the audit was first opened. */
+type PageExtras = Pick<MessageRow, 'validated_by' | 'viewed_at'>
+const NO_EXTRAS: PageExtras = { validated_by: null, viewed_at: null }
+
+interface ExtrasRow {
+  id: string
+  validated_by: ValidatedBy | null
+  leads: { lead_audits: { viewed_at: string | null } | { viewed_at: string | null }[] | null }
+}
+
+/** One read for the whole page, never one per message. */
+async function readPageExtras(ids: readonly string[]): Promise<Map<string, PageExtras>> {
+  if (ids.length === 0) return new Map()
+  const { data, error } = await createServiceClient()
+    .from('lead_messages')
+    .select('id, validated_by, leads!inner(lead_audits(viewed_at))')
+    .in('id', [...ids])
+  if (error) throw new Error(`file d’envoi illisible : ${error.message}`)
+  return new Map(
+    ((data ?? []) as unknown as ExtrasRow[]).map((row) => {
+      const audit = Array.isArray(row.leads.lead_audits) ? (row.leads.lead_audits[0] ?? null) : row.leads.lead_audits
+      return [row.id, { validated_by: row.validated_by, viewed_at: audit?.viewed_at ?? null }]
+    }),
+  )
 }
 
 interface EmbeddedMessage {
@@ -271,6 +309,8 @@ async function readMessage(id: string): Promise<MessageRow | null> {
     audit_token: audit?.token ?? null,
     unsubscribe_token: audit?.unsubscribe_token ?? null,
     report: audit?.report ?? null,
+    validated_by: null,
+    viewed_at: null,
   }
 }
 
@@ -283,7 +323,7 @@ export type GestureOutcome =
   | { kind: 'problem'; message: string }
 
 /** MAIL-4: validates a ready e-mail, with the operator's corrections; freezes what will leave. */
-export async function validateMessage(id: string, corrections: Corrections): Promise<GestureOutcome> {
+export async function validateMessage(id: string, corrections: Corrections, by: ValidatedBy = 'operator'): Promise<GestureOutcome> {
   const row = await readMessage(id)
   if (!row) return { kind: 'not_found' }
   if (row.status !== 'ready') return { kind: 'changed' }
@@ -309,6 +349,7 @@ export async function validateMessage(id: string, corrections: Corrections): Pro
       body_text: email.text,
       headers: { ...email.headers, 'X-Mailin-custom': `${BREVO_MESSAGE_PREFIX}${row.id}`, 'X-Mailin-Tag': BREVO_TAG },
       validated_at: new Date().toISOString(),
+      validated_by: by,
       error: null,
     })
     .eq('id', id)
@@ -331,17 +372,28 @@ export async function discardMessage(id: string): Promise<GestureOutcome> {
   return (await readMessage(id)) ? { kind: 'changed' } : { kind: 'not_found' }
 }
 
-/** MAIL-8: the prospect answered. The sequence stops there (R7): a reminder still waiting expires. */
-export async function markReplied(id: string): Promise<GestureOutcome> {
+/** Besides none, the outcome each one may replace: a client or a refusal often follows an answer. */
+const REPLACES: Readonly<Record<OperatorOutcome, readonly MessageOutcome[]>> = {
+  replied: [],
+  client: ['replied'],
+  declined: ['replied'],
+}
+
+/**
+ * MAIL-8, SUIV-4: the prospect answered, became a client or said no. The
+ * sequence stops there (R7): a reminder still waiting expires.
+ */
+export async function markOutcome(id: string, outcome: OperatorOutcome): Promise<GestureOutcome> {
   const supabase = createServiceClient()
-  const { data, error } = await supabase
+  const previous = REPLACES[outcome]
+  let query = supabase
     .from('lead_messages')
-    .update({ outcome: 'replied', outcome_at: new Date().toISOString() })
+    .update({ outcome, outcome_at: new Date().toISOString() })
     .eq('id', id)
     .eq('status', 'sent')
-    .is('outcome', null)
-    .select('lead_id, step')
-  if (error) throw new Error(`réponse non enregistrée : ${error.message}`)
+  query = previous.length > 0 ? query.or(`outcome.is.null,outcome.in.(${previous.join(',')})`) : query.is('outcome', null)
+  const { data, error } = await query.select('lead_id, step')
+  if (error) throw new Error(`suite non enregistrée : ${error.message}`)
   const marked = (data ?? []) as { lead_id: string; step: number }[]
   if (marked.length !== 1) return (await readMessage(id)) ? { kind: 'changed' } : { kind: 'not_found' }
 

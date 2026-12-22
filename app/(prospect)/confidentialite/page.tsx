@@ -56,8 +56,8 @@ export default function ProspectPrivacyPage() {
 
           <h2>Combien de temps</h2>
           <ul>
-            <li>Trois ans au plus après notre dernier message resté sans réponse, puis effacement automatique ;</li>
-            <li>en cas d’opposition, votre adresse est effacée sur-le-champ ; nous ne gardons qu’une empreinte de l’adresse et le numéro de l’entreprise, sans limite de durée, pour ne jamais vous réécrire.</li>
+            <li>Trois ans au plus après notre dernier contact (notre dernier message, votre réponse ou votre première visite de l’audit), puis effacement automatique ;</li>
+            <li>en cas d’opposition, votre adresse est effacée sur-le-champ. Seuls une empreinte de l’adresse et le numéro de l’entreprise sont gardés sans limite de durée, pour ne jamais vous réécrire ; les informations sur l’entreprise suivent la règle des trois ans.</li>
           </ul>
 
           <h2>À qui elles vont</h2>

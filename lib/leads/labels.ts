@@ -8,6 +8,7 @@ import type { MatchLevel } from '@/src/core/domain/leads/qualification'
 import type { PauseReason } from '@/src/core/domain/leads/sending'
 import type { SiteClass } from '@/src/core/domain/leads/site'
 import type { CollectionExclusion, CollectionSource, CollectionStatus } from './collections'
+import type { ActivityGroup, Dimension, ProspectStatus, Region, SegmentTrouble, Source, TrackingPeriod } from '@/src/core/domain/leads/tracking'
 import type { MessageOutcome, MessageStatus, QueueView } from './messages'
 import type { SendOff } from './send'
 
@@ -122,12 +123,16 @@ export const SENDING_TEXT = {
     correct: 'Corriger',
     discard: 'Écarter…',
     replied: 'A répondu',
+    client: 'Devenu client',
+    declined: 'A refusé',
   },
   actionHints: {
     validate: 'L’e-mail partira tel quel, dans la limite du plafond du jour',
     correct: 'Changer le nom de l’entreprise ou l’objet avant de valider',
     discard: 'Cet e-mail ne partira jamais',
     replied: 'La réponse arrive dans la boîte contact@ : la relance ne partira pas',
+    client: 'Puis créer son site dans le moteur, son nom et son adresse déjà remplis',
+    declined: 'Il ne veut pas donner suite : la relance ne partira pas',
   },
   actionsLabel: (company: string) => `Actions pour ${company}`,
   correctTitle: 'Corriger avant de valider',
@@ -145,8 +150,11 @@ export const SENDING_TEXT = {
     replied: 'Noté : la séquence s’arrête.',
   },
   validatedOn: (moment: string) => `Validé le ${moment}`,
+  validatedBySegment: 'validé par son segment automatique',
+  auditViewedOn: (moment: string) => `Audit consulté le ${moment}`,
+  openTracking: 'Voir le suivi',
   sentOn: (moment: string) => `Envoyé le ${moment}`,
-  outcomeOn: (moment: string) => `le ${moment}`,
+  outcomeOn: (outcome: string, moment: string) => `${outcome} le ${moment}`,
   changed: 'Cet e-mail a changé entre-temps : la page se recharge.',
   failed: 'L’action n’a pas abouti. Réessayez, puis consultez les journaux si cela persiste.',
   cannotRender: (reason: string) => `Cet e-mail ne peut pas partir : ${reason}.`,
@@ -216,6 +224,8 @@ export const OUTCOME_LABELS: Readonly<Record<MessageOutcome, { label: string; cl
   replied: { label: 'A répondu', cls: 'badge badge-success' },
   bounced: { label: 'Rebond', cls: 'badge badge-warning' },
   complained: { label: 'Plainte', cls: 'badge badge-danger' },
+  client: { label: 'Devenu client', cls: 'badge badge-success' },
+  declined: { label: 'A refusé', cls: 'badge badge-muted' },
 }
 
 export const SITE_CLASS_LABELS: Readonly<Record<SiteClass, string>> = {
@@ -224,4 +234,130 @@ export const SITE_CLASS_LABELS: Readonly<Record<SiteClass, string>> = {
   construction: 'Site en construction',
   faible: 'Site faible',
   correct: 'Site correct',
+}
+
+// ─── The tracking (P6: SUIV-1 to SUIV-4) ─────────────────────────────────────
+
+export const TRACKING_TEXT = {
+  eyebrow: 'Prospection',
+  title: 'Suivi de la prospection',
+  subtitle:
+    'Ce que deviennent les entreprises collectées : combien ont une adresse, combien ont reçu un e-mail, lu leur audit, répondu, signé. Et les segments assez sûrs pour partir sans votre validation.',
+  periodsLabel: 'Période',
+  period: (days: TrackingPeriod) => `${days} jours`,
+  periodHint: (days: TrackingPeriod) => `Entreprises collectées ces ${days} derniers jours`,
+  statusTitle: 'Où en sont les entreprises',
+  statusEmpty: 'Aucune entreprise collectée sur cette période.',
+  ratesTitle: 'Taux',
+  dimensionsLabel: 'Regrouper par',
+  dimensions: { activity: 'Activité', region: 'Région', source: 'Source du site' } satisfies Record<Dimension, string>,
+  columns: {
+    segment: 'Segment',
+    companies: 'Entreprises',
+    withEmail: 'Adresse trouvée',
+    sent: 'E-mail envoyé',
+    viewed: 'Audit consulté',
+    replied: 'Réponse',
+    clients: 'Clients',
+    complaints: 'Plaintes',
+    bounced: 'Rebonds',
+    state: 'Envoi',
+  },
+  ratesNote:
+    'Adresse trouvée : sur les entreprises. Audit consulté, réponse, clients, plaintes, rebonds : sur les entreprises qui ont reçu un e-mail.',
+  segmentsTitle: 'Envoi automatique par segment',
+  segmentsBody:
+    'Un segment (une activité dans une région) peut valider ses e-mails sans vous, s’il a reçu au moins 20 e-mails ces 90 derniers jours, sans aucune plainte, avec moins de 3 % de rebonds. Seuls les prospects dont le site affiche le numéro de l’entreprise partent ainsi ; les autres attendent toujours votre validation. Plafonds, pause et interrupteur restent ceux de l’envoi. Une plainte, ou des rebonds au-delà de 3 %, le repassent aussitôt en validation manuelle.',
+  segmentsEmpty: 'Aucun e-mail envoyé ces 90 derniers jours : aucun segment à juger.',
+  segmentLabel: (activity: string, region: string) => `${activity} · ${region}`,
+  manual: 'Validation manuelle',
+  automaticSince: (moment: string) => `Automatique depuis le ${moment}`,
+  notYet: (missing: number) => `Encore ${missing} e-mail${missing > 1 ? 's' : ''} avant de pouvoir juger`,
+  troubled: {
+    complaints: 'Une plainte : reste en validation manuelle',
+    bounces: 'Trop de rebonds : reste en validation manuelle',
+  } satisfies Record<SegmentTrouble, string>,
+  turnOn: 'Passer en automatique',
+  turnOff: 'Repasser en manuel',
+  turnOnTitle: 'Passer ce segment en automatique ?',
+  turnOnBody:
+    'Ses e-mails prêts seront validés à chaque passe d’envoi, sans vous, s’ils visent une entreprise dont le site affiche le numéro. Ils partent sous le plafond du jour, comme les autres. Vous pourrez le repasser en manuel à tout moment.',
+  turnOnConfirm: 'Passer en automatique',
+  notEligible: 'Les chiffres de ce segment ne le permettent pas (ou plus) : la page se recharge.',
+  failed: 'L’action n’a pas abouti. Réessayez, puis consultez les journaux si cela persiste.',
+  actionsLabel: (segment: string) => `Envoi du segment ${segment}`,
+  pager: 'Pages des segments',
+  previous: 'Précédente',
+  next: 'Suivante',
+  backToLeads: 'Retour à la prospection',
+  openTracking: 'Voir le suivi et les taux',
+} as const
+
+/** SUIV-1: a company is counted once, at its furthest status. */
+export const PROSPECT_STATUS_LABELS: Readonly<Record<ProspectStatus, { label: string; hint: string }>> = {
+  spotted: { label: 'Repérées', hint: 'Collectées, sans site lu pour l’instant ou sans site' },
+  qualified: { label: 'Qualifiées', hint: 'Site lu, aucun e-mail préparé' },
+  ready: { label: 'E-mail prêt', hint: 'À valider ou en attente d’envoi' },
+  sent: { label: 'E-mail envoyé', hint: 'Sans suite pour l’instant' },
+  viewed: { label: 'Audit consulté', hint: 'Ont ouvert la page de leur audit' },
+  replied: { label: 'Ont répondu', hint: 'Marquées « A répondu »' },
+  client: { label: 'Clients', hint: 'Marquées « Devenu client »' },
+  declined: { label: 'Ont refusé', hint: 'Marquées « A refusé »' },
+  opposed: { label: 'Opposées', hint: 'Désinscrites, ou ont signalé l’e-mail comme indésirable' },
+}
+
+/** The groups of `lead_activity_group` (migration 039), by NAF division. */
+export const ACTIVITY_GROUP_LABELS: Readonly<Record<ActivityGroup, string>> = {
+  btp: 'BTP',
+  commerce: 'Commerce',
+  conseil: 'Conseil et services techniques',
+  services_personne: 'Services à la personne',
+  services_entreprises: 'Services aux entreprises',
+  hotellerie: 'Hôtellerie, restauration',
+  sante: 'Santé, action sociale',
+  information: 'Information, communication',
+  immobilier: 'Immobilier',
+  transport: 'Transport, logistique',
+  industrie: 'Industrie, énergie',
+  loisirs: 'Arts, sports, loisirs',
+  enseignement: 'Enseignement',
+  finance: 'Finance, assurance',
+  agriculture: 'Agriculture, pêche',
+  autre: 'Autre activité',
+}
+
+/** The regions of `lead_region` (migration 039), by their Insee code. */
+export const REGION_LABELS: Readonly<Record<Region, string>> = {
+  '11': 'Île-de-France',
+  '24': 'Centre-Val de Loire',
+  '27': 'Bourgogne-Franche-Comté',
+  '28': 'Normandie',
+  '32': 'Hauts-de-France',
+  '44': 'Grand Est',
+  '52': 'Pays de la Loire',
+  '53': 'Bretagne',
+  '75': 'Nouvelle-Aquitaine',
+  '76': 'Occitanie',
+  '84': 'Auvergne-Rhône-Alpes',
+  '93': 'Provence-Alpes-Côte d’Azur',
+  '94': 'Corse',
+  '01': 'Guadeloupe',
+  '02': 'Martinique',
+  '03': 'Guyane',
+  '04': 'La Réunion',
+  '06': 'Mayotte',
+  autre: 'Autre territoire',
+}
+
+export const SOURCE_LABELS: Readonly<Record<Source, string>> = {
+  afnic: 'Domaine du jour (AFNIC)',
+  nom: 'Domaine tiré du nom',
+  aucun: 'Aucun site trouvé',
+}
+
+/** The label of a key of `lead_rates`, whatever the dimension. */
+export function dimensionLabel(dimension: Dimension, key: string): string {
+  const labels: Readonly<Record<string, string>> =
+    dimension === 'activity' ? ACTIVITY_GROUP_LABELS : dimension === 'region' ? REGION_LABELS : SOURCE_LABELS
+  return labels[key] ?? key
 }

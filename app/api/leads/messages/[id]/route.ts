@@ -2,13 +2,13 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { readJson } from '@/lib/client-space/schemas'
 import { SENDING_TEXT } from '@/lib/leads/labels'
-import { discardMessage, markReplied, validateMessage, type GestureOutcome } from '@/lib/leads/messages'
+import { discardMessage, markOutcome, validateMessage, type GestureOutcome } from '@/lib/leads/messages'
 import { CORRECTION_CHARS } from '@/src/core/domain/leads/sending'
 
 /**
  * POST /api/leads/messages/<message> — the operator's gesture on an e-mail of
- * the queue (MAIL-4, MAIL-8): validate it (with the corrections, if any), set
- * it aside, or say the prospect answered.
+ * the queue (MAIL-4, MAIL-8, SUIV-4): validate it (with the corrections, if
+ * any), set it aside, or say the prospect answered, became a client or said no.
  *
  * Behind the operator gate (proxy.ts). The writes are conditional: a message
  * that moved meanwhile answers 409, and the console reloads.
@@ -33,7 +33,7 @@ const GestureBody = z.discriminatedUnion('action', [
     subjectLabel: correction(CORRECTION_CHARS.subject),
   }),
   z.object({ action: z.literal('discard') }),
-  z.object({ action: z.literal('replied') }),
+  z.object({ action: z.enum(['replied', 'client', 'declined']) }),
 ])
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -50,7 +50,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         ? await validateMessage(id, { companyLabel: body.companyLabel, subjectLabel: body.subjectLabel })
         : body.action === 'discard'
           ? await discardMessage(id)
-          : await markReplied(id)
+          : await markOutcome(id, body.action)
     switch (outcome.kind) {
       case 'done':
         return NextResponse.json({ status: outcome.status })
