@@ -21,6 +21,8 @@ import type { DeclaredCoverage } from '@/src/core/domain/serp/coverage'
 import { countHtmlWords, estimateMaxOutputTokens, parseAiJsonObject } from './openai'
 import { resolveSearchIntent, writerSystemPrompt, type GeneratedSeoPage, type PageTypeGenerateOptions } from './page-types'
 import { generateJson } from './provider'
+import { buildOfferWriterBlock } from '@/lib/offer/prompt-block'
+import type { OfferProfileFields } from '@/src/core/domain/offer/profile'
 
 /** A heading and its section, more or less: what one answered question costs. */
 const WORDS_PER_QUESTION = 150
@@ -50,7 +52,7 @@ export async function reviseMissingSections(input: SectionRevisionInput): Promis
         city: options.city,
         searchIntent: resolveSearchIntent(options.planBrief?.search_intent, mainKeyword, options.pageType),
       }),
-      userPrompt: buildSectionRevisionPrompt({ page, gaps, mainKeyword, city: options.city, businessName: options.businessName }),
+      userPrompt: buildSectionRevisionPrompt({ page, gaps, mainKeyword, city: options.city, businessName: options.businessName, offer: options.offer }),
       model: options.model ?? 'claude-haiku',
       maxTokens: estimateMaxOutputTokens(gaps.missingWords + gaps.questions.length * WORDS_PER_QUESTION),
       temperature: 0.6,
@@ -104,6 +106,8 @@ export function buildSectionRevisionPrompt(opts: {
   mainKeyword: string
   city: string
   businessName: string
+  /** The validated offer sheet the page was written from (M1): its facts stay usable. */
+  offer?: OfferProfileFields | null
 }): string {
   const T = AUDIT_THRESHOLDS
   const { gaps } = opts
@@ -142,8 +146,11 @@ export function buildSectionRevisionPrompt(opts: {
     '- Rien de ce que la page dit déjà : du neuf, utile au lecteur.',
     `- Paragraphes de ${T.paragraphMaxWords} mots au plus.`,
     `- L'expression exacte « ${opts.mainKeyword} » au plus une fois dans l'ensemble des ajouts.`,
-    "- Aucun chiffre, prix, délai, avis, témoignage, numéro de téléphone ni adresse qui ne figure pas déjà dans la page : rien d'inventé.",
+    opts.offer
+      ? "- Aucun chiffre, prix, délai, avis, témoignage, numéro de téléphone ni adresse qui ne figure pas déjà dans la page ou dans la fiche offre : rien d'inventé."
+      : "- Aucun chiffre, prix, délai, avis, témoignage, numéro de téléphone ni adresse qui ne figure pas déjà dans la page : rien d'inventé.",
     '- Aucune requête recopiée telle quelle, aucun mot écrit sans ses accents.',
+    ...(opts.offer ? [buildOfferWriterBlock(opts.offer)] : []),
     '',
     'LA PAGE ACTUELLE :',
     opts.page.htmlContent,

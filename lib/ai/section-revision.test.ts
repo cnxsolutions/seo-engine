@@ -2,6 +2,7 @@
 // sections, inserted in place, and nothing else moves.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { normalizeOfferFields } from '@/src/core/domain/offer/profile'
 import type { GenerateJsonOptions } from './provider'
 import { SECTIONED_FAQ, SECTIONED_HTML, filler } from '@/lib/pipeline/sections.fixture'
 import { extractSections } from '@/lib/pipeline/sections'
@@ -134,6 +135,21 @@ describe('buildSectionRevisionPrompt', () => {
     expect(prompt).toContain("L'expression exacte « plombier Troyes » au plus une fois")
     expect(prompt).toContain('"question": 0')
     expect(prompt).toContain("rien d'inventé")
+  })
+
+  it('sans fiche offre, rien n’en est dit', () => {
+    expect(prompt).not.toContain('FICHE OFFRE')
+    expect(prompt).not.toContain('dans la fiche offre')
+  })
+
+  it('avec la fiche validee, ses faits restent permis dans les ajouts', () => {
+    const withOffer = buildSectionRevisionPrompt({
+      page, gaps, mainKeyword: 'plombier Troyes', city: 'Troyes', businessName: 'Dupont Plomberie',
+      offer: normalizeOfferFields({ services: [{ name: 'Débouchage' }], guarantees: ['Devis gratuit'] }),
+    })
+    expect(withOffer).toContain('ne figure pas déjà dans la page ou dans la fiche offre')
+    expect(withOffer).toContain('FICHE OFFRE VALIDEE')
+    expect(withOffer).toContain('- Devis gratuit')
   })
 
   it('sans question à traiter, ni liste ni numéro de question', () => {
