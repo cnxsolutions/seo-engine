@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowRight, CheckCircle2, Code2, Eye, EyeOff, Globe, Globe2, PlugZap, type LucideIcon,
 } from 'lucide-react'
@@ -28,6 +28,8 @@ export default function NewSitePage() {
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string; details?: string[] } | null>(null)
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  /** A prospect who became a client (SUIV-4): what the prospecting already knows of it. */
+  const [prospect, setProspect] = useState<{ name: string; town: string; activity: string } | null>(null)
   const [form, setForm] = useState({
     name: '', url: '', wp_username: '', wp_app_password: '',
     github_repo: '', github_token: '', github_branch: '',
@@ -35,6 +37,18 @@ export default function NewSitePage() {
     // meant every published page sat in a branch nobody deployed.
     auto_promote: true,
   })
+
+  // `?nom=&url=&ville=&activite=` come from « Devenu client » in the prospects'
+  // e-mails (components/leads/MessageQueue.tsx). They only fill the fields:
+  // the operator still checks them, and the credentials stay theirs to type.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const name = params.get('nom')?.trim()
+    if (!name) return
+    const url = params.get('url')?.trim() ?? ''
+    setProspect({ name, town: params.get('ville')?.trim() ?? '', activity: params.get('activite')?.trim() ?? '' })
+    setForm((prev) => ({ ...prev, name, url: /^https:\/\/[^\s/]+$/.test(url) ? url : prev.url }))
+  }, [])
 
   const handle = (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((prev) => ({
@@ -95,6 +109,13 @@ export default function NewSitePage() {
       // tab from there is about this site. The list is the fallback when the
       // response carries no id.
       const createdId = typeof data.site?.id === 'string' ? data.site.id : null
+      // A prospect who became a client goes on to its strategy, with its name and town.
+      if (createdId && prospect) {
+        const next = new URLSearchParams({ site: createdId, nom: prospect.name })
+        if (prospect.town) next.set('ville', prospect.town)
+        router.push(`/strategy/new?${next.toString()}`)
+        return
+      }
       router.push(createdId ? `/sites/${createdId}` : '/sites')
     } catch {
       setError('Impossible de joindre le serveur')
@@ -118,6 +139,14 @@ export default function NewSitePage() {
         subtitle="Connectez le site qui recevra les pages générées. Les identifiants restent côté serveur : ils ne repartent jamais dans une réponse HTTP."
         backHref="/sites"
       />
+
+      {prospect && (
+        <Notice
+          tone="info"
+          title="Un prospect devenu client"
+          body={`${prospect.name}${prospect.town ? `, ${prospect.town}` : ''}${prospect.activity ? ` (activité ${prospect.activity})` : ''}. Son nom et son adresse sont repris ci-dessous ; choisissez comment publier sur son site. La stratégie reprendra ensuite son nom et sa ville.`}
+        />
+      )}
 
       <div className="site-types">
         {SITE_TYPES.map(({ type, icon: Icon, label, desc, color }) => {

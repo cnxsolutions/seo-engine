@@ -40,6 +40,10 @@ function harness(message: ReportedMessage | null, figures = { sent: 100, bounced
     pause: async (reason) => {
       calls.push(`pause:${reason}`)
     },
+    guardSegments: async () => {
+      calls.push('guard-segments')
+      return 0
+    },
     now: () => new Date('2026-12-21T10:00:00+01:00'),
   }
   return { deps, calls }
@@ -56,8 +60,8 @@ describe('recordBrevoEvents (MAIL-6)', () => {
 
   it('a bounce marks the message and lists the address, never writes it to the log', async () => {
     const { deps, calls } = harness(SENT)
-    expect(await recordBrevoEvents([{ event: 'hard_bounce', messageId: ID }], deps)).toEqual({ recorded: 1, ignored: 0, paused: null })
-    expect(calls).toEqual([`outcome:${ID}:bounced`, 'suppress-address'])
+    expect(await recordBrevoEvents([{ event: 'hard_bounce', messageId: ID }], deps)).toEqual({ recorded: 1, ignored: 0, paused: null, segmentsStopped: 0 })
+    expect(calls).toEqual([`outcome:${ID}:bounced`, 'suppress-address', 'guard-segments'])
     const logged = [...vi.mocked(console.info).mock.calls, ...vi.mocked(console.warn).mock.calls].flat().join(' ')
     expect(logged).not.toContain('@')
   })
@@ -65,7 +69,7 @@ describe('recordBrevoEvents (MAIL-6)', () => {
   it('a complaint is an opposition, and the first one pauses the sending', async () => {
     const { deps, calls } = harness(SENT, { sent: 40, bounced: 0, complained: 1 })
     expect(await recordBrevoEvents([{ event: 'spam', messageId: ID }], deps)).toMatchObject({ paused: 'complaints' })
-    expect(calls).toEqual([`outcome:${ID}:complained`, 'oppose:lead-1:plainte', 'pause:complaints'])
+    expect(calls).toEqual([`outcome:${ID}:complained`, 'oppose:lead-1:plainte', 'guard-segments', 'pause:complaints'])
     expect(deps.figures).toHaveBeenCalledWith('2026-11-21T00:00:00Z')
   })
 
@@ -77,7 +81,7 @@ describe('recordBrevoEvents (MAIL-6)', () => {
 
   it('Brevo’s own unsubscribe is an opposition, and changes no rate', async () => {
     const { deps, calls } = harness(SENT)
-    expect(await recordBrevoEvents([{ event: 'unsubscribed', messageId: ID }], deps)).toEqual({ recorded: 1, ignored: 0, paused: null })
+    expect(await recordBrevoEvents([{ event: 'unsubscribed', messageId: ID }], deps)).toEqual({ recorded: 1, ignored: 0, paused: null, segmentsStopped: 0 })
     expect(calls).toEqual(['oppose:lead-1:opposition'])
     expect(deps.figures).not.toHaveBeenCalled()
   })
@@ -88,6 +92,7 @@ describe('recordBrevoEvents (MAIL-6)', () => {
       recorded: 0,
       ignored: 2,
       paused: null,
+      segmentsStopped: 0,
     })
     const unknown = harness(null)
     expect(await recordBrevoEvents([{ event: 'hard_bounce', messageId: ID }], unknown.deps)).toMatchObject({ recorded: 0, ignored: 1 })
@@ -107,7 +112,21 @@ describe('recordBrevoEvents (MAIL-6)', () => {
   it('a prospect already without an address is not opposed twice', async () => {
     const { deps, calls } = harness({ ...SENT, prospect: { ...SENT.prospect, email: null } })
     await recordBrevoEvents([{ event: 'spam', messageId: ID }], deps)
-    expect(calls).toEqual([`outcome:${ID}:complained`])
+    expect(calls).toEqual([`outcome:${ID}:complained`, 'guard-segments'])
+  })
+
+  it('a bounce does not overwrite a client or a refusal either', async () => {
+    for (const outcome of ['client', 'declined'] as const) {
+      const { deps, calls } = harness({ ...SENT, outcome })
+      await recordBrevoEvents([{ event: 'hard_bounce', messageId: ID }], deps)
+      expect(calls, outcome).toEqual(['suppress-address'])
+    }
+  })
+
+  it('tells how many automatic segments went back to the operator', async () => {
+    const { deps } = harness(SENT, { sent: 100, bounced: 0, complained: 0 })
+    deps.guardSegments = async () => 1
+    expect(await recordBrevoEvents([{ event: 'spam', messageId: ID }], deps)).toMatchObject({ segmentsStopped: 1 })
   })
 })
 

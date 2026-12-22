@@ -112,10 +112,10 @@ Les identifiants nomment les branches et les PR (`feat/P1-SRC-1-sirene`). État 
 
 | Id | Fonctionnalité | Source | État | Lot |
 |---|---|---|---|---|
-| SUIV-1 | Statut du prospect : repéré · qualifié · prêt · envoyé · audit consulté · a répondu · client · refus · opposé | R7 | ❌ | P6 |
-| SUIV-2 | Taux par source, activité et région : e-mail trouvé, audit consulté, réponse, client, plainte | — | ❌ | P6 |
-| SUIV-3 | Envoi automatique d'un segment (activité × région) dont les chiffres sont bons, avec possibilité de le couper | Décision 3 | ❌ | P6 |
-| SUIV-4 | « Devenu client » : crée le site dans le moteur avec l'URL, l'activité et la ville déjà connues | Création de site existante (`app/api/sites`) | 🟡 | P6 |
+| SUIV-1 | Statut du prospect : repéré · qualifié · prêt · envoyé · audit consulté · a répondu · client · refus · opposé | R7 | ✅ P6 : `lead_company_facts` (039), une ligne par entreprise collectée, son statut le plus avancé l'emportant ; écran `/leads/suivi`, sur 30, 90 ou 365 jours. **Écart** : « client » et « refus » sont des suites de l'e-mail envoyé (`lead_messages.outcome`), posées d'un clic dans l'onglet « Envoyés » comme « A répondu » ; comme elle, elles arrêtent la relance (R7) | P6 |
+| SUIV-2 | Taux par source, activité et région : e-mail trouvé, audit consulté, réponse, client, plainte | — | ✅ P6 : `lead_rates` (039), comptés en base, par activité, région ou source du site (liste AFNIC, nom de l'entreprise, aucune) ; rebonds en plus. L'activité est regroupée par division NAF (16 groupes, les mêmes métiers en NAF rév. 2 et 2025), la région est la région Insee du département ; les deux regroupements vivent en SQL seulement (`lead_activity_group`, `lead_region`) | P6 |
+| SUIV-3 | Envoi automatique d'un segment (activité × région) dont les chiffres sont bons, avec possibilité de le couper | Décision 3 | ✅ P6 : `lead_auto_segments` (039). Un segment peut passer en automatique s'il a reçu au moins 20 e-mails en 90 jours, sans plainte, avec 3 % de rebonds au plus ; chaque passe d'envoi valide alors ses e-mails prêts, **seulement ceux des prospects prouvés par leur SIREN** (R5), toujours sous les plafonds, la pause et l'interrupteur de P5. Une plainte, ou des rebonds au-delà de 3 %, le repassent en manuel dès l'événement de Brevo (ou à la passe suivante). Chaque message garde qui l'a validé (`validated_by`). **Écart** : une seule plainte coupe le segment, là où la pause générale attend 0,1 % | P6 |
+| SUIV-4 | « Devenu client » : crée le site dans le moteur avec l'URL, l'activité et la ville déjà connues | Création de site existante (`app/api/sites`) | ✅ P6 : le bouton pose la suite, puis ouvre `/sites/new` avec le nom et l'adresse du site (https seulement), la ville et l'activité rappelées dans un bandeau ; une fois le site enregistré, la stratégie s'ouvre avec le nom et la ville. **Écarts** : le site n'est pas créé d'office, il lui faut une méthode de publication et des identifiants que seul le client donne ; l'activité reste un code NAF, faute de libellés en base | P6 |
 
 ### RGPD — Conformité
 
@@ -123,7 +123,7 @@ Les identifiants nomment les branches et les PR (`feat/P1-SRC-1-sirene`). État 
 |---|---|---|---|---|
 | RGPD-1 | Liste d'opposition globale, consultée avant toute collecte et tout envoi. On n'y garde que l'empreinte de l'adresse | RGPD art. 21 | ❌ | P0 |
 | RGPD-2 | Registre du traitement, analyse d'intérêt légitime, politique de confidentialité des prospects | RGPD art. 6, 14, 30 | ❌ | P0 |
-| RGPD-3 | Suppression automatique : 3 ans après le dernier contact sans réponse, immédiate en cas d'opposition | R11 | ❌ | P6 |
+| RGPD-3 | Suppression automatique : 3 ans après le dernier contact sans réponse, immédiate en cas d'opposition | R11 | ✅ P6 : `lead_purge` (039), chaque nuit à 1 h 30, interrupteur coupé ou non : efface les entreprises collectées il y a plus de trois ans dont aucun contact n'a moins de trois ans (e-mail préparé ou envoyé, suite, consultation de l'audit, désinscription), avec prospects, audits et messages, 5 000 par nuit au plus. **Les clients restent.** L'opposition efface l'adresse sur-le-champ (P4) ; la liste d'opposition ne se purge jamais | P6 |
 
 ### POST — Courrier (après la V1)
 
@@ -189,7 +189,7 @@ verte → squash merge → déploiement). Il n'y a ni second conteneur, ni secon
 | Réglages (zones, activités, plafonds, interrupteur) | En base, dans l'écran `/parametres` (L8). Pas dans le code : le dépôt est public |
 | Clés (API Sirene, RNE, SMTP Brevo du démarchage) | Un nouveau groupe de `/parametres`, chiffré dans `app_settings`, lu par `lib/settings/values.ts`. Le SMTP du démarchage est une destination à part (`destination: true`) : un secret saisi pour lui ne part jamais vers le SMTP des clients |
 | Exclusion des clients | Directe : même base, lecture de `sites` |
-| « Devenu client » | Crée la ligne dans `sites` (SUIV-4) |
+| « Devenu client » | Ouvre la création d'un site, pré-remplie (SUIV-4) |
 | Adaptateurs Sirene, RNE, AFNIC, DNS, crt.sh | **Nouveaux**, chacun isolé derrière une interface et testé sur des réponses enregistrées |
 
 ### 4.3 Où va le code (les conventions du moteur)
@@ -215,7 +215,8 @@ les colonnes de P5. P0 crée `lead_suppressions` (031).
 | `lead_domains` | Nom de domaine, liste AFNIC où il est apparu, entreprise dont le nom l'a fait essayer, résultat DNS. Un candidat inexistant n'est pas gardé ; un domaine AFNIC qu'aucune entreprise n'a réclamé est effacé après 60 jours (034). `lead_collections` reçoit une source (Sirene, AFNIC), `lead_companies` la date où ses domaines ont été cherchés (034) |
 | `leads` | Une ligne par entreprise : domaine retenu (ou aucun), niveau de rapprochement (preuve ou indice), classe du site, adresse e-mail et page où elle a été trouvée, score, fenêtre de contact (035). `lead_domains` reçoit ce que la lecture du site a trouvé — classe, SIREN déclarés, adresse et sa page —, `lead_companies` la date de sa qualification (035). Le statut de l'envoi vit dans `lead_messages` (038) |
 | `lead_audits` | Un audit par prospect : domaine audité, rapport figé (constats, sujets), deux jetons de 256 bits qui ne changent jamais (la page, la désinscription), date de la première consultation (037). `leads` reçoit `opposed_at` : désinscrit, sans adresse (037) |
-| `lead_messages` | Une ligne par prospect et par étape (premier e-mail, relance) : statut (prêt, validé, en cours d'envoi, envoyé, écarté, expiré, en échec), suite (réponse, rebond, plainte), corrections de l'opérateur, rendu figé à la validation (objet, HTML, texte, en-têtes), tentatives, dates (038). Unique par prospect et par étape |
+| `lead_messages` | Une ligne par prospect et par étape (premier e-mail, relance) : statut (prêt, validé, en cours d'envoi, envoyé, écarté, expiré, en échec), suite (réponse, rebond, plainte), corrections de l'opérateur, rendu figé à la validation (objet, HTML, texte, en-têtes), tentatives, dates (038). Unique par prospect et par étape. Deux suites de plus, client et refus, et l'auteur de la validation : l'opérateur ou un segment automatique (039) |
+| `lead_auto_segments` | Les segments (groupe d'activité × région) passés en envoi automatique : chiffres au moment du passage, début, fin et sa raison (manuelle, plainte, rebonds). Une seule période ouverte par segment (039) |
 | `lead_suppressions` | Empreinte de l'adresse ou SIREN, date, motif. **Jamais purgée** |
 | `lead_sending_pauses` | Pauses de l'envoi : motif (manuelle, rebonds, plaintes), chiffres qui l'ont décidée, ouverture, levée. Une seule ouverte à la fois (038). **Écart assumé** : la table `lead_daily_caps` prévue ici n'existe pas ; le compte du jour et le palier se déduisent de `lead_messages.sent_at`, qui ne peut pas diverger d'un compteur |
 
@@ -236,7 +237,7 @@ Tables préfixées `lead_` pour séparer les données des prospects de celles de
   SIREN par-dessus, même sur un domaine prouvé.
 - **Un site qui déclare deux SIREN** reste au premier qui l'a prouvé, et peut porter le prospect de l'autre. Effacer
   la première entreprise échoue alors (`leads_domain_fkey`) au lieu de laisser un prospect sans domaine : la purge
-  de P6 retire d'abord ces prospects et remet leurs entreprises à qualifier (`db/leads.db.test.ts`).
+  de P6 donne d'abord le domaine à l'entreprise restante dont le prospect l'utilise (039, `db/lead-tracking.db.test.ts`).
 
 ### 4.5 Rendu et pages publiques
 
@@ -304,7 +305,7 @@ Ordre : le risque d'abord (légal, réputation d'envoi), puis la valeur.
 | **P3** | Garde réseau du crawler (R12) **d'abord**, puis rapprochement, classe du site, adresse publiée, score, revue à J+30 / J+60 | QUAL-1 à QUAL-5, AUD-1 (garde) | P1, P2 | 5 j |
 | **P4** | Mini-audit, page publique, gabarit d'e-mail, désinscription | AUD-1 à AUD-3, MAIL-1 à MAIL-3 | P3 | 3 j |
 | **P5** | File de validation, envoi plafonné, pause automatique, relance, réponses | MAIL-4 à MAIL-8 | P4 | 4 j |
-| **P6** | Suivi, taux par segment, envoi automatique par segment, « devenu client », purge | SUIV-1 à SUIV-4, RGPD-3 | P5 | 3 j |
+| **P6** | Suivi, taux par segment, envoi automatique par segment, « devenu client », purge (migration 039) | SUIV-1 à SUIV-4, RGPD-3 | P5 | 3 j |
 | **P7** | Courrier postal pour les entreprises sans site | POST-1 | P6 + chiffres de P6 | 2 j |
 
 Chaque lot a sa branche, sa PR (lot, identifiants couverts, écarts assumés, tests avant → après), sa CI verte et sa

@@ -52,6 +52,7 @@ import { reviewCompanies } from '@/lib/leads/review'
 import { qualifyProspects } from '@/lib/leads/qualify'
 import { buildAudits } from '@/lib/leads/audits'
 import { prepareMessages, sendProspectEmails } from '@/lib/leads/send'
+import { purgeProspects } from '@/lib/leads/tracking'
 import {
   claimEditorialSlot,
   claimGenerationForPublishing,
@@ -374,8 +375,15 @@ export function initScheduler(): void {
   // Apres minuit et avant les taches de 3 h 30, 4 h et 5 h, qui tirent sur
   // Google. Sans effet tant que Parametres > Prospection n'est pas coche ; les
   // erreurs de chaque etape restent dans son etape.
+  //
+  // D'abord la purge (RGPD-3, P6) : les entreprises sans aucun contact depuis
+  // trois ans s'effacent, interrupteur coupe ou non — la duree de conservation
+  // ne depend pas de la collecte.
   cron.schedule('30 1 * * *', async () => {
     await runWithConcurrencyControl('leadsQualify', async () => {
+      await runLeadPurge().catch((error) =>
+        log('ERROR', 'leadsQualify', 'Lead purge failed', undefined, error instanceof Error ? error : new Error(String(error)))
+      )
       await runQualification().catch((error) =>
         log('ERROR', 'leadsQualify', 'Lead qualification failed', undefined, error instanceof Error ? error : new Error(String(error)))
       )
@@ -485,6 +493,11 @@ async function runAudits(): Promise<void> {
   else log('WARN', 'leadsQualify', 'Audits stopped', { audited: outcome.audited, reason: outcome.message })
 }
 
+async function runLeadPurge(): Promise<void> {
+  const purged = await purgeProspects()
+  if (purged > 0) log('INFO', 'leadsQualify', 'Old prospects purged', { purged })
+}
+
 async function runMessagePreparation(): Promise<void> {
   const outcome = await prepareMessages()
   if (outcome.status === 'off') return
@@ -503,11 +516,13 @@ async function runProspectSending(): Promise<void> {
     log('DEBUG', 'leadsSend', 'Prospect sending off', { reason: outcome.reason })
     return
   }
-  const { sent, excluded, failed } = outcome
+  const { sent, excluded, failed, autoValidated } = outcome
   if (outcome.status === 'done') {
-    if (sent + excluded + failed > 0) log('INFO', 'leadsSend', 'Prospect e-mails sent', { sent, excluded, failed, cap: outcome.cap, sentToday: outcome.sentToday })
+    if (sent + excluded + failed + autoValidated > 0) {
+      log('INFO', 'leadsSend', 'Prospect e-mails sent', { sent, excluded, failed, autoValidated, cap: outcome.cap, sentToday: outcome.sentToday })
+    }
   } else {
-    log('WARN', 'leadsSend', 'Prospect sending stopped', { sent, excluded, failed, reason: outcome.message })
+    log('WARN', 'leadsSend', 'Prospect sending stopped', { sent, excluded, failed, autoValidated, reason: outcome.message })
   }
 }
 

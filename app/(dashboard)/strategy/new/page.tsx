@@ -148,7 +148,19 @@ export default function NewStrategyWorkflowPage() {
     // « Nouvelle stratégie »). Checked against the loaded list: an unknown id
     // leaves the selector empty rather than pointing the campaign at nothing,
     // and the back link then falls back to the /strategy site picker.
-    const requested = new URLSearchParams(window.location.search).get('site')
+    const query = new URLSearchParams(window.location.search)
+    const requested = query.get('site')
+    // `?nom=&ville=` : a prospect who became a client (SUIV-4), whose site was
+    // just created. They only fill the fields the operator then checks.
+    const knownName = query.get('nom')?.trim()
+    const knownTown = query.get('ville')?.trim()
+    if (knownName || knownTown) {
+      setContextForm((prev) => ({
+        ...prev,
+        business_name: knownName || prev.business_name,
+        communes: knownTown || prev.communes,
+      }))
+    }
 
     fetch('/api/sites').then((res) => res.json()).then((data) => {
       const loadedSites: Site[] = data.sites ?? []

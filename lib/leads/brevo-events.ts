@@ -22,6 +22,7 @@ import { createServiceClient } from '@/lib/supabase'
 import { BREVO_MESSAGE_PREFIX, pauseSending, sendingFigures, type MessageOutcome } from './messages'
 import { oppose, type OpposingProspect } from './opposition'
 import { suppress } from './suppressions'
+import { guardSegments } from './tracking'
 
 export interface BrevoEvent {
   event: string
@@ -62,6 +63,9 @@ export function webhookCredential(header: string | null): string | null {
   }
 }
 
+/** What Brevo reports on a message; the operator records the other outcomes. */
+type ReportedOutcome = 'bounced' | 'complained'
+
 export interface ReportedMessage {
   status: string
   outcome: MessageOutcome | null
@@ -70,11 +74,13 @@ export interface ReportedMessage {
 
 export interface EventDeps {
   message(id: string): Promise<ReportedMessage | null>
-  setOutcome(id: string, outcome: Exclude<MessageOutcome, 'replied'>, at: Date): Promise<void>
+  setOutcome(id: string, outcome: ReportedOutcome, at: Date): Promise<void>
   oppose(prospect: OpposingProspect, reason: SuppressionReason): Promise<void>
   suppressAddress(email: string): Promise<void>
   figures(since: string): Promise<SendingFigures>
   pause(reason: PauseReason, figures: SendingFigures): Promise<void>
+  /** SUIV-3: the automatic segments that must go back to the operator; how many did. */
+  guardSegments(): Promise<number>
   now(): Date
 }
 
@@ -82,6 +88,8 @@ export interface EventsOutcome {
   recorded: number
   ignored: number
   paused: PauseReason | null
+  /** Automatic segments sent back to the operator by these events. */
+  segmentsStopped: number
 }
 
 /** The real ones: the database, the opposition list. Exported for the integration test. */
@@ -108,11 +116,12 @@ export const defaultEventDeps: EventDeps = {
   suppressAddress: (email) => suppress('email', email, 'rebond'),
   figures: sendingFigures,
   pause: pauseSending,
+  guardSegments: async () => (await guardSegments()).length,
   now: () => new Date(),
 }
 
-/** A complaint outweighs whatever was said before; a bounce does not overwrite an answer. */
-function overrides(next: Exclude<MessageOutcome, 'replied'>, current: MessageOutcome | null): boolean {
+/** A complaint outweighs whatever was recorded before; a bounce overwrites nothing (an answer, a client, a refusal). */
+function overrides(next: ReportedOutcome, current: MessageOutcome | null): boolean {
   return current === null || (next === 'complained' && current !== 'complained')
 }
 
@@ -143,7 +152,9 @@ export async function recordBrevoEvents(events: readonly BrevoEvent[], deps: Eve
   }
 
   let paused: PauseReason | null = null
+  let segmentsStopped = 0
   if (rated) {
+    segmentsStopped = await deps.guardSegments()
     const figures = await deps.figures(rateWindowStart(parisDay(deps.now())))
     paused = automaticPause(figures)
     if (paused) {
@@ -151,5 +162,5 @@ export async function recordBrevoEvents(events: readonly BrevoEvent[], deps: Eve
       console.warn(`[leads] envoi en pause : ${paused === 'complaints' ? 'plaintes' : 'rebonds'} au-delà du seuil`, figures)
     }
   }
-  return { recorded, ignored, paused }
+  return { recorded, ignored, paused, segmentsStopped }
 }

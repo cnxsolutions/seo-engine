@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 260 tests (186 fichiers), tous verts
+npm test             # Vitest          — 2 280 tests (188 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -53,7 +53,7 @@ La base de developpement est un **Supabase local** (Docker Desktop doit tourner)
 ```bash
 npm run db:local:start   # API :54321 · Postgres :54322 · Studio :54323 · Mailpit :54324
 npm run db:local:reset   # baseline + migrations + demonstration (sites fictifs, campagnes inactives)
-npm run test:db          # tests d'integration *.db.test.ts (210) — rejoues en CI dans le job « base »
+npm run test:db          # tests d'integration *.db.test.ts (229) — rejoues en CI dans le job « base »
 ```
 
 `.env.local` pointe sur cette base ; il ne contient **aucun** acces a la
@@ -114,10 +114,13 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `038`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `039`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
-table active son RLS dans sa propre migration (`db/rls.db.test.ts`).
+table active son RLS dans sa propre migration (`db/rls.db.test.ts`). Une
+migration ne change jamais les colonnes rendues par une fonction d'une migration
+anterieure : `CREATE OR REPLACE` le refuse, et `db/migrations.db.test.ts` rejoue
+chaque migration sur la base a jour (039 lit donc a part ce que 038 ne rend pas).
 
 `db/000_baseline.sql` est la **definition de reference du schema** : beaucoup de
 tables ont ete creees a la main dans Supabase et n'apparaissent dans aucune
@@ -272,8 +275,8 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   1 h 30, la fonction SQL `lead_prepare_messages` (038) met dans
   `lead_messages` le premier e-mail de chaque prospect audite et joignable, et
   la relance a J+6 d'un premier e-mail sans suite. **Rien ne part sans un clic
-  « Valider »** dans `/leads/envois`, relance comprise : la validation fige le
-  rendu. Les jours ouvres, de 9 h a 18 h, toutes les 10 min, un passage envoie
+  « Valider »** dans `/leads/envois`, relance comprise (ou un segment que
+  l'operateur a passe en automatique, P6) : la validation fige le rendu. Les jours ouvres, de 9 h a 18 h, toutes les 10 min, un passage envoie
   une part du plafond du jour (R10 : 20 la premiere semaine, 30, 40, puis 50,
   comptes depuis le premier envoi), en relisant R1 juste avant. Un message ne
   part qu'une fois : `sending` est pris avant l'envoi, et un message reste en
@@ -284,6 +287,21 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   plainte vaut opposition, et la pause s'ouvre seule au-dela de 3 % de rebonds
   ou de 0,1 % de plaintes sur 30 jours (`lead_sending_pauses`). Seul un geste
   dans la console la leve.
+- **Le suivi** (P6, `lib/leads/tracking.ts`, `/leads/suivi`) : tous les chiffres
+  viennent de `lead_company_facts` (039), une ligne par entreprise, comptes en
+  base. Les regroupements (activite par division NAF, region Insee du
+  departement) vivent en SQL seulement, leurs libelles dans
+  `lib/leads/labels.ts`. Un **segment** (activite x region) que l'operateur
+  passe en automatique — au moins 20 envois en 90 jours, aucune plainte,
+  3 % de rebonds au plus — valide a chaque passe d'envoi ses e-mails prets,
+  **seulement ceux des prospects prouves par leur SIREN** (R5), toujours sous
+  les plafonds, la pause et l'interrupteur ; une plainte, ou des rebonds
+  au-dela de 3 %, le repassent en manuel aussitot. « Devenu client » et « A
+  refuse » sont des suites de l'e-mail envoye, comme « A repondu » ; « Devenu
+  client » ouvre `/sites/new` pre-rempli. **La purge** (`lead_purge`) efface
+  chaque nuit a 1 h 30, interrupteur coupe ou non, les entreprises sans contact
+  depuis trois ans (message, suite, ouverture de l'audit, desinscription) ;
+  les clients restent.
 - **La garde reseau** (R12, `src/adapters/infrastructure/http/guarded-fetch.ts`) :
   toute lecture d'un site qu'on n'a pas choisi passe par `guardedFetch`, **jamais**
   par `fetch`. Elle refuse les adresses internes au moment meme de la connexion
@@ -302,7 +320,8 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
 - **Ne se coupent jamais** : exclusions (R1), mentions du premier e-mail (R8),
   garde reseau du crawler avant tout domaine inconnu (R12), echappement de tout
   texte lu sur un site tiers (R13), desinscription definitive, plafonds, pause et
-  interrupteur. Aucun e-mail reel sans validation dans la file.
+  interrupteur. Aucun e-mail reel sans validation dans la file : celle de
+  l'operateur, ou celle d'un segment qu'il a passe en automatique.
 - Conformite : `docs/leads-rgpd.md` (registre, interet legitime, mentions).
 
 ---

@@ -28,6 +28,7 @@ import { siteHost } from '@/src/core/domain/leads/site'
 import { currentPause, sendingFigures, type SendingPause, type SendingWindow } from './messages'
 import { clientHosts } from './prospects'
 import { isSuppressed, type SuppressionTarget } from './suppressions'
+import { autoValidate, guardSegments } from './tracking'
 
 /** A claimed message still `sending` after this long was cut short: failed, never sent again. */
 export const STALE_SENDING_MS = 15 * 60 * 1000
@@ -85,8 +86,8 @@ export type SendOff = 'disabled' | 'no_smtp' | 'no_webhook' | 'paused'
 
 export type SendOutcome =
   | { status: 'off'; reason: SendOff; detail?: string }
-  | { status: 'done'; sent: number; excluded: number; failed: number; cap: number; sentToday: number }
-  | { status: 'stopped'; sent: number; excluded: number; failed: number; message: string }
+  | { status: 'done'; sent: number; excluded: number; failed: number; cap: number; sentToday: number; autoValidated: number }
+  | { status: 'stopped'; sent: number; excluded: number; failed: number; message: string; autoValidated: number }
 
 export interface SendDeps {
   settings(): Promise<ProspectionSettings>
@@ -103,6 +104,8 @@ export interface SendDeps {
   release(id: string, status: 'validated' | 'failed' | 'expired', error: string): Promise<void>
   failStale(before: Date): Promise<number>
   mailer(config: Extract<EmailConfigResult, { ok: true }>['config']): Mailer
+  /** SUIV-3: sends the troubled automatic segments back to the operator, validates the others' e-mails; how many. */
+  automatic(): Promise<number>
   now(): Date
 }
 
@@ -173,6 +176,10 @@ export const defaultSendDeps: SendDeps = {
     return (data ?? []).length
   },
   mailer: (config) => createSmtpMailer(config.smtp, config.from),
+  async automatic() {
+    await guardSegments()
+    return (await autoValidate()).validated
+  },
   now: () => new Date(),
 }
 
@@ -203,6 +210,7 @@ export async function sendProspectEmails(deps: SendDeps = defaultSendDeps): Prom
   const stale = await deps.failStale(new Date(now.getTime() - STALE_SENDING_MS))
   if (stale > 0) console.warn(`[leads] ${stale} envoi(s) interrompu(s), marqué(s) en échec : à vérifier dans Brevo`)
   if (await deps.pause()) return { status: 'off', reason: 'paused' }
+  const autoValidated = await deps.automatic()
 
   const today = parisDay(now)
   const day = await deps.figures(parisMidnight(today))
@@ -211,11 +219,11 @@ export async function sendProspectEmails(deps: SendDeps = defaultSendDeps): Prom
   let sent = 0
   let excluded = 0
   let failed = 0
-  if (allowance === 0) return { status: 'done', sent, excluded, failed, cap, sentToday: day.sent }
+  if (allowance === 0) return { status: 'done', sent, excluded, failed, cap, sentToday: day.sent, autoValidated }
 
   // A few more than the allowance: some may be excluded right before leaving.
   const candidates = await deps.toSend(today, allowance * 3)
-  if (candidates.length === 0) return { status: 'done', sent, excluded, failed, cap, sentToday: day.sent }
+  if (candidates.length === 0) return { status: 'done', sent, excluded, failed, cap, sentToday: day.sent, autoValidated }
   const hosts = await deps.clientHosts()
   const mailer = deps.mailer(ready.config)
 
@@ -247,12 +255,12 @@ export async function sendProspectEmails(deps: SendDeps = defaultSendDeps): Prom
       }
       // The SMTP itself is the trouble (down, quota, refused login): the rest of the pass would fail too.
       await deps.release(message.id, 'validated', reason)
-      return { status: 'stopped', sent, excluded, failed, message: reason }
+      return { status: 'stopped', sent, excluded, failed, message: reason, autoValidated }
     }
     await deps.markSent(message.id, deps.now())
     sent += 1
   }
-  return { status: 'done', sent, excluded, failed, cap, sentToday: day.sent + sent }
+  return { status: 'done', sent, excluded, failed, cap, sentToday: day.sent + sent, autoValidated }
 }
 
 // ─── What the console shows ──────────────────────────────────────────────────

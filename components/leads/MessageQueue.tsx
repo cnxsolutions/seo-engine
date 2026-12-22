@@ -8,20 +8,21 @@
 // The page reads the rows (server side); this component acts on them. Each
 // e-mail shows the company, its site and how sure we are it is theirs (R5), the
 // audit's findings and the e-mail exactly as it will leave, folded. Its
-// gestures: [Valider] [Corriger] [Écarter…] while it waits, [A répondu] once
-// sent. A gesture hides the row at once; a refusal brings it back with the
-// server's own words.
+// gestures: [Valider] [Corriger] [Écarter…] while it waits; once sent,
+// [A répondu], then [Devenu client] — which opens the new site's form, filled
+// with what the prospect already told (SUIV-4) — or [A refusé]. A gesture
+// hides the row at once; a refusal brings it back with the server's own words.
 
 import { useRouter } from 'next/navigation'
 import { useId, useState, useTransition } from 'react'
-import { Ban, Check, ExternalLink, MailCheck, PenLine } from 'lucide-react'
+import { Ban, Check, ExternalLink, Handshake, MailCheck, PenLine, ThumbsDown } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button, formatDay, formatMoment } from '@/components/ui'
 import { MESSAGE_STATUS_LABELS, OUTCOME_LABELS, SENDING_TEXT, SITE_CLASS_LABELS } from '@/lib/leads/labels'
 import type { QueueMessage } from '@/lib/leads/messages'
 import { CORRECTION_CHARS } from '@/src/core/domain/leads/sending'
 
-type Gesture = 'validate' | 'discard' | 'replied'
+type Gesture = 'validate' | 'discard' | 'replied' | 'client' | 'declined'
 
 interface Correcting {
   item: QueueMessage
@@ -68,7 +69,8 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
     })
   }
 
-  async function act(item: QueueMessage, gesture: Gesture) {
+  /** True when the server took the gesture. */
+  async function act(item: QueueMessage, gesture: Gesture): Promise<boolean> {
     setPendingId(item.id)
     setRowErrors((errors) => ({ ...errors, [item.id]: '' }))
     hide(item.id, true)
@@ -79,6 +81,7 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
       setRowErrors((errors) => ({ ...errors, [item.id]: error }))
     }
     startRefresh(() => router.refresh())
+    return error === null
   }
 
   async function confirmDialog(item: QueueMessage, body: Record<string, string | null>, close: () => void) {
@@ -134,9 +137,19 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
 
               <div className="request-queue__verdict">
                 <span className={status.cls}>{status.label}</span>
-                {item.validatedAt && item.status !== 'sent' && <span className="meta">{SENDING_TEXT.validatedOn(formatMoment(item.validatedAt))}</span>}
+                {item.validatedAt && item.status !== 'sent' && (
+                  <span className="meta">
+                    {SENDING_TEXT.validatedOn(formatMoment(item.validatedAt))}
+                    {item.validatedBy === 'segment' && `, ${SENDING_TEXT.validatedBySegment}`}
+                  </span>
+                )}
                 {item.sentAt && <span className="meta">{SENDING_TEXT.sentOn(formatMoment(item.sentAt))}</span>}
-                {item.outcomeAt && <span className="meta">{SENDING_TEXT.outcomeOn(formatMoment(item.outcomeAt))}</span>}
+                {item.outcome && item.outcomeAt && (
+                  <span className="meta">{SENDING_TEXT.outcomeOn(OUTCOME_LABELS[item.outcome].label, formatMoment(item.outcomeAt))}</span>
+                )}
+                {item.status === 'sent' && item.auditViewedAt && (
+                  <span className="meta">{SENDING_TEXT.auditViewedOn(formatMoment(item.auditViewedAt))}</span>
+                )}
                 {item.error && <p className="request-queue__why">{item.error}</p>}
 
                 <details className="lead-message__fold">
@@ -223,6 +236,32 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
                     {SENDING_TEXT.actions.replied}
                   </Button>
                 )}
+                {item.status === 'sent' && (item.outcome === null || item.outcome === 'replied') && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={Handshake}
+                      disabled={pendingId !== null}
+                      title={SENDING_TEXT.actionHints.client}
+                      onClick={async () => {
+                        if (await act(item, 'client')) router.push(newSiteHref(item))
+                      }}
+                    >
+                      {SENDING_TEXT.actions.client}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={ThumbsDown}
+                      disabled={pendingId !== null}
+                      title={SENDING_TEXT.actionHints.declined}
+                      onClick={() => act(item, 'declined')}
+                    >
+                      {SENDING_TEXT.actions.declined}
+                    </Button>
+                  </>
+                )}
                 <p className="request-queue__feedback" aria-live="polite">
                   {error && <span className="request-queue__error">{error}</span>}
                 </p>
@@ -298,6 +337,15 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
       </ConfirmDialog>
     </>
   )
+}
+
+/** SUIV-4: the new site's form, filled with what the prospect already told. */
+function newSiteHref(item: QueueMessage): string {
+  const known: Record<string, string> = { nom: item.companyLabel ?? item.companyName }
+  if (item.domain) known.url = `https://${item.domain}`
+  if (item.town) known.ville = item.town
+  if (item.activity) known.activite = item.activity
+  return `/sites/new?${new URLSearchParams(known).toString()}`
 }
 
 /** `https://www.site.fr/contact` → `/contact`: the page, the site is shown above. */

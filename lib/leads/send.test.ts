@@ -58,6 +58,7 @@ function harness(overrides: Partial<SendDeps> = {}, queue: SendableMessage[] = [
     markSent: async (id) => {
       markedSent.push(id)
     },
+    automatic: async () => 0,
     release: async (id, status, error) => {
       released.push({ id, status, error })
     },
@@ -96,6 +97,18 @@ describe('sendProspectEmails — what must be there before anything leaves', () 
     const h = harness({ pause: async () => ({ reason: 'complaints', startedAt: '2026-12-20T10:00:00Z', figures: null }) })
     expect(await sendProspectEmails(h.deps)).toMatchObject({ status: 'off', reason: 'paused' })
     expect(h.sent).toHaveLength(0)
+  })
+
+  it('lets no automatic segment validate anything while a pause is open (SUIV-3)', async () => {
+    const automatic = vi.fn(async () => 3)
+    const h = harness({ automatic, pause: async () => ({ reason: 'manual', startedAt: '2026-12-20T10:00:00Z', figures: null }) })
+    await sendProspectEmails(h.deps)
+    expect(automatic).not.toHaveBeenCalled()
+  })
+
+  it('lets the automatic segments validate first, then sends under the same cap', async () => {
+    const h = harness({ automatic: async () => 3 })
+    expect(await sendProspectEmails(h.deps)).toMatchObject({ status: 'done', sent: 1, autoValidated: 3 })
   })
 })
 

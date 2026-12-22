@@ -20,7 +20,7 @@ import { defaultEventDeps, readBrevoEvents, recordBrevoEvents } from '@/lib/lead
 import { saveCompanies } from '@/lib/leads/companies'
 import { saveCandidateDomains } from '@/lib/leads/domains'
 import { newLeadToken } from '@/lib/leads/links'
-import { currentPause, discardMessage, markReplied, readMessageQueue, resumeSending, validateMessage } from '@/lib/leads/messages'
+import { currentPause, discardMessage, markOutcome, readMessageQueue, resumeSending, validateMessage } from '@/lib/leads/messages'
 import { defaultSendDeps, prepareMessages, prepareQueue, sendProspectEmails, type SendDeps } from '@/lib/leads/send'
 import { saveReadings } from '@/lib/leads/sites'
 import { emailFingerprint } from '@/lib/leads/suppressions'
@@ -281,13 +281,13 @@ describe('la relance et la reponse (MAIL-7, MAIL-8, R7)', () => {
   it('une reponse au premier e-mail arrete la sequence : la relance validee ne part pas', async () => {
     const [first, reminder] = await messagesOf(CASES.ready.siren)
     expect(await validateMessage(reminder.id, { companyLabel: null, subjectLabel: null })).toMatchObject({ kind: 'done' })
-    expect(await markReplied(first.id)).toEqual({ kind: 'done', status: 'sent' })
+    expect(await markOutcome(first.id, 'replied')).toEqual({ kind: 'done', status: 'sent' })
     expect((await messagesOf(CASES.ready.siren)).map((message) => `${message.step}:${message.status}:${message.outcome}`)).toEqual([
       '1:sent:replied',
       '2:expired:null',
     ])
     expect(await sendProspectEmails(sending())).toMatchObject({ sent: 0 })
-    expect(await markReplied(first.id)).toEqual({ kind: 'changed' })
+    expect(await markOutcome(first.id, 'replied')).toEqual({ kind: 'changed' })
   })
 })
 
