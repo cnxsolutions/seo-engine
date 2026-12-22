@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 280 tests (188 fichiers), tous verts
+npm test             # Vitest          — 2 285 tests (189 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -276,8 +276,10 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   `lead_messages` le premier e-mail de chaque prospect audite et joignable, et
   la relance a J+6 d'un premier e-mail sans suite. **Rien ne part sans un clic
   « Valider »** dans `/leads/envois`, relance comprise (ou un segment que
-  l'operateur a passe en automatique, P6) : la validation fige le rendu. Les jours ouvres, de 9 h a 18 h, toutes les 10 min, un passage envoie
-  une part du plafond du jour (R10 : 20 la premiere semaine, 30, 40, puis 50,
+  l'operateur a passe en automatique, P6) : la validation fige le rendu. Les
+  jours ouvres (ni week-end ni jour ferie legal,
+  `src/core/domain/leads/holidays.ts`), de 9 h a 18 h, toutes les 10 min, un
+  passage envoie une part du plafond du jour (R10 : 20 la premiere semaine, 30, 40, puis 50,
   comptes depuis le premier envoi), en relisant R1 juste avant. Un message ne
   part qu'une fois : `sending` est pris avant l'envoi, et un message reste en
   `sending` plus de 15 min passe `failed`, jamais renvoye. Rien ne part sans

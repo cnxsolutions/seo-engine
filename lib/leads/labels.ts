@@ -92,7 +92,7 @@ export const SENDING_TEXT = {
   eyebrow: 'Prospection',
   title: 'E-mails aux prospects',
   subtitle:
-    'Rien ne part sans votre validation. Chaque nuit prépare l’e-mail des prospects joignables ; une fois validé, il part en semaine entre 9 h et 18 h, quelques-uns à la fois, sous le plafond du jour.',
+    'Rien ne part sans votre validation. Chaque nuit prépare l’e-mail des prospects joignables ; une fois validé, il part en semaine, hors jours fériés, entre 9 h et 18 h, quelques-uns à la fois, sous le plafond du jour.',
   queueSummary: ({ ready, validated, sent }: { ready: number; validated: number; sent: number }) =>
     `${ready.toLocaleString('fr-FR')} à valider, ${validated.toLocaleString('fr-FR')} en attente d’envoi, ${sent.toLocaleString('fr-FR')} envoyés. Rien ne part sans votre validation.`,
   openQueue: (ready: number) => (ready > 0 ? `Valider les e-mails (${ready.toLocaleString('fr-FR')})` : 'Ouvrir la file des e-mails'),
@@ -177,7 +177,7 @@ export const SENDING_TEXT = {
     'Les e-mails validés repartiront dès la prochaine passe. Si la pause vient des rebonds ou des plaintes, vérifiez d’abord dans Brevo ce qui s’est passé : une nouvelle plainte la rouvrira.',
   switchFailed: 'L’interrupteur n’a pas répondu. Réessayez.',
   onTitle: 'L’envoi tourne',
-  onBody: 'En semaine de 9 h à 18 h, quelques e-mails validés à la fois, sous le plafond du jour.',
+  onBody: 'En semaine, hors jours fériés, de 9 h à 18 h : quelques e-mails validés à la fois, sous le plafond du jour.',
 } as const
 
 /** Why nothing leaves, and what to do about it. */
