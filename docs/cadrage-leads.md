@@ -353,6 +353,8 @@ cadrage coché. La recette se fait contre le Supabase local ; quand elle lit la 
 | 13 | Échéance | ✅ Aucune date : lot par lot, premiers e-mails réels à la fin de P5, soit environ 19 jours de travail (décidé le 11/12) |
 | 14 | Graphe de connaissances | ✅ Reconstruit le 11/12 à partir du code seul (`graphify update`, sans IA) : 5 137 nœuds. Gardé hors du dépôt |
 | 15 | Exclusions vues à la recette de P1 | ✅ Écartés en plus (décidé le 17/12), après la journée réelle du 16/12 où ils passaient les règles : sièges sociaux 70.10 (134, le code de la plupart des holdings ; 64.20Z n'en attrapait que 6), location immobilière 68.20 et indivisions (77), associations (114), sociétés étrangères non immatriculées (28). Gardées : 1 507 → 1 153 |
+| 16 | Choix faits en P5 | ✅ Validés par CNX le 22/12 : pas de table `lead_daily_caps`, le compte du jour se déduit de `lead_messages.sent_at` ; seuil de plaintes lu à la lettre, une plainte sur moins de mille envois met l'envoi en pause ; la relance se valide à la main, comme le premier e-mail |
+| 17 | Choix faits en P6 | ✅ Validés par CNX le 22/12 : un segment passe en automatique à partir de 20 envois en 90 jours, sans plainte, avec 3 % de rebonds au plus, et une seule plainte le coupe ; activités regroupées par division NAF (16 groupes), régions Insee ; « client » et « refus » sont des suites de l'e-mail envoyé ; « Devenu client » pré-remplit l'ajout d'un site sans le créer ; l'activité reste un code NAF ; les clients ne sont jamais purgés ; la fiche d'un désinscrit est gardée trois ans, son adresse effacée sur-le-champ |
 
 ---
 
