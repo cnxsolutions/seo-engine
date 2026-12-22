@@ -12,6 +12,7 @@
 // Pure: dates are `YYYY-MM-DD` strings; « now » is read in Paris time.
 
 import { shiftDay } from './collection-days'
+import { isFrenchPublicHoliday } from './holidays'
 
 /** The daily cap from the first send: day 0 to 6, 20; then a step a week. */
 export const DAILY_CAP_STEPS: readonly { fromDay: number; cap: number }[] = [
@@ -21,7 +22,7 @@ export const DAILY_CAP_STEPS: readonly { fromDay: number; cap: number }[] = [
   { fromDay: 21, cap: 50 },
 ]
 
-/** Sends leave on weekdays, from 9:00 to 18:00 Paris time, one pass every ten minutes. */
+/** Sends leave on working days (weekdays, public holidays apart), from 9:00 to 18:00 Paris time, one pass every ten minutes. */
 export const SENDING_HOURS = { start: 9, end: 18 } as const
 export const SENDING_PASS_MINUTES = 10
 
@@ -54,6 +55,9 @@ function daysBetween(from: string, to: string): number {
 const PARIS_CLOCK = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/Paris',
   weekday: 'short',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
   hour: '2-digit',
   minute: '2-digit',
   hourCycle: 'h23',
@@ -61,18 +65,24 @@ const PARIS_CLOCK = new Intl.DateTimeFormat('en-GB', {
 
 interface ParisClock {
   weekday: string
+  /** The day in Paris, `YYYY-MM-DD`. */
+  day: string
   minutes: number
 }
 
 function parisClock(now: Date): ParisClock {
   const parts = Object.fromEntries(PARIS_CLOCK.formatToParts(now).map((part) => [part.type, part.value]))
-  return { weekday: parts.weekday, minutes: Number(parts.hour) * 60 + Number(parts.minute) }
+  return {
+    weekday: parts.weekday,
+    day: `${parts.year}-${parts.month}-${parts.day}`,
+    minutes: Number(parts.hour) * 60 + Number(parts.minute),
+  }
 }
 
-/** Whether `now` is a sending hour: a weekday between 9:00 and 18:00 in Paris. */
+/** Whether `now` is a sending hour: a working day between 9:00 and 18:00 in Paris. */
 export function isSendingTime(now: Date): boolean {
-  const { weekday, minutes } = parisClock(now)
-  if (weekday === 'Sat' || weekday === 'Sun') return false
+  const { weekday, day, minutes } = parisClock(now)
+  if (weekday === 'Sat' || weekday === 'Sun' || isFrenchPublicHoliday(day)) return false
   return minutes >= SENDING_HOURS.start * 60 && minutes < SENDING_HOURS.end * 60
 }
 

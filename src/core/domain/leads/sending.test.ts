@@ -33,6 +33,13 @@ describe('sending hours', () => {
     // 08:30 UTC is 09:30 in Paris.
     expect(isSendingTime(new Date('2026-12-21T08:30:00Z'))).toBe(true)
   })
+  it('sends nothing on a public holiday, even a weekday', () => {
+    expect(isSendingTime(new Date('2026-12-24T10:00:00+01:00'))).toBe(true) // Thursday
+    expect(isSendingTime(new Date('2026-12-25T10:00:00+01:00'))).toBe(false) // Friday, Christmas
+    expect(isSendingTime(new Date('2027-01-01T10:00:00+01:00'))).toBe(false) // Friday, New Year
+    expect(isSendingTime(new Date('2027-05-06T10:00:00+02:00'))).toBe(false) // Thursday, Ascension
+    expect(isSendingTime(new Date('2027-05-07T10:00:00+02:00'))).toBe(true)
+  })
 })
 
 describe('passAllowance', () => {
@@ -49,6 +56,7 @@ describe('passAllowance', () => {
     expect(passAllowance(20, 20, monday('10:00'))).toBe(0)
     expect(passAllowance(20, 25, monday('10:00'))).toBe(0)
     expect(passAllowance(20, 0, monday('19:00'))).toBe(0)
+    expect(passAllowance(20, 0, new Date('2026-12-25T10:00:00+01:00'))).toBe(0)
   })
 })
 
