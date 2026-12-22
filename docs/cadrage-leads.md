@@ -342,14 +342,14 @@ cadrage coché. La recette se fait contre le Supabase local ; quand elle lit la 
 | 2 | Canal | ✅ E-mail d'abord, courrier en lot suivant (décidé le 11/12) |
 | 3 | Envoi automatique dès le départ ? | ✅ Validation humaine d'abord, puis automatique par segment (décidé le 11/12) |
 | 4 | Où le construire | ✅ Dans le moteur : même code, même conteneur, même base, même déploiement, servi aussi sur leads.cnx-solutions.fr (décidé le 11/12) |
-| 5 | Micro-entrepreneurs | Exclus en V1 (R3). À tester ensuite sur deux ou trois activités, une fois le reste rodé |
+| 5 | Micro-entrepreneurs | ✅ Exclus en V1 (R3), validé par CNX le 22/12. À tester ensuite sur deux ou trois activités, une fois le reste rodé |
 | 6 | Zone de départ | ✅ Toute la France (décidé le 11/12). La collecte dépassera de loin ce que les plafonds d'envoi permettent : c'est le score (QUAL-4, R2b) qui décide qui part chaque jour |
 | 7 | Activités ciblées | ✅ Toutes, sauf les exclusions de R2 ; BTP et rénovation en priorité (R2b) (décidé le 11/12) |
 | 8 | Expéditeur | ✅ contact@cnx-solutions.fr par Brevo (décidé le 11/12). La recommandation était un domaine dédié, avec les réponses renvoyées vers contact@ : l'annexe 7 des conditions de Brevo interdit les adresses récupérées sur Internet. Risque accepté par CNX, parades au § 8 |
 | 9 | Relance | ✅ Une seule, à J+6, plus courte que le premier e-mail, validée à la main comme lui (P5) |
 | 10 | Le dépôt est public : que rendre visible ? | Le code, oui. Zones, activités, plafonds et gabarits d'e-mail vivent en base, dans les paramètres, pas dans le code |
-| 11 | Rédaction des e-mails | Gabarit fixe + constats de l'audit, sans IA en V1 : pas d'invention possible, coût nul. L'IA seulement si les taux de réponse le justifient |
-| 12 | Appel à l'action | « Répondez à cet e-mail » ou un créneau de 15 minutes. Pas de prix dans l'e-mail |
+| 11 | Rédaction des e-mails | ✅ Gabarit fixe + constats de l'audit, sans IA en V1 (validé par CNX le 22/12) : pas d'invention possible, coût nul. L'IA seulement si les taux de réponse le justifient |
+| 12 | Appel à l'action | ✅ « Répondez à cet e-mail », pas de prix dans l'e-mail (validé par CNX le 22/12). Un créneau de 15 minutes reste possible plus tard |
 | 13 | Échéance | ✅ Aucune date : lot par lot, premiers e-mails réels à la fin de P5, soit environ 19 jours de travail (décidé le 11/12) |
 | 14 | Graphe de connaissances | ✅ Reconstruit le 11/12 à partir du code seul (`graphify update`, sans IA) : 5 137 nœuds. Gardé hors du dépôt |
 | 15 | Exclusions vues à la recette de P1 | ✅ Écartés en plus (décidé le 17/12), après la journée réelle du 16/12 où ils passaient les règles : sièges sociaux 70.10 (134, le code de la plupart des holdings ; 64.20Z n'en attrapait que 6), location immobilière 68.20 et indivisions (77), associations (114), sociétés étrangères non immatriculées (28). Gardées : 1 507 → 1 153 |
