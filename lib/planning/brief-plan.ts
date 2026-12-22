@@ -16,6 +16,9 @@ import { generateEditorialCalendar } from '@/lib/scheduler/editorial'
 import { campaignDepartment, isNationalCampaign, plannablePageTypes, resolveTargetCity, targetCommunes } from '@/lib/geo/scope'
 import { campaignDepartments, departmentOf, resolveCommuneDepartments, type CommuneDepartments } from '@/lib/geo/departments'
 import { listWaitingRequests } from '@/lib/keyword-requests/repository'
+import { getValidatedOffer } from '@/lib/offer/repository'
+import { buildOfferPlannerBlock } from '@/lib/offer/prompt-block'
+import type { OfferProfileFields } from '@/src/core/domain/offer/profile'
 import { seedWaitingRequests, type WaitingRequest } from '@/src/core/domain/keyword-requests/consumption'
 import {
   decideEditorialAction,
@@ -264,6 +267,11 @@ export interface PlanningKnowledge {
    * departement saisi dans le formulaire pour toutes les villes.
    */
   departments: CommuneDepartments
+  /**
+   * La fiche offre VALIDEE de la campagne (M1, OFF-3), ou null : brouillon ou
+   * absente, le prompt du planificateur reste celui d'avant M1.
+   */
+  offer: OfferProfileFields | null
 }
 
 /** Sans resolution, chaque ville garde le departement declare — le comportement d'avant. */
@@ -292,10 +300,11 @@ export async function loadPlanningKnowledge(opts: PlanningKnowledgeOptions): Pro
     )
 
   const signals = await resolveSignals(opts)
-  const [serpEvidence, suggestions, departments] = await Promise.all([
+  const [serpEvidence, suggestions, departments, offer] = await Promise.all([
     resolveSerpEvidence(opts),
     resolveSuggestions(opts),
     resolveCommuneDepartments(campaign),
+    getValidatedOffer(campaign.id),
   ])
 
   return {
@@ -310,6 +319,7 @@ export async function loadPlanningKnowledge(opts: PlanningKnowledgeOptions): Pro
     suggestions,
     cityTokens: campaignCityNames(campaign),
     departments,
+    offer,
   }
 }
 
@@ -343,7 +353,7 @@ export async function writePlanBriefs(
   knowledge: PlanningKnowledge,
   subjects: readonly PlannedSubject[],
 ): Promise<PlanItemBrief[]> {
-  const { campaign, inventory, signals, serpEvidence, suggestions, existingKeywords, departments } = knowledge
+  const { campaign, inventory, signals, serpEvidence, suggestions, existingKeywords, departments, offer } = knowledge
 
   const toWrite = subjects.filter(subject => subject.action.kind === 'create')
   const distinctCount = toWrite.filter(subject => subject.avoid !== null).length
@@ -368,6 +378,7 @@ export async function writePlanBriefs(
         serpEvidence,
         suggestions,
         departments,
+        offer,
       })
 
   const items = alignWordCountsWithSerp(
@@ -449,6 +460,7 @@ async function writeBriefs(opts: {
   serpEvidence: SerpEvidence[]
   suggestions: QuerySuggestions[]
   departments: CommuneDepartments
+  offer: OfferProfileFields | null
 }): Promise<Array<Partial<PlanItemBrief>>> {
   console.log(
     `[plan] redaction des briefs : ${opts.subjects.length} creneaux, modele ${DEFAULT_PLANNING_MODEL}` +
@@ -470,6 +482,7 @@ Tu ne rediges jamais la page, tu ne fournis jamais de HTML, et tu reponds unique
       serpEvidence: opts.serpEvidence,
       suggestions: opts.suggestions,
       departments: opts.departments,
+      offer: opts.offer,
     }),
     model: DEFAULT_PLANNING_MODEL,
     maxTokens: 7000,
@@ -836,6 +849,8 @@ export function buildPrompt(opts: {
   serpEvidence: SerpEvidence[]
   suggestions?: QuerySuggestions[]
   departments?: CommuneDepartments
+  /** See `PlanningKnowledge.offer`. */
+  offer?: OfferProfileFields | null
 }) {
   const analysis = opts.analysisRun?.analysis_data
   const competitorSummary = analysis?.competitors.map((competitor) => ({
@@ -884,7 +899,7 @@ Campagne:
 - Site: ${opts.campaign.site?.url || ''}
 ${scopeLines(opts.campaign, opts.departments ?? NO_RESOLUTION)}
 - Mots-cles de base: ${opts.campaign.keywords.join(', ')}
-
+${buildOfferPlannerBlock(opts.offer ?? null)}
 Analyse du site:
 ${analysis ? JSON.stringify({
   topKeywords: analysis.site.topKeywords,

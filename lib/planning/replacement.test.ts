@@ -84,6 +84,7 @@ function knowledge(): PlanningKnowledge {
     suggestions: [],
     cityTokens: [],
     departments: new Map(),
+    offer: null,
   }
 }
 

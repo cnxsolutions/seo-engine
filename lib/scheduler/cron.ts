@@ -24,6 +24,7 @@ import { MAX_PROMPT_NEIGHBOURS } from '@/lib/existing/prompt-block'
 import { reserveSlug } from '@/lib/existing/reservation'
 import { blindInventory, type SiteInventory } from '@/src/core/domain/existing/inventory'
 import { getGoogleContext } from '@/lib/google/context'
+import { getValidatedOffer } from '@/lib/offer/repository'
 import { syncAllGbp, syncAllGsc } from '@/lib/google/sync'
 import { checkAllSitesIndexing } from '@/lib/indexing/check'
 import { requestIndexingForAllSites } from '@/lib/indexing/request'
@@ -2064,6 +2065,10 @@ export async function runCampaignNow(
       ? await getGoogleContext(campaign.site_id).catch(() => null)
       : null
 
+    // What the business sells, validated by its owner (M1, OFF-3). A draft or a
+    // missing sheet reads as null, and the page is written as before M1.
+    const offer = await getValidatedOffer(campaign.id)
+
     // The department of THIS town, not the one typed in the campaign form: a
     // campaign over Troyes and Reims writes « Reims (Marne) » (lib/geo/departments.ts).
     const department = await resolveCityDepartment(campaign, city)
@@ -2120,6 +2125,7 @@ export async function runCampaignNow(
       siteId: campaign.site_id,
       campaignId: campaign.id,
       searchResearch,
+      offer,
     }
 
     const logGeneration = (candidate: GeneratedSeoPage, attempt: number): void => {

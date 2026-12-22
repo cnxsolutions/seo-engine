@@ -4,6 +4,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { describe, it, expect } from 'vitest'
+import { normalizeOfferFields } from '@/src/core/domain/offer/profile'
 import {
   AiOutputError,
   buildLengthPlan,
@@ -637,6 +638,27 @@ describe('buildUserPrompt avec une fiche de recherche', () => {
     const prompt = buildPrompt()
     expect(prompt).not.toContain('CE QUE LES GENS CHERCHENT')
     expect(prompt).not.toContain('questionCoverage')
+  })
+})
+
+describe('buildUserPrompt avec une fiche offre (M1, OFF-3)', () => {
+  const offer = normalizeOfferFields({
+    services: [{ name: 'Débouchage de canalisations', description: 'Intervention au furet', audience: 'particuliers' }],
+    proofs: ['Artisan installé depuis 2011'],
+    exclusions: ['Chauffage'],
+  })
+
+  it('donne au redacteur la fiche validee comme seule source de faits', () => {
+    const prompt = buildPrompt({ offer })
+    expect(prompt).toContain('FICHE OFFRE VALIDEE')
+    expect(prompt).toContain('- Débouchage de canalisations : Intervention au furet (pour : particuliers)')
+    expect(prompt).toContain('- Artisan installé depuis 2011')
+    expect(prompt).toContain('- Chauffage')
+  })
+
+  it('sans fiche validee, le prompt est exactement celui d avant M1', () => {
+    expect(buildPrompt({ offer: null })).toBe(buildPrompt())
+    expect(buildPrompt()).not.toContain('FICHE OFFRE')
   })
 })
 

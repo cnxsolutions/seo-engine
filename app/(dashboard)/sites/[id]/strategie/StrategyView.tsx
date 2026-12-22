@@ -50,6 +50,8 @@ import {
 } from '@/lib/types'
 import type { CannibalizedQuery } from '@/lib/google/performance'
 import { publicationModeOf, rhythmLabel } from '../campaign-summary'
+import { formatDayLong } from '@/lib/dates'
+import type { OfferProfileDto } from '@/src/core/domain/offer/profile'
 import { isNationalCampaign, plannablePageTypes, targetCommunes } from '@/lib/geo/scope'
 import {
   UNKNOWN_PROVENANCE,
@@ -106,6 +108,8 @@ interface PlanContext {
 export function StrategyView({ siteId, defaultScheduleTime }: { siteId: string; defaultScheduleTime: string }) {
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
   const [plans, setPlans] = useState<Record<string, CyclePlan | null>>({})
+  /** La fiche offre de chaque campagne (M1) : absente de la carte tant qu'elle n'est pas lue. */
+  const [offers, setOffers] = useState<Record<string, OfferProfileDto | null>>({})
   const [contexts, setContexts] = useState<Record<string, PlanContext>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -131,6 +135,13 @@ export function StrategyView({ siteId, defaultScheduleTime }: { siteId: string; 
     return plan
   }, [])
 
+  const loadOffer = useCallback(async (campaignId: string): Promise<void> => {
+    const res = await fetch(`/api/campaigns/${campaignId}/offer`)
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || `Erreur ${res.status}`)
+    setOffers((prev) => ({ ...prev, [campaignId]: (data.offer ?? null) as OfferProfileDto | null }))
+  }, [])
+
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
@@ -149,12 +160,15 @@ export function StrategyView({ siteId, defaultScheduleTime }: { siteId: string; 
 
       // Plans are read after the list is on screen: one slow read must not
       // hold the whole view back.
-      await Promise.all(list.map((campaign) => loadPlan(campaign.id).catch(() => null)))
+      await Promise.all(list.flatMap((campaign) => [
+        loadPlan(campaign.id).catch(() => null),
+        loadOffer(campaign.id).catch(() => null),
+      ]))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur inconnue')
       setLoading(false)
     }
-  }, [loadPlan, siteId])
+  }, [loadOffer, loadPlan, siteId])
 
   useEffect(() => {
     load()
@@ -265,6 +279,7 @@ export function StrategyView({ siteId, defaultScheduleTime }: { siteId: string; 
               key={campaign.id}
               campaign={campaign}
               plan={plans[campaign.id]}
+              offer={offers[campaign.id]}
               context={contexts[campaign.id] ?? { provenance: UNKNOWN_PROVENANCE, preview: false }}
               defaultScheduleTime={defaultScheduleTime}
               calendarHref={calendarHref}
@@ -300,10 +315,12 @@ export function StrategyView({ siteId, defaultScheduleTime }: { siteId: string; 
 // ─── Une campagne ────────────────────────────────────────────────────────────
 
 function CampaignPanel({
-  campaign, plan, context, defaultScheduleTime, calendarHref, planning, busy, elapsed, onGenerate, onConfirm, onDelete,
+  campaign, plan, offer, context, defaultScheduleTime, calendarHref, planning, busy, elapsed, onGenerate, onConfirm, onDelete,
 }: {
   campaign: Campaign
   plan: CyclePlan | null | undefined
+  /** `undefined` tant qu'elle n'est pas lue, `null` quand la campagne n'en a pas. */
+  offer: OfferProfileDto | null | undefined
   context: PlanContext
   defaultScheduleTime: string
   calendarHref: string
@@ -355,6 +372,18 @@ function CampaignPanel({
       <div className="panel__body">
         <dl className="hub-facts">
           <div><dt>Activité</dt><dd>{campaign.business_type || '—'}</dd></div>
+          {offer !== undefined && (
+            <div>
+              <dt>Fiche offre</dt>
+              <dd>
+                <OfferSummary offer={offer} />
+                {' · '}
+                <Link href={`/strategy/${campaign.id}/offre`} className="btn-link">
+                  {offer ? 'Modifier la fiche' : 'Remplir la fiche'}
+                </Link>
+              </dd>
+            </div>
+          )}
           <div><dt>Mots-clés</dt><dd>{campaign.keywords?.length ? campaign.keywords.join(', ') : '—'}</dd></div>
           {/* What the planner will actually use (lib/geo/scope.ts): « tous » is no
               town, and a national campaign plans no local pack. */}
@@ -388,6 +417,14 @@ function CampaignPanel({
       />
     </section>
   )
+}
+
+/** Ce que la génération sait de l'offre, en une ligne. */
+function OfferSummary({ offer }: { offer: OfferProfileDto | null }) {
+  if (!offer) return <>aucune — le rédacteur ne connaît que le nom et l’activité</>
+  if (!offer.validatedAt) return <>brouillon, pas encore utilisé par la génération</>
+  const count = offer.fields.services.length
+  return <>validée le {formatDayLong(offer.validatedAt)}, {count} service{count > 1 ? 's' : ''}</>
 }
 
 // ─── Le plan du cycle, à plat ────────────────────────────────────────────────

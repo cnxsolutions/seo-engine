@@ -443,6 +443,32 @@
   min-width: 260px;
 }
 
+/* Fiche offre (M1) : le pré-remplissage, puis un service par bloc, séparé du
+   suivant par un filet — la liste se relit service par service. */
+.panel__body.offer-prefill {
+  display: flex;
+  gap: var(--space-3) var(--space-4);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.meta.offer-prefill__text {
+  flex: 1;
+  min-width: 260px;
+}
+
+.meta.offer-prefill__wait,
+.offer-prefill > .notice {
+  flex-basis: 100%;
+}
+
+.campaign-form__fieldset.offer-service {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
 /* Une case ou un bouton radio, son texte, et ce qu'il entraîne. */
 .check-label {
   display: flex;

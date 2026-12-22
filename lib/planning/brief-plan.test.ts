@@ -16,6 +16,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { GscPlanningSignals } from '@/lib/google/performance'
 import type { InventoryEntry, SiteInventory } from '@/src/core/domain/existing/inventory'
 import type { Campaign, PlanItemBrief } from '@/lib/types'
+import { normalizeOfferFields, type OfferProfileFields } from '@/src/core/domain/offer/profile'
 import {
   alignWordCountsWithSerp,
   attachSearchEvidence,
@@ -317,7 +318,7 @@ describe('normalizeBriefs — aucun item ne reprend une page existante', () => {
 // ─── Le prompt ──────────────────────────────────────────────────────────────
 
 describe('buildPrompt — ce que le modele recoit', () => {
-  function prompt(subjects: PlannedSubject[], signals: GscPlanningSignals | null = null): string {
+  function prompt(subjects: PlannedSubject[], signals: GscPlanningSignals | null = null, offer: OfferProfileFields | null = null): string {
     return buildPrompt({
       campaign,
       analysisRun: null,
@@ -326,8 +327,25 @@ describe('buildPrompt — ce que le modele recoit', () => {
       subjects,
       signals,
       serpEvidence: [],
+      offer,
     })
   }
+
+  it('sert l offre validee au planificateur (M1, OFF-3), et rien sans elle', () => {
+    const subjects = [decide(slot({ target_keyword: 'adoucisseur eau' }), inventory([]))]
+    const offer = normalizeOfferFields({
+      services: [{ name: 'Débouchage', audience: 'particuliers' }],
+      areas: ['Troyes'],
+      exclusions: ['Chauffage'],
+      proofs: ['Depuis 2011'],
+    })
+    const text = prompt(subjects, null, offer)
+    expect(text).toContain('Offre de l\'entreprise (fiche validee par le proprietaire)')
+    expect(text).toContain('- Services : Débouchage (pour : particuliers)')
+    expect(text).toContain('- Ne fait pas : Chauffage')
+    expect(text).not.toContain('Depuis 2011')
+    expect(prompt(subjects)).not.toContain('Offre de l\'entreprise')
+  })
 
   it('demande un sujet different pour chaque creneau deja couvert, avec la page et son adresse', () => {
     const text = prompt([

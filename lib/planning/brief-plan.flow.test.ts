@@ -22,10 +22,13 @@ vi.mock('@/lib/ai/provider', async (importOriginal) => ({
 }))
 vi.mock('@/lib/existing/inventory', () => ({ loadSiteInventory: vi.fn() }))
 vi.mock('@/lib/keyword-requests/repository', () => ({ listWaitingRequests: vi.fn() }))
+vi.mock('@/lib/offer/repository', () => ({ getValidatedOffer: vi.fn() }))
 
 import { generateJson } from '@/lib/ai/provider'
 import { loadSiteInventory } from '@/lib/existing/inventory'
 import { listWaitingRequests } from '@/lib/keyword-requests/repository'
+import { getValidatedOffer } from '@/lib/offer/repository'
+import { normalizeOfferFields } from '@/src/core/domain/offer/profile'
 import { generateBriefPlanWithSignals } from './brief-plan'
 
 const campaign = {
@@ -152,6 +155,8 @@ beforeEach(() => {
   vi.mocked(generateJson).mockResolvedValue(JSON.stringify(answer))
   // No request waiting: the plans below are those of a campaign nobody asked anything of.
   vi.mocked(listWaitingRequests).mockResolvedValue([])
+  // No validated offer sheet: the prompt is the one frozen before M1.
+  vi.mocked(getValidatedOffer).mockResolvedValue(null)
 })
 
 afterEach(() => {
@@ -160,6 +165,7 @@ afterEach(() => {
   vi.mocked(generateJson).mockReset()
   vi.mocked(loadSiteInventory).mockReset()
   vi.mocked(listWaitingRequests).mockReset()
+  vi.mocked(getValidatedOffer).mockReset()
 })
 
 describe('generateBriefPlanWithSignals — le plan entier', () => {
@@ -186,6 +192,20 @@ describe('generateBriefPlanWithSignals — le plan entier', () => {
     expect(result.serpEvidence).toBe(serpEvidence)
     expect(result.suggestions).toBe(suggestions)
     expect(result.items.every((item) => item.id)).toBe(true)
+  })
+
+  it('lit la fiche offre validee de la campagne et la donne au modele (M1, OFF-3)', async () => {
+    vi.mocked(getValidatedOffer).mockResolvedValue(normalizeOfferFields({
+      services: [{ name: 'Débouchage de canalisations', audience: 'particuliers' }],
+      exclusions: ['Chauffage'],
+    }))
+
+    await generateBriefPlanWithSignals({ campaign, cycleDays: 8, gscSignals: signals, serpEvidence, searchSuggestions: suggestions })
+
+    expect(getValidatedOffer).toHaveBeenCalledWith('campaign-1')
+    const [request] = vi.mocked(generateJson).mock.calls[0]
+    expect(request.userPrompt).toContain('- Services : Débouchage de canalisations (pour : particuliers)')
+    expect(request.userPrompt).toContain('- Ne fait pas : Chauffage')
   })
 
   it('n ouvre pas le modele quand tous les sujets sont ecartes', async () => {

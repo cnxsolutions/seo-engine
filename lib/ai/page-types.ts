@@ -23,6 +23,8 @@ import type { EditorialAction } from '@/src/core/domain/existing/action'
 import { COVERAGE_RULES, readDeclaredCoverage } from '@/src/core/domain/serp/coverage'
 import { hasResearchToShare, serpWasRead, type SearchResearch } from '@/src/core/domain/serp/research'
 import type { InventoryEntry, InventoryFreshness } from '@/src/core/domain/existing/inventory'
+import type { OfferProfileFields } from '@/src/core/domain/offer/profile'
+import { buildOfferWriterBlock } from '@/lib/offer/prompt-block'
 
 export interface PageTypeGenerateOptions {
   pageType: PageType
@@ -93,6 +95,13 @@ export interface PageTypeGenerateOptions {
    * gets the same sheet, and the page carries it into `page_payload`.
    */
   searchResearch?: SearchResearch
+  /**
+   * The campaign's offer sheet, VALIDATED (M1, OFF-3): what the business sells,
+   * where, how, its guarantees and proofs. The only source of facts about the
+   * business besides the Google Business Profile. Absent or null — no sheet, or
+   * a draft — and the prompt is exactly what it was before M1.
+   */
+  offer?: OfferProfileFields | null
 }
 
 export interface GeneratedSeoPage extends GeneratedPage {
@@ -544,6 +553,7 @@ export async function generateSeoPage(opts: PageTypeGenerateOptions): Promise<Ge
     searchIntent,
     revisionFeedback: opts.revisionFeedback,
     searchResearch: opts.searchResearch,
+    offer: opts.offer,
   })
 
   // Claude writes when OpenAI cannot (owner's decision of 01/12/2026, IA-4):
@@ -645,6 +655,8 @@ export function buildUserPrompt(opts: {
   revisionFeedback?: readonly string[]
   /** See `PageTypeGenerateOptions.searchResearch`. */
   searchResearch?: SearchResearch
+  /** See `PageTypeGenerateOptions.offer`. */
+  offer?: OfferProfileFields | null
 }): string {
   const mainKeyword = opts.planBrief?.target_keyword || `${opts.businessType} ${opts.city}`.trim()
   const year = new Date().getFullYear()
@@ -764,7 +776,7 @@ ${opts.city
 - Date de publication : ${isoDate}
 - Minimum FAQ : ${opts.minFaq} questions
 - Sections requises : ${opts.requiredSections.join(', ')}
-${contextBlock}
+${contextBlock}${buildOfferWriterBlock(opts.offer ?? null)}
 ${briefBlock}
 ${researchBlock}
 ${googleBlock}${ragBlock}
