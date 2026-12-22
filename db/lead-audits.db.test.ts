@@ -1,0 +1,261 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// P4 — the mini-audit and the unsubscribe (migration 037), against the LOCAL
+// Supabase and its Mailpit: only the service key reaches the audits, the night
+// picks the prospects it can write to and no other, an audit made again keeps
+// its tokens, a token opens its own audit and nothing else, unsubscribing puts
+// the address and the company on the opposition list for good and erases the
+// address at once, and the e-mail that arrives carries its one-click header
+// and no image.
+//
+// Fictitious companies 918000001… and `.example-p4.fr` names. Everything is
+// deleted in afterAll — the opposition rows too: they are this test's own.
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import type { Client } from 'pg'
+import { connect } from '../scripts/db-connect.mjs'
+import { createSmtpMailer } from '@/lib/email/mailer'
+import { publicAudit, unsubscribe, unsubscribeState } from '@/lib/leads/audit-pages'
+import { leadsToAudit, saveAudits, type NewAudit } from '@/lib/leads/audits'
+import { saveCompanies } from '@/lib/leads/companies'
+import { saveCandidateDomains } from '@/lib/leads/domains'
+import { renderProspectEmail } from '@/lib/leads/email'
+import { newLeadToken, prospectLinks } from '@/lib/leads/links'
+import { saveReadings } from '@/lib/leads/sites'
+import { emailFingerprint } from '@/lib/leads/suppressions'
+import { buildReport, type SiteObservation } from '@/src/core/domain/leads/audit'
+import type { CreatedCompany } from '@/src/core/domain/leads/intake'
+import { pageSubjects } from '@/src/core/domain/leads/subjects'
+
+const TODAY = '2026-12-20'
+const STAMP = Date.now().toString(36)
+const D = (name: string) => `${name}.example-p4.fr`
+
+/** One prospect per case: its address, its window, whether it unsubscribes. */
+const CASES = {
+  due: { siren: '918000001', email: true, until: '2027-01-10' },
+  noEmail: { siren: '918000019', email: false, until: '2027-01-10' },
+  pastWindow: { siren: '918000027', email: true, until: '2026-12-01' },
+  leaving: { siren: '918000035', email: true, until: '2027-01-10' },
+} as const
+
+const SIRENS = Object.values(CASES).map((entry) => entry.siren)
+const emailOf = (siren: string) => `contact-${STAMP}@site-${siren}.example-p4.fr`
+
+const OBSERVATION: SiteObservation = {
+  siteUrl: 'https://site.example-p4.fr/',
+  https: false,
+  responseMs: 800,
+  title: 'Accueil',
+  metaDescription: '',
+  h1: '',
+  wordCount: 150,
+  internalPages: 2,
+  sitemapPages: null,
+  hasViewport: true,
+  robotsNoindex: false,
+  hasLocalBusiness: false,
+  cityOnHome: true,
+}
+
+let db: Client
+const leadIds = new Map<string, string>()
+
+function company(siren: string): CreatedCompany {
+  return {
+    siren,
+    siret: `${siren}00017`,
+    name: `PLOMBERIE FICTIVE ${siren}`,
+    legalCategory: '5499',
+    activity: '43.22A',
+    activityNomenclature: 'NAFRev2',
+    diffusion: 'O',
+    administrativeState: 'A',
+    createdOn: '2026-12-01',
+    address: { street: null, postalCode: '10000', city: 'TROYES', cityCode: '10387' },
+  }
+}
+
+function audit(siren: string, domain = D(`site-${siren}`)): NewAudit {
+  return {
+    leadId: leadIds.get(siren) as string,
+    domain,
+    token: newLeadToken(),
+    unsubscribeToken: newLeadToken(),
+    report: buildReport({ ...OBSERVATION, siteUrl: `https://${domain}/` }, pageSubjects('43.22A', 'TROYES'), TODAY),
+  }
+}
+
+async function dueSirens(): Promise<string[]> {
+  const due = await leadsToAudit(TODAY, 1_000)
+  return SIRENS.filter((siren) => due.some((entry) => entry.leadId === leadIds.get(siren)))
+}
+
+async function tokensOf(siren: string) {
+  const { rows } = await db.query<{ token: string; unsubscribe_token: string; domain: string; viewed: boolean }>(
+    'select token, unsubscribe_token, domain, viewed_at is not null as viewed from public.lead_audits where lead_id = $1',
+    [leadIds.get(siren)],
+  )
+  return rows[0]
+}
+
+beforeAll(async () => {
+  db = await connect({ allow: ['local'], argv: [], quiet: true })
+  await saveCompanies(SIRENS.map(company))
+  for (const entry of Object.values(CASES)) {
+    const domain = D(`site-${entry.siren}`)
+    await saveCandidateDomains([{ domain, siren: entry.siren, dns: 'web' }])
+    await saveReadings([{ domain, siteClass: 'faible', siteUrl: `https://${domain}/`, sirensFound: [entry.siren], email: null, emailPage: null, nameSeen: true }])
+    const email = entry.email ? emailOf(entry.siren) : null
+    const { rows } = await db.query<{ id: string }>(
+      `insert into public.leads (siren, domain, match, site_class, email, email_page, score, contact_from, contact_until)
+       values ($1, $2, 'siren', 'faible', $3, $4, 70, '2026-11-25', $5) returning id`,
+      [entry.siren, domain, email, email ? `https://${domain}/contact` : null, entry.until],
+    )
+    leadIds.set(entry.siren, rows[0].id)
+  }
+  // A second domain of the first company, for the audit made again.
+  await saveCandidateDomains([{ domain: D('nouveau'), siren: CASES.due.siren, dns: 'web' }])
+  await saveReadings([{ domain: D('nouveau'), siteClass: 'correct', siteUrl: `https://${D('nouveau')}/`, sirensFound: [CASES.due.siren], email: null, emailPage: null, nameSeen: true }])
+})
+
+afterAll(async () => {
+  if (!db) return
+  const fingerprints = await Promise.all(SIRENS.map((siren) => emailFingerprint(emailOf(siren))))
+  await db.query("delete from public.lead_suppressions where (kind = 'siren' and value = any($1::text[])) or (kind = 'email' and value = any($2::text[]))", [SIRENS, fingerprints])
+  await db.query('delete from public.leads where siren = any($1::text[])', [SIRENS])
+  await db.query(`delete from public.lead_domains where domain like '%.example-p4.fr'`)
+  await db.query('delete from public.lead_companies where siren = any($1::text[])', [SIRENS])
+  await db.end()
+})
+
+describe('droits', () => {
+  it('les audits ne se lisent ni ne s ecrivent qu avec la cle de service', async () => {
+    const { rows } = await db.query<{ role: string; privilege: string }>(
+      `select role, privilege
+         from unnest(array['anon', 'authenticated']) as role,
+              unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) as privilege
+        where has_table_privilege(role, 'public.lead_audits', privilege)`,
+    )
+    expect(rows).toEqual([])
+    const rls = await db.query<{ relrowsecurity: boolean }>("select relrowsecurity from pg_class where oid = 'public.lead_audits'::regclass")
+    expect(rls.rows[0].relrowsecurity).toBe(true)
+  })
+
+  it('les deux fonctions ne s executent qu avec la cle de service', async () => {
+    const functions = ['public.lead_audits_due(date, integer)', 'public.lead_save_audits(jsonb)']
+    const { rows } = await db.query<{ fn: string }>(
+      `select fn from unnest($1::text[]) as fn, unnest(array['public', 'anon', 'authenticated']) as role
+        where has_function_privilege(role, fn, 'EXECUTE')`,
+      [functions],
+    )
+    expect(rows).toEqual([])
+  })
+})
+
+describe('les prospects a auditer', () => {
+  it('ceux qu on peut joindre, dont la fenetre n est pas passee', async () => {
+    expect(await dueSirens()).toEqual([CASES.due.siren, CASES.leaving.siren])
+  })
+
+  it('un audit enregistre les sort de la liste ; refait pour un autre domaine, il garde ses jetons', async () => {
+    await saveAudits([audit(CASES.due.siren), audit(CASES.leaving.siren)])
+    expect(await dueSirens()).toEqual([])
+    const before = await tokensOf(CASES.due.siren)
+
+    await db.query('update public.leads set domain = $2 where siren = $1', [CASES.due.siren, D('nouveau')])
+    expect(await dueSirens()).toEqual([CASES.due.siren])
+    await saveAudits([audit(CASES.due.siren, D('nouveau'))])
+    expect(await tokensOf(CASES.due.siren)).toEqual({ ...before, domain: D('nouveau') })
+    expect(await dueSirens()).toEqual([])
+  })
+
+  it('refuse un jeton qui n a pas la forme attendue', async () => {
+    await expect(saveAudits([{ ...audit(CASES.noEmail.siren), token: 'court' }])).rejects.toThrow(/audits non enregistrés/)
+  })
+})
+
+describe('la page d audit', () => {
+  it('un jeton ouvre son audit, date sa premiere ouverture, et rien d autre', async () => {
+    const { token } = await tokensOf(CASES.due.siren)
+    const opened = await publicAudit(token)
+    expect(opened).toMatchObject({ companyName: `PLOMBERIE FICTIVE ${CASES.due.siren}`, town: 'TROYES', domain: D('nouveau') })
+    expect(opened?.report.readOn).toBe(TODAY)
+    expect((await tokensOf(CASES.due.siren)).viewed).toBe(true)
+
+    expect(await publicAudit(newLeadToken())).toBeNull()
+    expect(await publicAudit('../etc')).toBeNull()
+    // Le jeton de desinscription n'ouvre pas l'audit.
+    expect(await publicAudit((await tokensOf(CASES.due.siren)).unsubscribe_token)).toBeNull()
+  })
+})
+
+describe('la desinscription (MAIL-3)', () => {
+  it('ne change rien a l ouverture de la page', async () => {
+    const { unsubscribe_token: token } = await tokensOf(CASES.leaving.siren)
+    expect(await unsubscribeState(token)).toEqual({ maskedEmail: expect.stringMatching(/^co…@site-918000035\.example-p4\.fr$/), done: false })
+    expect(await unsubscribeState(newLeadToken())).toBeNull()
+  })
+
+  it('met l adresse et l entreprise sur la liste pour toujours, efface l adresse, ferme l audit', async () => {
+    const { token: auditToken, unsubscribe_token: token } = await tokensOf(CASES.leaving.siren)
+    expect(await unsubscribe(token)).toEqual({ maskedEmail: null, done: true })
+
+    const listed = await db.query<{ kind: string; reason: string }>(
+      "select kind, reason from public.lead_suppressions where (kind = 'siren' and value = $1) or (kind = 'email' and value = $2) order by kind",
+      [CASES.leaving.siren, await emailFingerprint(emailOf(CASES.leaving.siren))],
+    )
+    expect(listed.rows).toEqual([{ kind: 'email', reason: 'opposition' }, { kind: 'siren', reason: 'opposition' }])
+
+    const lead = await db.query<{ email: string | null; email_page: string | null; opposed: boolean }>(
+      'select email, email_page, opposed_at is not null as opposed from public.leads where siren = $1',
+      [CASES.leaving.siren],
+    )
+    expect(lead.rows[0]).toEqual({ email: null, email_page: null, opposed: true })
+    expect(await publicAudit(auditToken)).toBeNull()
+    expect(await unsubscribeState(token)).toEqual({ maskedEmail: null, done: true })
+    // Une seconde fois, rien ne change.
+    expect(await unsubscribe(token)).toEqual({ maskedEmail: null, done: true })
+  })
+
+  it('un prospect desinscrit ne peut pas retrouver d adresse', async () => {
+    await expect(db.query('update public.leads set email = $2, email_page = $3 where siren = $1', [CASES.leaving.siren, 'x@y.fr', 'https://y.fr/'])).rejects.toThrow(
+      /leads_opposed_without_email/,
+    )
+  })
+})
+
+describe('l e-mail recu (recette de P4)', () => {
+  it('arrive avec la desinscription en un clic, ses trois mentions, et sans aucune image', async () => {
+    const tokens = await tokensOf(CASES.due.siren)
+    const links = prospectLinks('http://leads.localhost:3000', { token: tokens.token, unsubscribeToken: tokens.unsubscribe_token })
+    const to = emailOf(CASES.due.siren)
+    const email = renderProspectEmail({
+      to,
+      company: { name: `PLOMBERIE FICTIVE ${CASES.due.siren}`, createdOn: '2026-12-01', town: 'TROYES' },
+      domain: D('nouveau'),
+      report: buildReport(OBSERVATION, pageSubjects('43.22A', 'TROYES'), TODAY),
+      links,
+    })
+    await createSmtpMailer({ host: '127.0.0.1', port: 54325, secure: false, auth: null }, 'CNX Solutions <contact@cnx-solutions.fr>').send(email)
+
+    const mailpit = inject('mailpitUrl')
+    let id: string | null = null
+    for (let attempt = 0; attempt < 40 && !id; attempt++) {
+      const search = await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`)
+      id = ((await search.json()) as { messages: Array<{ ID: string }> }).messages[0]?.ID ?? null
+      if (!id) await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+    expect(id).not.toBeNull()
+
+    const message = (await (await fetch(`${mailpit}/api/v1/message/${id}`)).json()) as { HTML: string; Text: string }
+    const headers = (await (await fetch(`${mailpit}/api/v1/message/${id}/headers`)).json()) as Record<string, string[]>
+    expect(headers['List-Unsubscribe']).toEqual([`<${links.unsubscribeOneClick}>`])
+    expect(headers['List-Unsubscribe-Post']).toEqual(['List-Unsubscribe=One-Click'])
+    expect(message.HTML).not.toMatch(/<img/i)
+    for (const mention of ['Pourquoi vous recevez ce message', 'Vos données', 'Ne plus recevoir nos messages']) {
+      expect(message.HTML).toContain(mention)
+      expect(message.Text).toContain(mention)
+    }
+  })
+})

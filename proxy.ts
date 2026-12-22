@@ -29,7 +29,17 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { timingSafeEqual } from '@/lib/crypto'
 import { clientSpaceGate, isClientSpacePath } from '@/lib/client-space/gate'
-import { isLeadsHost, isPublicLeadPath, LEADS_HOME } from '@/lib/leads/gate'
+import { clientIp } from '@/lib/client-ip'
+import {
+  isLeadsHost,
+  isLeadsPrivacyPath,
+  isPublicLeadPath,
+  LEADS_HOME,
+  PUBLIC_LEAD_PAGES,
+  PUBLIC_PAGE_HEADERS,
+  publicPageCsp,
+} from '@/lib/leads/gate'
+import { createRateLimiter } from '@/lib/rate-limit'
 
 /**
  * Shown by the browser's native credential prompt. There is no login page: the
@@ -44,6 +54,9 @@ const REALM = 'seo-engine'
  * refuses to run with one rather than pretending to protect anything.
  */
 const MIN_SECRET_LENGTH = 16
+
+/** The prospects' pages, counted per IP: a token is long, but a scanner is patient. */
+const publicLeadPages = createRateLimiter(PUBLIC_LEAD_PAGES)
 
 export async function proxy(req: NextRequest) {
   const expected = process.env.APP_ACCESS_SECRET
@@ -70,7 +83,7 @@ export async function proxy(req: NextRequest) {
   const onLeadsHost = isLeadsHost(req.headers.get('host'))
 
   // A prospect's page: the token decides, and its answer is the prospect's alone.
-  if (onLeadsHost && isPublicLeadPath(pathname)) return noStore(NextResponse.next())
+  if (onLeadsHost && (isPublicLeadPath(pathname) || isLeadsPrivacyPath(pathname))) return publicLeadPage(req)
 
   if (isClientSpacePath(pathname)) return clientSpaceGate(req)
 
@@ -84,8 +97,27 @@ export async function proxy(req: NextRequest) {
   return NextResponse.next()
 }
 
-function noStore(response: NextResponse): NextResponse {
-  response.headers.set('Cache-Control', 'private, no-store')
+/**
+ * A public page of the prospecting name (lib/leads/gate.ts): counted per IP,
+ * then let through with its CSP — the request carries it too, which is where
+ * Next reads the nonce it puts on its scripts.
+ */
+function publicLeadPage(req: NextRequest) {
+  const verdict = publicLeadPages.hit(`ip:${clientIp(req.headers)}`)
+  if (!verdict.allowed) {
+    return NextResponse.json(
+      { error: 'Trop de demandes, reessayez dans une minute.' },
+      { status: 429, headers: { 'Retry-After': String(verdict.retryAfterSeconds), 'Cache-Control': 'no-store' } },
+    )
+  }
+
+  const nonce = btoa(crypto.randomUUID())
+  const csp = publicPageCsp(nonce, process.env.NODE_ENV === 'development')
+  const requestHeaders = new Headers(req.headers)
+  requestHeaders.set('content-security-policy', csp)
+  const response = NextResponse.next({ request: { headers: requestHeaders } })
+  response.headers.set('Content-Security-Policy', csp)
+  for (const [name, value] of Object.entries(PUBLIC_PAGE_HEADERS)) response.headers.set(name, value)
   return response
 }
 

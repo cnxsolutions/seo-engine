@@ -77,24 +77,33 @@ export interface ProspectFigures {
   proven: number
   /** Prospects with an address published on their own site (R4). */
   withEmail: number
+  /** Mini-audits ready to go with an e-mail (P4). */
+  audits: number
+  /** Prospects who unsubscribed (MAIL-3). */
+  opposed: number
 }
 
-/** The screen's figures: four counts, no row read. */
+/** The screen's figures: counts only, no row read. */
 export async function prospectFigures(): Promise<ProspectFigures> {
   const supabase = createServiceClient()
-  const count = (table: 'lead_domains' | 'leads') => supabase.from(table).select('id', { count: 'exact', head: true })
-  const [sitesRead, prospects, proven, withEmail] = await Promise.all([
+  const count = (table: 'lead_domains' | 'leads' | 'lead_audits', column = 'id') =>
+    supabase.from(table).select(column, { count: 'exact', head: true })
+  const [sitesRead, prospects, proven, withEmail, audits, opposed] = await Promise.all([
     count('lead_domains').not('read_at', 'is', null),
     count('leads'),
     count('leads').eq('match', 'siren'),
     count('leads').not('email', 'is', null),
+    count('lead_audits', 'lead_id'),
+    count('leads').not('opposed_at', 'is', null),
   ])
-  const error = sitesRead.error ?? prospects.error ?? proven.error ?? withEmail.error
+  const error = sitesRead.error ?? prospects.error ?? proven.error ?? withEmail.error ?? audits.error ?? opposed.error
   if (error) throw new Error(`prospects illisibles : ${error.message}`)
   return {
     sitesRead: sitesRead.count ?? 0,
     prospects: prospects.count ?? 0,
     proven: proven.count ?? 0,
     withEmail: withEmail.count ?? 0,
+    audits: audits.count ?? 0,
+    opposed: opposed.count ?? 0,
   }
 }

@@ -1,9 +1,16 @@
 /**
  * Website crawler — fetches sitemap and key pages to understand site structure.
  * Extracts: URLs, titles, H1s, meta descriptions, internal links, keywords, geo signals.
+ *
+ * Every request goes through the network guard (R12, docs/cadrage-leads.md
+ * AUD-1): the crawler reads sites nobody here chose — competitors from a SERP,
+ * prospects — and a domain may point at the server itself or its internal
+ * network. The guard refuses those addresses at connection time, re-checks each
+ * redirect, and caps the size and duration of every answer.
  */
 
 import { normalizePath } from '@/lib/pipeline/internal-links'
+import { guardedFetch } from '@/src/adapters/infrastructure/http/guarded-fetch'
 import { decodeHtmlEntities as decodeEntities } from '@/src/core/domain/text/text-utils'
 
 export interface CrawlResult {
@@ -206,19 +213,18 @@ export function isSameSite(url: string, baseUrl: string): boolean {
   }
 }
 
+const CRAWLER_USER_AGENT = 'Mozilla/5.0 (compatible; SEOEngine/1.0; +https://seoengine.app)'
+/** A sitemap index of 10 files of 1,000 URLs each stays well under this. */
+const SITEMAP_MAX_BYTES = 10_000_000
+const PAGE_MAX_BYTES = 2_000_000
+
+const isSuccess = (status: number) => status >= 200 && status < 300
+
 async function resolveBaseUrl(baseUrl: string): Promise<string> {
   try {
-    const res = await fetch(baseUrl, {
-      method: 'HEAD',
-      signal: AbortSignal.timeout(10000),
-      redirect: 'follow',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; SEOEngine/1.0; +https://seoengine.app)',
-        'Accept': 'text/html',
-      },
-    })
-    const finalUrl = res.url || baseUrl
-    return finalUrl.replace(/\/$/, '')
+    // The guard only sends GET: a few kilobytes are read, only the URL it lands on matters.
+    const res = await guardedFetch(baseUrl, { userAgent: CRAWLER_USER_AGENT, accept: 'text/html', timeoutMs: 10_000, maxBytes: 16_384 })
+    return res.url.replace(/\/$/, '')
   } catch {
     return baseUrl
   }
@@ -226,15 +232,13 @@ async function resolveBaseUrl(baseUrl: string): Promise<string> {
 
 const fetchSitemapXml: SitemapFetcher = async (url) => {
   try {
-    const res = await fetch(url, {
-      signal: AbortSignal.timeout(10000),
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; SEOEngine/1.0; +https://seoengine.app)',
-        'Accept': 'application/xml,text/xml,text/html,*/*;q=0.5',
-      },
+    const res = await guardedFetch(url, {
+      userAgent: CRAWLER_USER_AGENT,
+      accept: 'application/xml,text/xml,text/html,*/*;q=0.5',
+      timeoutMs: 10_000,
+      maxBytes: SITEMAP_MAX_BYTES,
     })
-    if (!res.ok) return null
-    return await res.text()
+    return isSuccess(res.status) ? res.body : null
   } catch {
     return null
   }
@@ -417,27 +421,28 @@ export async function crawlPage(
   opts: { keepMainText?: boolean } = {}
 ): Promise<CrawledPage | null> {
   try {
-    const res = await fetch(url, {
-      signal: AbortSignal.timeout(15000),
-      redirect: 'follow',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; SEOEngine/1.0; +https://seoengine.app)',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'fr-FR,fr;q=0.9,en;q=0.5',
-      },
+    const res = await guardedFetch(url, {
+      userAgent: CRAWLER_USER_AGENT,
+      accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      timeoutMs: 15_000,
+      maxBytes: PAGE_MAX_BYTES,
     })
-    if (!res.ok) return null
-    const contentType = res.headers.get('content-type') || ''
+    if (!isSuccess(res.status)) return null
+    const contentType = res.contentType || ''
     if (!contentType.includes('text/html') && !contentType.includes('text/xml') && !contentType.includes('application/xhtml')) return null
 
-    const html = await res.text()
-    return parsePage(html, res.url || url, baseUrl, opts.keepMainText ?? false)
+    return parsePage(res.body, res.url || url, baseUrl, opts.keepMainText ?? false)
   } catch {
     return null
   }
 }
 
-function parsePage(html: string, url: string, baseUrl: string, keepMainText = false): CrawledPage {
+/**
+ * The fields of one page, from its HTML. Exported for the prospect audit
+ * (lib/leads/audits.ts): a prospect's site is measured on the same ruler as a
+ * client's and a competitor's.
+ */
+export function parsePage(html: string, url: string, baseUrl: string, keepMainText = false): CrawledPage {
   // LE CHEMIN PASSE PAR LA MEME REGLE QUE TOUT LE RESTE.
   //
   // Ce calcul etait `url.replace(baseUrl, '') || '/'` : un remplacement de

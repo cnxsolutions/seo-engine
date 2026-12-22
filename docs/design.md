@@ -313,7 +313,11 @@ Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN »
 - **Page d'audit** (`/a/<lien>`, P4) : vue par le prospect, depuis son téléphone. Mobile d'abord (375 px), affichée en
   moins de 2 s, aucun script. Même registre que l'espace client (§ 9.1) : logo CNX, le nom de SON entreprise en titre,
   trois constats sur SON site, trois pages qu'on écrirait pour lui, un seul appel à l'action (répondre à l'e-mail).
-  Aucun chiffre qu'on ne peut pas prouver.
+  Aucun chiffre qu'on ne peut pas prouver. Construite en P4 (`components/leads/AuditView.tsx`, `app/(prospect)/prospect.css`) :
+  une colonne de cartes sur le fond héros, les trois pires constats (ou, sur un site sain, les trois premiers qui vont
+  bien) en bandeaux « À corriger » rouge, « À améliorer » ambre, « Bien » vert ; l'appel est l'adresse de CNX ; au pied,
+  la date de lecture, « Vos données » et « Ne plus recevoir nos messages ». Même registre pour la politique des
+  prospects (`/confidentialite`).
 - **Désinscription** (`/desinscription/<lien>`, P4) : la coquille `AuthShell` de la désinscription de l'espace
   client. Un bouton, une confirmation, rien d'autre. Elle ne change rien à l'ouverture : un bouton poste.
 

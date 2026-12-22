@@ -1,12 +1,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Prospection — the back-office of the prospecting module
-// docs/cadrage-leads.md § 4.5 (P1: the daily collection; P2: the domains; P3: the prospects; the queue arrives with P5)
+// docs/cadrage-leads.md § 4.5 (P1: the daily collection; P2: the domains; P3: the prospects; P4: the audits; the queue arrives with P5)
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // `/` of leads.<domaine> lands here (proxy.ts, lib/leads/gate.ts), behind the
 // operator's gate like every other screen of the console.
 
-import { BadgeCheck, Building2, CalendarDays, Globe, Mail, Radar, ScanSearch, Users } from 'lucide-react'
+import { BadgeCheck, Building2, CalendarDays, ClipboardCheck, Globe, Mail, MailX, Radar, ScanSearch, Users } from 'lucide-react'
 import { EmptyState, formatDay, formatDayLong, Notice, PageHeader, StatTile } from '@/components/ui'
 import { COLLECTION_SOURCE_LABELS, COLLECTION_STATUS_LABELS, LEADS_TEXT } from '@/lib/leads/labels'
 import { excludedDetail, excludedTotal, loadLeadsOverview, type LeadsOverview } from '@/lib/leads/overview'
@@ -67,6 +67,11 @@ export default async function LeadsPage() {
               icon={Mail}
               hint={LEADS_TEXT.prospectsWithEmailHint(overview.prospects.withEmail, overview.prospects.prospects)}
             />
+          </div>
+
+          <div className="stats-grid">
+            <StatTile label={LEADS_TEXT.audits} value={overview.prospects.audits} icon={ClipboardCheck} hint={LEADS_TEXT.auditsHint} />
+            <StatTile label={LEADS_TEXT.opposed} value={overview.prospects.opposed} icon={MailX} hint={LEADS_TEXT.opposedHint} />
           </div>
 
           {overview.collections.length === 0 ? (

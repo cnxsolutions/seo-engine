@@ -91,17 +91,17 @@ Les identifiants nomment les branches et les PR (`feat/P1-SRC-1-sirene`). État 
 
 | Id | Fonctionnalité | Source | État | Lot |
 |---|---|---|---|---|
-| AUD-1 | Analyse du site du prospect : pages, titres, indexation, vitesse | `lib/analyzer/crawler.ts` | 🟡 garde posée en P3a (`src/adapters/infrastructure/http/guarded-fetch.ts`, testée sur chaque plage et chaque redirection) ; `crawler.ts` suit encore les redirections sans filtre, il passera par la garde en P4 | P3–P4 |
-| AUD-2 | Trois sujets de pages qu'on écrirait pour lui, tirés de son activité et de sa ville | Gabarits par activité, sans IA (décision 11) | ❌ | P4 |
-| AUD-3 | Page publique `leads.cnx-solutions.fr/a/<jeton>` : l'audit, sans connexion, avec un jeton impossible à deviner | Modèle de `/espace/desinscription/[jeton]` | 🟡 | P4 |
+| AUD-1 | Analyse du site du prospect : pages, titres, indexation, vitesse | `lib/analyzer/crawler.ts` | ✅ P4. `crawler.ts` passe désormais par la garde (`guardedFetch`) pour ses trois requêtes : concurrents d'une SERP, sites clients et prospects. L'audit lit l'accueil et le plan du site du prospect (`auditSite`, `src/adapters/leads/site-reader.ts`) : même robot CNXBot, robots.txt respecté, mesuré sur la règle du crawler (`parsePage`). Douze constats (`src/core/domain/leads/audit.ts`) : https, mobile, indexation, titre, description, titre principal, texte, nombre de pages, plan du site, ville, coordonnées lisibles, temps de réponse. Rapport **figé** en base la nuit qui suit la qualification (`lib/leads/audits.ts`), 500 par nuit au plus, huit sites à la fois | P3–P4 |
+| AUD-2 | Trois sujets de pages qu'on écrirait pour lui, tirés de son activité et de sa ville | Gabarits par activité, sans IA (décision 11) | ✅ P4 (`src/core/domain/leads/subjects.ts`) : une trentaine de métiers reconnus par le préfixe NAF le plus long (le BTP en détail, R2b), un jeu valable pour toute entreprise locale sinon. La commune de Sirene est réécrite en casse de titre, avec l'article qu'il faut (« au Mans », « aux Ulis ») | P4 |
+| AUD-3 | Page publique `leads.cnx-solutions.fr/a/<jeton>` : l'audit, sans connexion, avec un jeton impossible à deviner | Modèle de `/espace/desinscription/[jeton]` | ✅ P4 : jeton de 256 bits (`lead_audits`, 037), 404 pour un jeton inconnu, de mauvaise forme ou d'un prospect désinscrit ; CSP à nonce tiré par requête, sans référent ni indexation, 30 pages par minute et par IP ; aucun script à nous. Sa première ouverture est datée (P6). Recette (20/12, build de production, base factice en local) : **0 violation de CSP** sur les quatre pages, rien ne déborde à 375 px, premier affichage en 120 ms | P4 |
 
 ### MAIL — E-mail et envoi
 
 | Id | Fonctionnalité | Source | État | Lot |
 |---|---|---|---|---|
-| MAIL-1 | E-mail à partir d'un gabarit fixe, rempli avec les constats de l'audit | `lib/email/templates.ts`, `layout.ts` | 🟡 | P4 |
-| MAIL-2 | Mentions obligatoires : origine de la donnée, finalité, droit d'opposition, lien vers la politique de confidentialité | RGPD art. 14 | ❌ | P4 |
-| MAIL-3 | Désinscription en un clic (en-tête de désinscription + page), effective immédiatement et pour toujours | Désinscription de l'espace client (migration 027) | 🟡 | P4 |
+| MAIL-1 | E-mail à partir d'un gabarit fixe, rempli avec les constats de l'audit | `lib/email/templates.ts`, `layout.ts` | ✅ P4 (`lib/leads/email.ts`) : les trois pires constats, le bouton vers l'audit, les trois pages, « répondez à cet e-mail » (décision 12), aucune image. **Écart assumé** à la recommandation de la décision 10 : le gabarit vit dans le code, où un test garantit ses mentions ; il ne cible personne | P4 |
+| MAIL-2 | Mentions obligatoires : origine de la donnée, finalité, droit d'opposition, lien vers la politique de confidentialité | RGPD art. 14 | ✅ P4 : le gabarit refuse de se rendre sans les trois blocs ni avec un lien qui n'en est pas un. La politique des prospects est publiée sur `leads.cnx-solutions.fr/confidentialite` | P4 |
+| MAIL-3 | Désinscription en un clic (en-tête de désinscription + page), effective immédiatement et pour toujours | Désinscription de l'espace client (migration 027) | ✅ P4 : `List-Unsubscribe` et `List-Unsubscribe-Post` (RFC 8058), page qui ne change rien à l'ouverture, envoi en un clic. L'empreinte de l'adresse et le SIREN vont sur la liste d'opposition, l'adresse est effacée du prospect sur-le-champ (`leads.opposed_at`, 037). Aucun retour possible | P4 |
 | MAIL-4 | File de validation : chaque e-mail prêt s'affiche avec l'audit, à valider, corriger ou écarter en un clic | — | ❌ | P5 |
 | MAIL-5 | Envoi depuis contact@cnx-solutions.fr par Brevo, avec un plafond par jour qui monte progressivement (R10) | `lib/email/mailer.ts`, groupes de `/parametres` (L8) | 🟡 | P5 |
 | MAIL-6 | Pause automatique si les rebonds ou les plaintes dépassent un seuil, plus un interrupteur manuel | R10 | ❌ | P5 |
@@ -169,7 +169,8 @@ verte → squash merge → déploiement). Il n'y a ni second conteneur, ni secon
 - **`proxy.ts` aiguille selon l'adresse.** Sur leads.cnx-solutions.fr, `/` mène au back-office du démarchage
   (`/leads`). La barrière reste la même (`APP_ACCESS_SECRET`). Trois exceptions publiques, **sur ce nom seulement**,
   sur le modèle de l'espace client (`isClientSpacePath`) : `/a/<jeton>` (l'audit), `/desinscription/<jeton>` et
-  `/api/leads/desinscription/<jeton>`, où poste la désinscription en un clic (RFC 8058). `lib/leads/gate.ts`.
+  `/api/leads/desinscription/<jeton>`, où poste la désinscription en un clic (RFC 8058). `lib/leads/gate.ts`. En P4,
+  une quatrième, sans jeton : `/confidentialite`, la politique des prospects que le premier e-mail cite.
 - **La règle de l'instance unique s'applique telle quelle.** Les tâches de collecte et d'envoi s'ajoutent au
   planificateur existant (`lib/scheduler/cron.ts`). Il n'y a rien de plus à garantir : un seul process, un seul
   envoi.
@@ -211,7 +212,7 @@ les colonnes de P5. P0 crée `lead_suppressions` (031).
 | `lead_collections` | Une ligne par journée lue : lues, gardées, écartées par motif, état, erreur (033) |
 | `lead_domains` | Nom de domaine, liste AFNIC où il est apparu, entreprise dont le nom l'a fait essayer, résultat DNS. Un candidat inexistant n'est pas gardé ; un domaine AFNIC qu'aucune entreprise n'a réclamé est effacé après 60 jours (034). `lead_collections` reçoit une source (Sirene, AFNIC), `lead_companies` la date où ses domaines ont été cherchés (034) |
 | `leads` | Une ligne par entreprise : domaine retenu (ou aucun), niveau de rapprochement (preuve ou indice), classe du site, adresse e-mail et page où elle a été trouvée, score, fenêtre de contact (035). `lead_domains` reçoit ce que la lecture du site a trouvé — classe, SIREN déclarés, adresse et sa page —, `lead_companies` la date de sa qualification (035). Le statut arrive avec la file (P5) |
-| `lead_audits` | Constats, sujets proposés, jeton public, date de consultation |
+| `lead_audits` | Un audit par prospect : domaine audité, rapport figé (constats, sujets), deux jetons de 256 bits qui ne changent jamais (la page, la désinscription), date de la première consultation (037). `leads` reçoit `opposed_at` : désinscrit, sans adresse (037) |
 | `lead_messages` | E-mail rendu, statut (prêt, validé, envoyé, rebond, réponse), dates ; unicité par prospect et par étape |
 | `lead_suppressions` | Empreinte de l'adresse ou SIREN, date, motif. **Jamais purgée** |
 | `lead_daily_caps` | Compteur par jour, palier en cours |

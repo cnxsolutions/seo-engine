@@ -62,8 +62,8 @@ partie de ce qui « ne se coupe jamais » au § 6 du cadrage.
 Le gabarit refuse de se rendre sans ces trois blocs (P4) :
 
 > **Pourquoi vous recevez ce message** — Votre entreprise, {dénomination}, est inscrite au répertoire Sirene depuis le
-> {date}, et votre site {domaine} publie cette adresse de contact. CNX Solutions l'utilise pour vous proposer, une
-> seule fois, ses services de création de site et de référencement.
+> {date}, et votre site {domaine} publie cette adresse de contact. CNX Solutions l'utilise pour vous proposer ses
+> services de création de site et de référencement : ce message, et au plus un rappel.
 >
 > **Vos données** — Nous ne conservons que des informations sur votre entreprise (nom, activité, adresse du siège,
 > site) et cette adresse. Détails et vos droits : {lien vers la politique de confidentialité}.
@@ -81,6 +81,9 @@ Le lien du premier e-mail doit mener à une page qui reprend le § 1 en langage 
 données, d'où elles viennent, combien de temps, à qui elles vont, et comment exercer ses droits (accès, rectification,
 opposition, effacement, réclamation auprès de la CNIL).
 
-**Où la publier : à trancher en P4.** Recommandation : une section « Prospection » dans la politique de
-confidentialité existante de cnx-solutions.fr, pour que le prospect la lise sur le site de CNX plutôt que dans
-l'outil.
+**Publiée en P4 sur `leads.cnx-solutions.fr/confidentialite`** (`app/(prospect)/confidentialite/page.tsx`), à
+garder en accord avec le § 1. La recommandation du P0 était une section de la politique de cnx-solutions.fr : elle
+reste possible, il suffira alors de changer le lien du gabarit. **À vérifier par CNX** avant le premier envoi : les
+transferts hors UE (§ 1), que la page ne mentionne pas tant qu'ils ne sont pas vérifiés.
+
+« Une seule fois » est devenu « ce message, et au plus un rappel » (P4) : la séquence en compte deux (R7).

@@ -6,7 +6,7 @@ const collections = vi.hoisted(() => ({ current: [] as Array<{ source: 'sirene' 
 vi.mock('@/lib/settings/values', () => ({ prospectionSettings: async () => settings.current }))
 vi.mock('./companies', () => ({ countCompanies: async () => 12 }))
 vi.mock('./domains', () => ({ domainFigures: async () => ({ checkedCompanies: 10, found: 4, withSite: 3 }) }))
-vi.mock('./prospects', () => ({ prospectFigures: async () => ({ sitesRead: 9, prospects: 5, proven: 2, withEmail: 1 }) }))
+vi.mock('./prospects', () => ({ prospectFigures: async () => ({ sitesRead: 9, prospects: 5, proven: 2, withEmail: 1, audits: 1, opposed: 0 }) }))
 vi.mock('./collections', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./collections')>()),
   latestCollections: async () => collections.current,
@@ -39,7 +39,7 @@ describe('loadLeadsOverview', () => {
       keptTotal: 12,
       lastCompaniesDay: null,
       domains: { checkedCompanies: 10, found: 4, withSite: 3 },
-      prospects: { sitesRead: 9, prospects: 5, proven: 2, withEmail: 1 },
+      prospects: { sitesRead: 9, prospects: 5, proven: 2, withEmail: 1, audits: 1, opposed: 0 },
       collections: [],
     })
 

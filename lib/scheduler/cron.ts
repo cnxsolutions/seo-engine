@@ -50,6 +50,7 @@ import { collectCreations } from '@/lib/leads/collect'
 import { collectDomains } from '@/lib/leads/collect-domains'
 import { reviewCompanies } from '@/lib/leads/review'
 import { qualifyProspects } from '@/lib/leads/qualify'
+import { buildAudits } from '@/lib/leads/audits'
 import {
   claimEditorialSlot,
   claimGenerationForPublishing,
@@ -362,17 +363,23 @@ export function initScheduler(): void {
     })
   })
 
-  // Prospection : la qualification, chaque nuit a 1 h 30 (docs/cadrage-leads.md P3)
+  // Prospection : la qualification, puis les mini-audits, chaque nuit a 1 h 30
+  // (docs/cadrage-leads.md P3, P4)
   //
   // La nuit, comme le veut le § 4.6 : elle lit les sites des prospects (jusqu'a
   // 10 000, seize a la fois, a travers la garde reseau R12) puis calcule un
-  // prospect par entreprise. Apres minuit et avant les taches de 3 h 30, 4 h et
-  // 5 h, qui tirent sur Google. Sans effet tant que Parametres > Prospection
-  // n'est pas coche ; ses erreurs restent dans sa tache.
+  // prospect par entreprise ; ensuite, chaque prospect qu'on peut joindre recoit
+  // l'audit de son site (500 au plus, huit sites a la fois, par la meme garde).
+  // Apres minuit et avant les taches de 3 h 30, 4 h et 5 h, qui tirent sur
+  // Google. Sans effet tant que Parametres > Prospection n'est pas coche ; les
+  // erreurs de chaque etape restent dans son etape.
   cron.schedule('30 1 * * *', async () => {
     await runWithConcurrencyControl('leadsQualify', async () => {
       await runQualification().catch((error) =>
         log('ERROR', 'leadsQualify', 'Lead qualification failed', undefined, error instanceof Error ? error : new Error(String(error)))
+      )
+      await runAudits().catch((error) =>
+        log('ERROR', 'leadsQualify', 'Lead audits failed', undefined, error instanceof Error ? error : new Error(String(error)))
       )
     })
   })
@@ -449,6 +456,13 @@ async function runQualification(): Promise<void> {
   } else {
     log('WARN', 'leadsQualify', 'Prospects not qualified', { reason: outcome.qualifying.message })
   }
+}
+
+async function runAudits(): Promise<void> {
+  const outcome = await buildAudits()
+  if (outcome.status === 'off') return
+  if (outcome.status === 'done') log('INFO', 'leadsQualify', 'Audits built', { audited: outcome.audited, unreadable: outcome.unreadable })
+  else log('WARN', 'leadsQualify', 'Audits stopped', { audited: outcome.audited, reason: outcome.message })
 }
 
 // ─── Concurrency Control ────────────────────────────────────────────────────────

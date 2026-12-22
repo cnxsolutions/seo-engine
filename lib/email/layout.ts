@@ -48,9 +48,7 @@ export interface EmailFrame {
 }
 
 export function emailFrame(frame: EmailFrame): string {
-  const action = frame.action
-    ? `<p style="margin:24px 0 0;"><a href="${frame.action.href}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:${ACCENT};color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">${escapeHtml(frame.action.label)}</a></p>`
-    : ''
+  const action = frame.action ? actionButton(frame.action.label, frame.action.href, '24px 0 0') : ''
   // The viewport line: without it a phone lays the message out 980 px wide and
   // shows its left third (seen in the L7 run-through at 375 px).
   return `<!doctype html>
@@ -86,6 +84,11 @@ export function emailFrame(frame: EmailFrame): string {
 </html>`
 }
 
+/** The pill button of the frame; `href` already escaped (safeHref). */
+export function actionButton(label: string, href: string, margin = '8px 0 24px'): string {
+  return `<p style="margin:${margin};"><a href="${href}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:${ACCENT};color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">${escapeHtml(label)}</a></p>`
+}
+
 /** A paragraph of running text. */
 export function paragraph(html: string): string {
   return `<p style="margin:0 0 16px;font-size:16px;line-height:1.55;color:${INK};">${html}</p>`
@@ -107,4 +110,16 @@ export function newsItem(item: { title: string; context: string; badge: string; 
 
 export function newsList(items: string[]): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${items.join('')}</table>`
+}
+
+/** A bulleted list; each item already escaped. */
+export function bulletList(items: string[]): string {
+  return `<ul style="margin:0 0 16px;padding:0 0 0 20px;font-size:16px;line-height:1.55;color:${INK};">${items
+    .map((item) => `<li style="margin:0 0 8px;">${item}</li>`)
+    .join('')}</ul>`
+}
+
+/** A block of the fine print: a bold title, then its text (already escaped). */
+export function finePrint(title: string, html: string): string {
+  return `<strong style="color:${INK};">${escapeHtml(title)}</strong> — ${html}`
 }

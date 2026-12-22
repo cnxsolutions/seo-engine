@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isLeadsHost, isPublicLeadPath } from './gate'
+import { isLeadsHost, isLeadsPrivacyPath, isPublicLeadPath, publicPageCsp } from './gate'
 
 describe('isLeadsHost', () => {
   it('reconnait l adresse de la prospection, port compris, en local aussi', () => {
@@ -26,5 +26,26 @@ describe('isPublicLeadPath', () => {
     expect(isPublicLeadPath(`/a/${'a'.repeat(65)}`)).toBe(false)
     expect(isPublicLeadPath('/a/k3Jx9QwZr7Vb2Lm8Np4Ts1%2F..')).toBe(false)
     expect(isPublicLeadPath('/a/k3Jx9QwZr7Vb2Lm8Np4Ts1.')).toBe(false)
+  })
+})
+
+describe('publicPageCsp', () => {
+  it('ne laisse courir que les scripts du nonce, aucun style ni script en ligne, aucun cadre', () => {
+    const csp = publicPageCsp('bm9uY2U=')
+    expect(csp).toContain("script-src 'self' 'nonce-bm9uY2U=' 'strict-dynamic'")
+    expect(csp).toContain("object-src 'none'")
+    expect(csp).toContain("frame-ancestors 'none'")
+    expect(csp).toContain("form-action 'self'")
+    expect(csp).not.toMatch(/unsafe-inline|unsafe-eval|\*/)
+    expect(publicPageCsp('bm9uY2U=', true)).toContain("'unsafe-eval'")
+  })
+})
+
+describe('isLeadsPrivacyPath', () => {
+  it('ouvre la page exacte, rien autour', () => {
+    expect(isLeadsPrivacyPath('/confidentialite')).toBe(true)
+    expect(isLeadsPrivacyPath('/confidentialite/')).toBe(true)
+    expect(isLeadsPrivacyPath('/confidentialite/x')).toBe(false)
+    expect(isLeadsPrivacyPath('/confidentialites')).toBe(false)
   })
 })

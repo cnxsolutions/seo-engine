@@ -5,6 +5,18 @@ import { crawlPage, crawlWebsite, extractUrlsFromSitemap, isSameSite, MAX_NESTED
 // fetcher, page parsing goes through a stubbed global fetch. That is the whole
 // point: the sitemap-index bug these tests lock down lived for as long as it did
 // because nothing could observe it offline.
+//
+// The crawler reads through the network guard (R12), never through fetch: the
+// guard is replaced here by one that answers from the stubbed fetch, and keeps
+// the list of what it was asked.
+const guard = vi.hoisted(() => ({ asked: [] as string[] }))
+vi.mock('@/src/adapters/infrastructure/http/guarded-fetch', () => ({
+  guardedFetch: async (url: string) => {
+    guard.asked.push(url)
+    const res = await fetch(url)
+    return { url: res.url || url, status: res.status, contentType: res.headers.get('content-type'), body: await res.text(), truncated: false }
+  },
+}))
 
 const BASE = 'https://taxi-troyes.fr'
 
@@ -249,6 +261,15 @@ describe('crawlWebsite', () => {
 
     expect(result.truncated).toBe(true)
     expect(result.pages.map((p) => p.url)).toEqual([`${BASE}/taxi-sainte-savine`])
+  })
+
+  it('reads every page and sitemap through the network guard (R12)', async () => {
+    stubSite(PAGE_SITEMAP)
+    guard.asked.length = 0
+
+    await crawlWebsite({ siteUrl: BASE, maxPages: 50, followLinks: false })
+
+    expect(guard.asked).toEqual(expect.arrayContaining([BASE, `${BASE}/sitemap.xml`, `${BASE}/taxi-troyes`, `${BASE}/taxi-sainte-savine`]))
   })
 
   it('does not claim truncation when everything known was crawled', async () => {
