@@ -77,7 +77,9 @@ describe('reviseMissingSections', () => {
     const call = generateJson.mock.calls[0][0] as GenerateJsonOptions
     expect(call.model).toBe('gpt-5.5')
     expect(call.standIn).toBe(true)
-    expect(call.systemPrompt).toContain('TYPE DE PAGE: CHILD')
+    // The writer's own system prompt: the form rules, and no type since M2 (TYP-2).
+    expect(call.systemPrompt).toContain('FORME DE LA PAGE')
+    expect(call.systemPrompt).not.toContain('TYPE DE PAGE')
     expect(call.userPrompt).toContain(SECTIONED_HTML)
   })
 

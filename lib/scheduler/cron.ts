@@ -71,9 +71,9 @@ import {
   updateEditorialSlot,
 } from './editorial'
 import { failedRunUpdate } from './failed-run'
-import type { Campaign, EditorialSlot, PageType, PlanItemBrief, Generation, Site } from '@/lib/types'
+import { NEW_PAGE_TYPE, type Campaign, type EditorialSlot, type PageType, type PlanItemBrief, type Generation, type Site } from '@/lib/types'
 import type { GeneratedPage } from '@/lib/ai/openai'
-import { resolveTargetCity, runnablePageType, targetCommunes } from '@/lib/geo/scope'
+import { resolveTargetCity, targetCommunes } from '@/lib/geo/scope'
 import { readSearchResearch } from '@/lib/serp/research'
 import type { SearchResearch } from '@/src/core/domain/serp/research'
 import { resolveCityDepartment } from '@/lib/geo/departments'
@@ -922,13 +922,14 @@ async function processEditorialSlot(slot: EditorialSlot, config: JobConfig): Pro
     return
   }
 
-  // `page_type` et `target_keyword` sont nullables depuis la migration 019 : un
-  // creneau 'gbp_post' n'en porte aucun. Ce chemin ne traite QUE des pages — la
+  // `target_keyword` est nullable depuis la migration 019 : un creneau
+  // 'gbp_post' n'en porte aucun. Ce chemin ne traite QUE des pages — la
   // reclamation d'un creneau de post passe par lib/gbp/posts/run.ts — donc la
   // nullabilite se traduit ici en absence plutot qu'en `null` : `RunOverride`
-  // sait deja se passer d'un mot-cle, il ne sait pas lire un `null`.
+  // sait deja se passer d'un mot-cle, il ne sait pas lire un `null`. Le
+  // `page_type` du creneau n'est plus lu (M2, TYP-1) : un ancien creneau
+  // « comparatif » s'ecrit comme une page.
   const override = {
-    pageType: (slot.page_type ?? undefined) as PageType | undefined,
     targetKeyword: slot.target_keyword ?? undefined,
     targetCity: slot.target_city,
   }
@@ -1731,7 +1732,6 @@ async function runDueCampaigns(): Promise<void> {
 // ─── Main Campaign Runner ───────────────────────────────────────────────────────
 
 interface RunOverride {
-  pageType?: PageType
   targetKeyword?: string
   targetCity?: string
   planBrief?: PlanItemBrief
@@ -1755,13 +1755,13 @@ interface RunOverride {
  * Resolved the same way by the caller that opens the row and by the run itself.
  *
  * Through lib/geo/scope.ts: a national campaign runs with no town — never its
- * department, never « Aube » — and a local pack brief planned before it became
- * national is written as a child page rather than as the page of a place.
+ * department, never « Aube ». Every run writes a page (M2, TYP-1): the type a
+ * slot or a campaign still carries is history, not an instruction.
  */
 function resolveRunTarget(campaign: Campaign, override?: RunOverride): { city: string; pageType: PageType } {
   return {
     city: resolveTargetCity(campaign, override?.targetCity),
-    pageType: runnablePageType(campaign, override?.pageType || campaign.page_types?.[0] || 'child'),
+    pageType: NEW_PAGE_TYPE,
   }
 }
 

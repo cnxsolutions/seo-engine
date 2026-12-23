@@ -254,7 +254,6 @@ async function runPipeline<P extends GeneratedPage>(
       briefWordCount: context.planBrief?.estimated_word_count,
       pageTargetLength: context.page.targetLength,
       campaignTargetLength: context.campaign?.target_length,
-      pageType: context.pageType,
     }),
   })
 

@@ -126,34 +126,25 @@ describe('resolveTargetWordCount', () => {
     expect(resolveTargetWordCount({})).toBe(0)
   })
 
-  it('keeps the target within the page type bounds, as the generator does (GEN-3)', () => {
-    // A brief planned before the bounds: the page was written to 1 500, not 3 500.
-    expect(resolveTargetWordCount({ briefWordCount: 3500, pageType: 'child' })).toBe(1500)
-    // The publish path knows only the raw campaign length: no pillar under 1 200.
-    expect(resolveTargetWordCount({ campaignTargetLength: 800, pageType: 'pillar' })).toBe(1200)
+  it('keeps the target within the bounds, as the generator does (GEN-3)', () => {
+    // A brief planned before the bounds: the page was written to 2 000, not 3 500.
+    expect(resolveTargetWordCount({ briefWordCount: 3500 })).toBe(2000)
+    // A campaign set below the floor still asks a page that can rank.
+    expect(resolveTargetWordCount({ campaignTargetLength: 300 })).toBe(500)
     // Nothing known is still nothing to fail against.
-    expect(resolveTargetWordCount({ pageType: 'child' })).toBe(0)
+    expect(resolveTargetWordCount({})).toBe(0)
   })
 })
 
-describe('boundTargetLength (GEN-3)', () => {
-  it('keeps every page type within its own range', () => {
-    for (const [pageType, { min, max }] of Object.entries(PAGE_LENGTH_BOUNDS)) {
-      const type = pageType as keyof typeof PAGE_LENGTH_BOUNDS
-      expect(boundTargetLength(10, type)).toBe(min)
-      expect(boundTargetLength(100_000, type)).toBe(max)
-      expect(boundTargetLength((min + max) / 2, type)).toBe(Math.round((min + max) / 2))
-    }
+describe('boundTargetLength (GEN-3, TYP-5)', () => {
+  it('keeps every page within one range, whatever the type it once had', () => {
+    expect(boundTargetLength(10)).toBe(PAGE_LENGTH_BOUNDS.min)
+    expect(boundTargetLength(100_000)).toBe(PAGE_LENGTH_BOUNDS.max)
+    expect(boundTargetLength(1100.4)).toBe(1100)
   })
 
-  it('holds the ranges decided on 08/12/2026', () => {
-    expect(PAGE_LENGTH_BOUNDS).toEqual({
-      pillar: { min: 1200, max: 2500 },
-      child: { min: 600, max: 1500 },
-      comparative: { min: 800, max: 1800 },
-      alternative: { min: 800, max: 1800 },
-      local_pack: { min: 500, max: 1200 },
-    })
+  it('holds the range decided for M2 (docs/cadrage-mots-cles.md, TYP-5)', () => {
+    expect(PAGE_LENGTH_BOUNDS).toEqual({ min: 500, max: 2000 })
   })
 })
 

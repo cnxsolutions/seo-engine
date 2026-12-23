@@ -10,7 +10,7 @@
 // other test's business.
 
 import { describe, expect, it } from 'vitest'
-import { auditSeoGeo, AUDIT_THRESHOLDS, isWellFormedQuestion, type AuditFinding, type SeoAuditInput } from './seo-audit'
+import { auditSeoGeo, AUDIT_THRESHOLDS, isWellFormedQuestion, requiredCity, type AuditFinding, type SeoAuditInput } from './seo-audit'
 import {
   COMPLIANT,
   COMPLIANT_DIRECT_ANSWER,
@@ -341,9 +341,9 @@ describe('auditSeoGeo — GEO', () => {
     expect(blocking(audit({ html: interrogative }))).not.toContain('QUESTION_HEADINGS')
   })
 
-  it('FAQ_MINIMUM: 3 questions for a page, 5 for a pillar', () => {
+  it('FAQ_MINIMUM: 3 questions, for every page — a pillar no longer asks 5 (M2, TYP-5)', () => {
     expect(blocking(audit({ faqItems: COMPLIANT_FAQ.slice(0, 2).map(item => ({ ...item })) }))).toContain('FAQ_MINIMUM')
-    expect(blocking(audit({ pageType: 'pillar' }))).toContain('FAQ_MINIMUM')
+    expect(blocking(audit({ pageType: 'pillar' }))).not.toContain('FAQ_MINIMUM')
     // An entry with an empty answer is not a question.
     expect(blocking(audit({ faqItems: [...COMPLIANT_FAQ.slice(0, 2), { q: 'Et ensuite ?', a: '' }] }))).toContain('FAQ_MINIMUM')
     expect(blocking(audit())).not.toContain('FAQ_MINIMUM')
@@ -376,11 +376,26 @@ describe('auditSeoGeo — GEO', () => {
     expect(blocking(audit({ schemas: { ...COMPLIANT_SCHEMAS, faqPage: '{"@type":"FAQPage",' } }))).not.toContain('FAQ_SCHEMA_MISMATCH')
   })
 
-  it('ENTITY_CITY: blocks a city named fewer than 2 times', () => {
-    expect(blocking(audit({ city: 'Reims' }))).toContain('ENTITY_CITY')
-    const once = auditSeoGeo({ ...input(), city: 'Bréviandes', html: htmlWith(INTRO, `${INTRO}<p>Bréviandes est desservie.</p>`) })
+  it('ENTITY_CITY: blocks a city of the keyword named fewer than 2 times', () => {
+    expect(blocking(audit({ city: 'Reims', focusKeyword: 'plombier Reims' }))).toContain('ENTITY_CITY')
+    const once = auditSeoGeo({
+      ...input(),
+      city: 'Bréviandes',
+      focusKeyword: 'plombier Bréviandes',
+      html: htmlWith(INTRO, `${INTRO}<p>Bréviandes est desservie.</p>`),
+    })
     expect(blocking(once)).toContain('ENTITY_CITY')
     expect(blocking(audit())).not.toContain('ENTITY_CITY')
+  })
+
+  // M2, TYP-5 : exiger la ville de la campagne dans une page dont le mot-cle ne
+  // la porte pas faisait planter la ville la ou aucun lecteur n'en avait besoin.
+  it('ENTITY_CITY: asks nothing of a town the keyword does not name', () => {
+    expect(blocking(audit({ city: 'Reims' }))).not.toContain('ENTITY_CITY')
+    expect(requiredCity('plombier Troyes', 'Troyes')).toBe('Troyes')
+    expect(requiredCity('couvreur chalons en champagne', 'Châlons-en-Champagne')).toBe('Châlons-en-Champagne')
+    expect(requiredCity('réparation de toiture', 'Châlons-en-Champagne')).toBe('')
+    expect(requiredCity('plombier Troyes', '')).toBe('')
   })
 
   it('ENTITY_BUSINESS: blocks a business never named in the body', () => {

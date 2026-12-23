@@ -6,6 +6,7 @@ import { MAX_PROMPT_NEIGHBOURS } from '@/lib/existing/prompt-block'
 import { resolveFreeSlug, type SlugInput } from '@/lib/seo/slug'
 import { blindInventory, type SiteInventory } from '@/src/core/domain/existing/inventory'
 import { resolveCityDepartment } from '@/lib/geo/departments'
+import { NEW_PAGE_TYPE } from '@/lib/types'
 
 /**
  * Ce chemin n'utilise PAS lib/existing/reservation.ts, et c'est mecanique et non
@@ -39,11 +40,6 @@ export async function POST(req: NextRequest) {
       campaignId,
       model = 'gpt-4o',
       targetLength = 800,
-      enableAlternatives = true,
-      enableComparatives = true,
-      enableLocalPack = true,
-      competitorNames = [],
-      alternativeNames = [],
     } = body
 
     if (!mainKeyword || !Array.isArray(satelliteKeywords) || satelliteKeywords.length === 0 || !businessType || !businessName || !city || !siteUrl) {
@@ -117,16 +113,8 @@ export async function POST(req: NextRequest) {
       satelliteSlugs.push(slug)
     }
 
-    const alternativeSlug = enableAlternatives
-      ? reserve(slugInputFor(`alternative ${businessType} ${city}`), `alternative ${city}`)
-      : null
-    const comparativeSlug = enableComparatives
-      ? reserve(slugInputFor(`meilleur ${businessType} ${city}`), `comparatif ${city}`)
-      : null
-    const localPackSlug = enableLocalPack
-      ? reserve(slugInputFor(`${businessType} pres de moi ${city}`), `local pack ${city}`)
-      : null
-
+    // Plus de page alternative, comparative ni local pack (M2) : une page mere
+    // et ses pages. `enableAlternatives` & co. sont ignores s'ils sont envoyes.
     const cluster = await generateCluster({
       mainKeyword,
       satelliteKeywords: keptSatelliteKeywords,
@@ -137,17 +125,9 @@ export async function POST(req: NextRequest) {
       siteUrl,
       model,
       targetLength,
-      enableAlternatives,
-      enableComparatives,
-      enableLocalPack,
-      competitorNames,
-      alternativeNames,
       reservedSlugs: {
         pillar: pillarSlug,
         satellites: satelliteSlugs,
-        alternatives: alternativeSlug ? [alternativeSlug] : [],
-        comparatives: comparativeSlug ? [comparativeSlug] : [],
-        localPack: localPackSlug ?? undefined,
       },
       inventoryNeighbours,
       inventoryFreshness: inventory.freshness,
@@ -155,11 +135,8 @@ export async function POST(req: NextRequest) {
 
     // Save all pages to database
     const allPages = [
-      { page: cluster.pillarPage, type: 'pillar', model: 'gpt-4o' },
-      ...cluster.satellitePages.map(p => ({ page: p, type: 'child', model: 'gpt-4o-mini' })),
-      ...cluster.alternativePages.map(p => ({ page: p, type: 'alternative', model: 'gpt-4o-mini' })),
-      ...cluster.comparativePages.map(p => ({ page: p, type: 'comparative', model: 'gpt-4o-mini' })),
-      ...(cluster.localPackPage ? [{ page: cluster.localPackPage, type: 'local_pack', model: 'gpt-4o-mini' }] : []),
+      { page: cluster.pillarPage, type: 'pillar' as const, model: 'gpt-4o' },
+      ...cluster.satellitePages.map(p => ({ page: p, type: NEW_PAGE_TYPE, model: 'gpt-4o-mini' })),
     ]
 
     const records = []
@@ -178,7 +155,7 @@ export async function POST(req: NextRequest) {
           meta_description: page.metaDescription,
           focus_keyword: page.focusKeyword,
           content: page.htmlContent,
-          page_type: type as 'pillar' | 'child' | 'alternative' | 'comparative' | 'local_pack',
+          page_type: type,
           status: 'generated',
           ai_model: aiModel,
         })

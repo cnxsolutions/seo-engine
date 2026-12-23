@@ -5,8 +5,7 @@ import { ArrowRight, CalendarCheck, CheckCircle2, Globe2, Loader2, ScanSearch, T
 import { useRouter } from 'next/navigation'
 import { FormField, Notice, PageHeader } from '@/components/ui'
 import { PlanBriefList, type AddressVerdict } from '@/components/PlanBriefList'
-import { PAGE_TYPE_LABELS } from '@/lib/types'
-import type { AnalysisRun, Campaign, CyclePlan, PageType, PlanItemBrief, Site, SiteType } from '@/lib/types'
+import type { AnalysisRun, Campaign, CyclePlan, PlanItemBrief, Site, SiteType } from '@/lib/types'
 import type { InventoryResponse } from '@/app/api/sites/[id]/inventory/types'
 // LA normalisation qui a ÉCRIT les chemins de `takenPaths` (voir
 // app/api/sites/[id]/inventory/project.ts). Comparer avec une autre — celle de
@@ -15,20 +14,8 @@ import type { InventoryResponse } from '@/app/api/sites/[id]/inventory/types'
 // import : il traverse le bundle client sans rien emporter.
 import { normalizeInventoryPath } from '@/src/core/domain/existing/inventory'
 import { AI_MODEL_OPTIONS, DEFAULT_GENERATION_MODEL } from '@/lib/ai/provider'
-import { CAMPAIGN_SCOPE_OPTIONS, withoutLocalPack, type CampaignScope } from '@/lib/geo/scope'
+import { CAMPAIGN_SCOPE_OPTIONS, type CampaignScope } from '@/lib/geo/scope'
 import '../strategy.css'
-
-// The select and the plan table used to read a local label table that said
-// 'Fille' and 'Local Pack' where the calendar and the strategy list said
-// 'Enfant' and 'Local pack'. Both now read PAGE_TYPE_LABELS from lib/types, so
-// the wording of a page type is decided in exactly one place. The ORDER of the
-// select stays here — it is an editorial sequence (pillar first), not a naming.
-const PAGE_TYPE_ORDER: PageType[] = ['pillar', 'child', 'local_pack', 'alternative', 'comparative']
-
-const PAGE_TYPES: Array<{ value: PageType; label: string }> = PAGE_TYPE_ORDER.map((value) => ({
-  value,
-  label: PAGE_TYPE_LABELS[value],
-}))
 
 const FREQUENCIES = [
   { value: 'daily', label: 'Tous les jours' },
@@ -112,7 +99,7 @@ export default function NewStrategyWorkflowPage() {
     business_type: '',
     business_name: '',
     keywords: '',
-    // National: no commune, no department, no local pack (lib/geo/scope.ts).
+    // National: no commune, no department (lib/geo/scope.ts).
     scope: 'local' as CampaignScope,
     // Blank: each commune's department is resolved on its own (lib/geo/departments.ts).
     department: '',
@@ -126,7 +113,6 @@ export default function NewStrategyWorkflowPage() {
     competitor_urls: '',
     auto_publish: false,
   })
-  const [pageTypes, setPageTypes] = useState<PageType[]>(['pillar', 'child', 'local_pack'])
   const [analysisRun, setAnalysisRun] = useState<AnalysisRun | null>(null)
   const [campaign, setCampaign] = useState<Campaign | null>(null)
   const [plan, setPlan] = useState<CyclePlan | null>(null)
@@ -248,10 +234,8 @@ export default function NewStrategyWorkflowPage() {
   const national = contextForm.scope === 'national'
   const canAnalyze = Boolean(contextForm.business_type && contextForm.business_name && (national || contextForm.communes))
 
-  /** Turning national drops local pack: there is no place for that page to be about. */
   const chooseScope = (scope: CampaignScope) => {
     setContextForm((prev) => ({ ...prev, scope }))
-    if (scope === 'national') setPageTypes((prev) => withoutLocalPack(prev))
   }
 
   const updateSiteForm = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -340,7 +324,6 @@ export default function NewStrategyWorkflowPage() {
           auto_publish: contextForm.auto_publish,
           target_length: Number(contextForm.target_length) || 800,
           cycle_duration_days: Number(contextForm.cycle_duration_days) || 14,
-          page_types: national ? withoutLocalPack(pageTypes) : pageTypes,
         }),
       })
       const data = await res.json()
@@ -508,27 +491,6 @@ export default function NewStrategyWorkflowPage() {
           <FormField label="URLs concurrentes" hint="une par ligne, 5 maximum">
             <textarea name="competitor_urls" value={contextForm.competitor_urls} onChange={(event) => setContextForm((prev) => ({ ...prev, competitor_urls: event.target.value }))} className="input wizard-textarea" />
           </FormField>
-          <div>
-            <div className="field-label">Types de pages</div>
-            <div className="wizard-toggles">
-              {PAGE_TYPES.map((type) => {
-                const active = pageTypes.includes(type.value)
-                const unavailable = national && type.value === 'local_pack'
-                return (
-                  <button
-                    key={type.value}
-                    onClick={() => setPageTypes((prev) => active ? prev.filter((item) => item !== type.value) : [...prev, type.value])}
-                    disabled={unavailable}
-                    title={unavailable ? 'Réservé aux campagnes locales' : undefined}
-                    aria-pressed={active}
-                    className={active ? 'btn-primary' : 'btn-ghost'}
-                  >
-                    {type.label}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
           <div className="wizard-grid wizard-grid--4">
             <FormField label="Fréquence"><select name="schedule_frequency" value={contextForm.schedule_frequency} onChange={updateContextForm} className="input">{FREQUENCIES.map((frequency) => <option key={frequency.value} value={frequency.value}>{frequency.label}</option>)}</select></FormField>
             <FormField label="Durée du cycle"><select name="cycle_duration_days" value={contextForm.cycle_duration_days} onChange={updateContextForm} className="input"><option value="7">7 jours</option><option value="14">14 jours</option><option value="21">21 jours</option><option value="30">30 jours</option></select></FormField>

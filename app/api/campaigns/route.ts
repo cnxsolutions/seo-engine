@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createCampaign, listCampaigns } from '@/lib/db'
 import { normalizeCommunes } from '@/lib/geo/locations'
-import { isNationalRequest, plannablePageTypes, targetCommunes } from '@/lib/geo/scope'
+import { isNationalRequest, targetCommunes } from '@/lib/geo/scope'
 
 export async function GET() {
   try {
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // National: no commune, no department, no local pack (lib/geo/scope.ts).
+    // National: no commune, no department (lib/geo/scope.ts).
     const listed: string[] = Array.isArray(payload.communes) ? payload.communes : []
     const national = isNationalRequest(payload.scope, listed)
     const communes = national ? [] : normalizeCommunes(targetCommunes(listed), payload.department)
@@ -46,7 +46,6 @@ export async function POST(req: NextRequest) {
       schedule_days: Array.isArray(payload.schedule_days) ? payload.schedule_days : [],
       schedule_time: payload.schedule_time || '09:00',
       ai_model: payload.ai_model || 'claude-haiku',
-      page_types: plannablePageTypes({ communes, page_types: Array.isArray(payload.page_types) ? payload.page_types : null }),
       publish_status: payload.publish_status || 'draft',
       auto_publish: Boolean(payload.auto_publish),
       target_length: Number(payload.target_length) || 800,

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { countInFlightGenerations, deleteCampaign, getCampaignByIdSafe, updateCampaign } from '@/lib/db'
 import { AI_MODEL_OPTIONS, isAnthropicModel, resolveAnthropicModel } from '@/lib/ai/provider'
-import type { Campaign, PageType, PublishStatus, ScheduleFrequency } from '@/lib/types'
-import { isNationalCampaign, isNationalRequest, targetCommunes } from '@/lib/geo/scope'
+import type { Campaign, PublishStatus, ScheduleFrequency } from '@/lib/types'
+import { isNationalRequest, targetCommunes } from '@/lib/geo/scope'
 
 /**
  * The campaign is serialised as-is, so it is read WITHOUT the site credentials.
@@ -25,7 +25,6 @@ export async function GET(_req: NextRequest, context: { params: Promise<{ id: st
 // ─── Vocabulary of a patch ───────────────────────────────────────────────────
 
 const SCHEDULE_FREQUENCIES: ScheduleFrequency[] = ['manual', 'daily', 'every_2_days', 'every_3_days', 'weekly', 'biweekly', 'monthly', 'custom']
-const PAGE_TYPES: PageType[] = ['pillar', 'child', 'local_pack', 'alternative', 'comparative']
 const PUBLISH_STATUSES: PublishStatus[] = ['publish', 'draft', 'pending']
 
 /**
@@ -136,17 +135,6 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
         }
         values.communes = communes
       }
-    }
-
-    if (has('page_types')) {
-      const pageTypes = toList(payload.page_types)
-      if (!pageTypes || pageTypes.length === 0) return invalid('page_types', 'au moins un type de page')
-      const unknown = pageTypes.find((type) => !PAGE_TYPES.includes(type as PageType))
-      if (unknown) return invalid('page_types', `« ${unknown} » n'est pas un type de page`)
-      if (pageTypes.includes('local_pack') && isNationalCampaign({ communes: values.communes ?? existing.communes })) {
-        return invalid('page_types', 'le local pack est la page d’un lieu : une campagne nationale n’en a pas')
-      }
-      values.page_types = pageTypes as PageType[]
     }
 
     if (has('schedule_frequency')) {

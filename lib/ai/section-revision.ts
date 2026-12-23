@@ -48,9 +48,8 @@ export async function reviseMissingSections(input: SectionRevisionInput): Promis
   try {
     raw = await generateJson({
       systemPrompt: writerSystemPrompt({
-        pageType: options.pageType,
         city: options.city,
-        searchIntent: resolveSearchIntent(options.planBrief?.search_intent, mainKeyword, options.pageType),
+        searchIntent: resolveSearchIntent(options.planBrief?.search_intent, mainKeyword),
       }),
       userPrompt: buildSectionRevisionPrompt({ page, gaps, mainKeyword, city: options.city, businessName: options.businessName, offer: options.offer }),
       model: options.model ?? 'claude-haiku',

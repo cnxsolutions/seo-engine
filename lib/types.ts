@@ -21,9 +21,11 @@ export type PageType = 'pillar' | 'child' | 'alternative' | 'comparative' | 'loc
  * imports at all, and is already imported by both `lib/` and `app/`.
  *
  * The words are those of the glossary (docs/design.md § 10, lib/glossary.ts,
- * L5b): « Page pilier », « Page détaillée », « Page locale » — what the page is
- * for its reader, not the planner's tree. They stay HERE because this file has
- * no import; the glossary reads them from it.
+ * L5b), and since M2 (TYP-6) they name the only structural notion a page
+ * keeps: « Page mère » (a subject with sub-pages) and « Page ». The three
+ * other values exist only on pages written before M2; their labels stay so the
+ * history reads as it was. They stay HERE because this file has no import; the
+ * glossary reads them from it.
  *
  * NOT the place for the hub-block labels of `lib/seo/smart-linking.ts`
  * (« Guide complet », « Détail »): those are rendered inside a generated page
@@ -31,12 +33,26 @@ export type PageType = 'pillar' | 'child' | 'alternative' | 'comparative' | 'loc
  * audience, different sentence.
  */
 export const PAGE_TYPE_LABELS: Record<PageType, string> = {
-  pillar: 'Page pilier',
-  child: 'Page détaillée',
+  pillar: 'Page mère',
+  child: 'Page',
   alternative: 'Alternative',
   comparative: 'Comparatif',
   local_pack: 'Page locale',
 }
+
+/**
+ * The page type every new page carries (M2, TYP-1 and TYP-6).
+ *
+ * A page no longer has a type. Its form follows what Google ranks and what the
+ * subject asks, and nothing in the planner, the writer or the check before
+ * publication reads this column any more. The column stays: its CHECK
+ * constraints still list the five historical values, and the pages published
+ * before M2 carry them. What it keeps is the one structural notion left —
+ * 'pillar' for a parent page, used by the internal mesh and the breadcrumb
+ * only, and 'child' for a page. Until M5 builds the subject tree, every new
+ * page is a page; the manual cluster route alone still opens a parent.
+ */
+export const NEW_PAGE_TYPE: PageType = 'child'
 
 /**
  * The lookup for the callers that hold a page type as a bare `string` — the
@@ -190,6 +206,7 @@ export interface Campaign {
   schedule_days?: number[]
   schedule_time?: string
   ai_model: string
+  /** History only since M2 (TYP-8): no form writes it, no run reads it. */
   page_types?: PageType[]
   publish_status: PublishStatus
   auto_publish: boolean

@@ -6,9 +6,9 @@
 // A request the analysis kept for the next period (`deferred`) takes a slot of
 // the next plan, BEFORE the rotation of the campaign's keywords: the first
 // slots of the calendar carry the client's searches. A third of the slots at
-// most (decision 4), never the pillar (the cycle's children link to it), and
-// the volume of the cycle does not change — a request replaces a seed, it does
-// not add a page.
+// most (decision 4), and the volume of the cycle does not change — a request
+// replaces a seed, it does not add a page. Every slot is a page since M2
+// (TYP-1): there is no pillar left to keep for the rotation.
 //
 // When the plan starts, each request learns what became of it (`planOutcome`):
 // planned on a slot, covered (its brief fell to the guards), or one more cycle
@@ -65,7 +65,6 @@ export function requestCity(request: Pick<WaitingRequest, 'keyword' | 'city'>, c
 
 /** A calendar slot, as far as seeding is concerned. */
 export interface SeedableSlot {
-  page_type?: string | null
   target_keyword?: string | null
   target_city?: string | null
 }
@@ -73,8 +72,6 @@ export interface SeedableSlot {
 export interface SeedPlacement {
   /** A national campaign has no town: every seeded slot keeps an empty one. */
   national: boolean
-  /** The page type a request's page takes, when the campaign plans it; null keeps the slot's. */
-  pageType: string | null
   /** The campaign's communes: a keyword naming one of them aims at it. */
   communes: readonly string[]
 }
@@ -86,8 +83,8 @@ export interface SeededSlots<S extends SeedableSlot> {
 }
 
 /**
- * The first non-pillar slots of the calendar take the waiting requests, in
- * consumption order, up to the quota. The rest of the calendar is untouched.
+ * The first slots of the calendar take the waiting requests, in consumption
+ * order, up to the quota. The rest of the calendar is untouched.
  */
 export function seedWaitingRequests<S extends SeedableSlot>(
   slots: readonly S[],
@@ -99,13 +96,12 @@ export function seedWaitingRequests<S extends SeedableSlot>(
   let next = 0
 
   const seeded = slots.map((slot, index) => {
-    if (next >= queue.length || slot.page_type === 'pillar') return slot
+    if (next >= queue.length) return slot
     const request = queue[next++]
     requestIds[index] = request.id
     const city = placement.national ? '' : requestCity(request, placement.communes) ?? slot.target_city ?? ''
     return {
       ...slot,
-      page_type: placement.pageType ?? slot.page_type,
       target_keyword: request.keyword,
       target_city: city,
     }

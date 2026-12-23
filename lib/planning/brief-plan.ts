@@ -13,7 +13,8 @@ import { boundTargetLength } from '@/lib/pipeline/word-count'
 import { fetchSuggestionsFor, relevantSuggestions, type QuerySuggestions } from '@/lib/serp/suggest'
 import { loadSiteInventory } from '@/lib/existing/inventory'
 import { generateEditorialCalendar } from '@/lib/scheduler/editorial'
-import { campaignDepartment, isNationalCampaign, plannablePageTypes, resolveTargetCity, targetCommunes } from '@/lib/geo/scope'
+import { campaignDepartment, isNationalCampaign, resolveTargetCity, targetCommunes } from '@/lib/geo/scope'
+import { resolveSearchIntent } from '@/lib/ai/page-types'
 import { campaignDepartments, departmentOf, resolveCommuneDepartments, type CommuneDepartments } from '@/lib/geo/departments'
 import { listWaitingRequests } from '@/lib/keyword-requests/repository'
 import { getValidatedOffer } from '@/lib/offer/repository'
@@ -41,13 +42,13 @@ import {
   reusesAvoidedAddress,
   type AvoidedPage,
 } from './distinct-angle'
-import type {
-  AnalysisRun,
-  Campaign,
-  PageType,
-  PlanItemAction,
-  PlanItemBrief,
-  SlugResolutionDto,
+import {
+  NEW_PAGE_TYPE,
+  type AnalysisRun,
+  type Campaign,
+  type PlanItemAction,
+  type PlanItemBrief,
+  type SlugResolutionDto,
 } from '@/lib/types'
 
 export interface GenerateBriefPlanOptions {
@@ -183,12 +184,11 @@ export async function generateBriefPlanWithSignals(opts: GenerateBriefPlanOption
 
   // LES DEMANDES DU CLIENT D'ABORD (docs/cadrage.md § 3.5) : les premiers
   // creneaux du calendrier portent leurs recherches, avant la rotation des
-  // mots-cles de la campagne — un tiers des creneaux au plus, jamais le pilier.
+  // mots-cles de la campagne — un tiers des creneaux au plus.
   // Elles passent ensuite par la MEME decision et les MEMES gardes que tout
   // sujet : une demande que l'existant couvre deja sort ecartee, avec son motif.
   const seeded = seedWaitingRequests(calendarSlots, await resolveClientRequests(opts), {
     national: isNationalCampaign(campaign),
-    pageType: plannablePageTypes(campaign).includes('child') ? 'child' : null,
     communes: targetCommunes(campaign.communes),
   })
 
@@ -531,7 +531,6 @@ export type PlanSlot = ReturnType<typeof generateEditorialCalendar>[number]
  */
 export interface PlannedSubject {
   slot: PlanSlot
-  pageType: PageType
   city: string
   seedKeyword: string
   action: Exclude<EditorialAction, { kind: 'refresh' }>
@@ -586,13 +585,12 @@ export function decideForSlot(
   },
 ): PlannedSubject {
   const { campaign, inventory, signals, cityTokens } = context
-  const pageType = (slot.page_type || 'child') as PageType
   const city = resolveTargetCity(campaign, slot.target_city)
   const seedKeyword = slot.target_keyword || `${campaign.business_type} ${city}`.trim()
 
   const target: EditorialTarget = {
     path: `/${buildPageSlug({ focusKeyword: seedKeyword, city, businessType: campaign.business_type })}`,
-    title: titleFor(pageType, campaign.business_type, city),
+    title: titleFor(campaign.business_type, city),
     metaDescription: '',
     focusKeyword: seedKeyword,
   }
@@ -606,7 +604,7 @@ export function decideForSlot(
   const subject = keywordInContext(seedKeyword, city, cityTokens)
 
   if (verdict.kind === 'refresh') {
-    return { slot, pageType, city, seedKeyword, action: { kind: 'create' }, avoid: avoidedPageOf(verdict, inventory, subject) }
+    return { slot, city, seedKeyword, action: { kind: 'create' }, avoid: avoidedPageOf(verdict, inventory, subject) }
   }
 
   // Une page ecrite a la main ne declare aucun mot-cle : le domaine ne la voit
@@ -616,11 +614,11 @@ export function decideForSlot(
   if (verdict.kind === 'create') {
     const claiming = pageClaimingKeyword({ keyword: subject, inventory, cityNames: cityTokens, brand: campaign.business_name })
     if (claiming) {
-      return { slot, pageType, city, seedKeyword, action: verdict, avoid: avoidedPageClaiming(claiming, subject) }
+      return { slot, city, seedKeyword, action: verdict, avoid: avoidedPageClaiming(claiming, subject) }
     }
   }
 
-  return { slot, pageType, city, seedKeyword, action: verdict, avoid: null }
+  return { slot, city, seedKeyword, action: verdict, avoid: null }
 }
 
 /** Les communes de la campagne et son departement : ce qu'on retire d'un mot-cle pour en lire le sujet. */
@@ -787,7 +785,7 @@ export function alignWordCountsWithSerp(
     }
     if (!closest) return item
 
-    const ceiling = boundTargetLength(closest.median * SERP_MEDIAN_HEADROOM, item.page_type)
+    const ceiling = boundTargetLength(closest.median * SERP_MEDIAN_HEADROOM)
     return item.estimated_word_count > ceiling ? { ...item, estimated_word_count: ceiling } : item
   })
 }
@@ -873,7 +871,6 @@ export function buildPrompt(opts: {
   const slots = opts.subjects.map((subject, index) => ({
     creneau: index + 1,
     scheduled_date: subject.slot.scheduled_date,
-    page_type: subject.slot.page_type,
     target_keyword_seed: subject.slot.target_keyword,
     target_city: subject.slot.target_city,
     ...(subject.avoid ? { deja_couvert_par: subject.avoid.url } : {}),
@@ -935,33 +932,30 @@ Regles:
    de mots est tronque a la fabrication, et c'est son dernier mot — celui qui distinguait la page
    de sa soeur — qui tombe.
 2. target_keyword doit etre une intention longue traine, differente des mots-cles deja cibles.
-3. page_type "pillar": vue d'ensemble qui fait autorite sur le sujet. Les liens vers les pages filles se placent
-   dans le texte des sections : jamais un point de la trame qui en parle.
-4. page_type "child": angle specifique, lien retour pilier et pages soeurs.
-5. page_type "alternative": capter "alternative a X", "moins cher que X", "remplacer X".
-6. page_type "comparative": capter "meilleur X", "X vs Y", "comparatif".
-7. page_type "local_pack": informations pratiques pour quelqu'un sur place (zones reellement desservies, acces,
-   disponibilite, avis reels s'il y en a).
-8. outline contient uniquement les H2/H3 attendus, pas les paragraphes, ecrits pour le lecteur : ce qu'il veut
+3. Chaque brief decrit UNE page sur UN sujet. Sa forme (page de service, guide, liste, comparatif) suit ce que
+   cherche le lecteur de target_keyword, jamais un gabarit : un comparatif ou une alternative n'est propose que
+   si les gens le cherchent vraiment (suggestions, section E), et une page sur un lieu que si l'entreprise y
+   travaille.
+4. outline contient uniquement les H2/H3 attendus, pas les paragraphes, ecrits pour le lecteur : ce qu'il veut
    savoir. Jamais une tache de referencement ("Maillage interne vers…", "Pages a creer", "Mots-cles a cibler",
    "Intention de recherche") : la page publiee en ferait un titre visible.
-9. seo_rules contient les contraintes de redaction a respecter plus tard. Aucune ne demande de placer un mot-cle
+5. seo_rules contient les contraintes de redaction a respecter plus tard. Aucune ne demande de placer un mot-cle
    tel quel, d'enumerer des lieux ni de citer des donnees Search Console.
-10. competitor_insights reprend des observations utiles des concurrents, sans copier leur contenu.
-11. Les slugs et mots-cles listes en "Anti-doublon" appartiennent a des pages existantes : ne les reutilise
-    JAMAIS comme target_keyword ni comme proposed_slug, ni tels quels ni paraphrases (pluriel, ordre des
-    mots, mots vides, synonyme, nom de la ville ajoute ou retire). Une page neuve qui reprend le sujet
-    d'une page existante la concurrence : elle sera ecartee.
-12. N'utilise jamais comme target_keyword une requete listee en "requetes interdites", ni une requete
-    deja portee par une page existante (sections A, B et D ci-dessus), ni une reformulation proche.
-13. Un creneau signale "deja couvert" recoit un sujet DIFFERENT et complementaire de la page citee, avec
-    son propre target_keyword et son propre proposed_slug ; mets l'URL de cette page dans
-    internal_link_targets. S'il n'existe vraiment aucun angle distinct, garde le sujet seme : le creneau
-    sera ecarte plutot que de concurrencer la page.
-14. required_entities : 3 a 5 entites au plus, celles dont la page a besoin pour etre utile (une commune, un
+6. competitor_insights reprend des observations utiles des concurrents, sans copier leur contenu.
+7. Les slugs et mots-cles listes en "Anti-doublon" appartiennent a des pages existantes : ne les reutilise
+   JAMAIS comme target_keyword ni comme proposed_slug, ni tels quels ni paraphrases (pluriel, ordre des
+   mots, mots vides, synonyme, nom de la ville ajoute ou retire). Une page neuve qui reprend le sujet
+   d'une page existante la concurrence : elle sera ecartee.
+8. N'utilise jamais comme target_keyword une requete listee en "requetes interdites", ni une requete
+   deja portee par une page existante (sections A, B et D ci-dessus), ni une reformulation proche.
+9. Un creneau signale "deja couvert" recoit un sujet DIFFERENT et complementaire de la page citee, avec
+   son propre target_keyword et son propre proposed_slug ; mets l'URL de cette page dans
+   internal_link_targets. S'il n'existe vraiment aucun angle distinct, garde le sujet seme : le creneau
+   sera ecarte plutot que de concurrencer la page.
+10. required_entities : 3 a 5 entites au plus, celles dont la page a besoin pour etre utile (une commune, un
     organisme, un repere qui compte pour le sujet). Chacune devra etre citee dans le texte : une liste de
     quartiers ou de rues pour faire local deviendrait une enumeration plaquee dans la page.
-15. Quand une suggestion Google/Bing ou une requete de la section E correspond au sujet d'un creneau, prends
+11. Quand une suggestion Google/Bing ou une requete de la section E correspond au sujet d'un creneau, prends
     SA formulation pour target_keyword et secondary_keywords : c'est ce que les gens tapent vraiment. Jamais
     une suggestion qui contient le nom d'une entreprise, ni une ville hors de la zone de la campagne.
 
@@ -971,12 +965,11 @@ Reponds avec ce JSON:
     {
       "id": "laisser vide ou string",
       "scheduled_date": "YYYY-MM-DD",
-      "page_type": "pillar|child|alternative|comparative|local_pack",
       "priority": "high|medium|low",
       "target_city": "ville",
       "target_keyword": "mot-cle focus longue traine",
       "secondary_keywords": ["8 variations minimum"],
-      "search_intent": "transactionnelle|informationnelle|locale|comparative|alternative",
+      "search_intent": "informationnelle|commerciale|transactionnelle|navigationnelle",
       "proposed_title": "titre SEO 50-65 caracteres",
       "proposed_slug": "slug-longue-traine-unique",
       "page_goal": "objectif de la page en une phrase",
@@ -1016,7 +1009,7 @@ ville du creneau) et ne le remplace jamais par une suggestion ni une formulation
 function scopeLines(campaign: Campaign, departments: CommuneDepartments): string {
   if (isNationalCampaign(campaign)) {
     return `- Portee: NATIONALE — l'entreprise vend dans toute la France, sans ville ni departement cible.
-  Chaque target_city est une chaine vide ; aucun titre, slug ni mot-cle ne contient de ville ; aucun page_type local_pack.`
+  Chaque target_city est une chaine vide ; aucun titre, slug ni mot-cle ne contient de ville.`
   }
   // Chaque commune porte le sien : le modele ne doit jamais placer Reims dans
   // l'Aube parce que la campagne a ete saisie depuis Troyes.
@@ -1115,7 +1108,7 @@ function buildSuggestionSection(suggestions: readonly QuerySuggestions[]): strin
 Ce que Google et Bing proposent quand on tape ces requetes (autocompletion reelle, lue le ${usable[0].fetchedAt.slice(0, 10)}) :
 ${lines.join('\n')}
 Ces formulations sont celles des internautes : elles priment sur une phrase redigee pour target_keyword et
-secondary_keywords (regle 15). Elles ne disent rien du volume : une suggestion est tapee, pas forcement souvent.
+secondary_keywords (regle 11). Elles ne disent rien du volume : une suggestion est tapee, pas forcement souvent.
 `
 }
 
@@ -1429,7 +1422,7 @@ export function normalizeBriefs(input: {
         // jamais comme un plan informe. La page voisine aussi : un lecteur doit
         // voir pourquoi ce sujet-la, et pas celui que le calendrier avait seme.
         rationale:
-          (item.rationale || rationaleFor(fields.pageType)) +
+          (item.rationale || DEFAULT_RATIONALE) +
           (avoid ? ` ${distinctAngleNote(avoid)}` : '') +
           degradationSuffix(inventory, signals),
         extraRules: avoid ? [distinctAngleRule(avoid)] : [],
@@ -1477,7 +1470,6 @@ function skipBrief(
 
 /** Ce que le creneau et la reponse du modele disent du sujet, resolu une fois. */
 interface BriefFields {
-  pageType: PageType
   city: string
   targetKeyword: string
   requiredEntities: string[]
@@ -1495,19 +1487,18 @@ function fieldsOf(
   campaign: Campaign,
   departments: CommuneDepartments
 ): BriefFields {
-  // The model may answer a national campaign with a local pack or a town:
-  // neither is the campaign's to have, whatever the brief says (lib/geo/scope.ts).
-  const requested = item.page_type || subject.pageType
-  const pageType = requested === 'local_pack' && isNationalCampaign(campaign) ? subject.pageType : requested
+  // The model may answer a national campaign with a town: it is not the
+  // campaign's to have, whatever the brief says (lib/geo/scope.ts). A
+  // `page_type` it still sends is not read (M2, TYP-1).
   const city = resolveTargetCity(campaign, item.target_city || subject.city)
   const targetKeyword = item.target_keyword || subject.seedKeyword
 
   return {
-    pageType,
     city,
     targetKeyword,
     requiredEntities: asStringArray(item.required_entities, [city, departmentOf(campaign, city, departments)].filter(Boolean)),
-    searchIntent: item.search_intent || intentFor(pageType),
+    // Without a declared intent, the one the writer would read in the keyword.
+    searchIntent: item.search_intent || resolveSearchIntent(undefined, targetKeyword),
   }
 }
 
@@ -1536,13 +1527,13 @@ function buildBrief(draft: {
   extraLinks?: string[]
 }): PlanItemBrief {
   const { subject, campaign, index, fields, item, action } = draft
-  const { pageType, city, targetKeyword, requiredEntities, searchIntent } = fields
+  const { city, targetKeyword, requiredEntities, searchIntent } = fields
 
   return {
     id: item.id || createPlanItemId(),
     scheduled_date: item.scheduled_date || subject.slot.scheduled_date,
-    page_type: pageType,
-    priority: action.kind === 'skip' ? 'low' : item.priority || priorityFor(pageType, index),
+    page_type: NEW_PAGE_TYPE,
+    priority: action.kind === 'skip' ? 'low' : item.priority || priorityFor(index),
     target_city: city,
     target_keyword: targetKeyword,
     secondary_keywords: asStringArray(item.secondary_keywords, [
@@ -1551,22 +1542,22 @@ function buildBrief(draft: {
       `${targetKeyword} prix`,
     ]),
     search_intent: searchIntent,
-    proposed_title: item.proposed_title || titleFor(pageType, campaign.business_type, city),
+    proposed_title: item.proposed_title || titleFor(campaign.business_type, city),
     proposed_slug: draft.slug,
     page_goal:
-      item.page_goal || draft.pageGoal || `Capter une intention ${intentFor(pageType)} sur ${targetKeyword}.`,
-    outline: asStringArray(item.outline, defaultOutline(pageType, campaign.business_type, city)),
+      item.page_goal || draft.pageGoal || `Repondre a la recherche ${searchIntent} « ${targetKeyword} ».`,
+    outline: asStringArray(item.outline, DEFAULT_OUTLINE),
     seo_rules: [
-      ...asStringArray(item.seo_rules, defaultRules(pageType, targetKeyword)),
+      ...asStringArray(item.seo_rules, defaultRules(targetKeyword)),
       ...(draft.extraRules ?? []),
     ],
     required_entities: requiredEntities,
     internal_link_targets: dedupe([
-      ...asStringArray(item.internal_link_targets, pageType === 'pillar' ? ['pages filles du cluster'] : ['page pilier parente']),
+      ...asStringArray(item.internal_link_targets, []),
       ...(draft.extraLinks ?? []),
     ]),
     competitor_insights: asStringArray(item.competitor_insights, []),
-    estimated_word_count: action.kind === 'skip' ? 0 : plannedWordCount(item.estimated_word_count, pageType, campaign.target_length),
+    estimated_word_count: action.kind === 'skip' ? 0 : plannedWordCount(item.estimated_word_count, campaign.target_length),
     rationale: draft.rationale,
     action,
     ...(subject.requestId ? { client_request_id: subject.requestId } : {}),
@@ -1645,9 +1636,7 @@ function degradationSuffix(inventory: SiteInventory, signals: GscPlanningSignals
 // against the site's keywords, the queries Search Console already credits to one
 // of its pages, and the briefs retained earlier in the same plan.
 
-function rationaleFor(pageType: PageType): string {
-  return `Page ${pageType} planifiee pour renforcer la couverture longue traine.`
-}
+const DEFAULT_RATIONALE = 'Page planifiee pour renforcer la couverture longue traine.'
 
 function dedupe(values: string[]): string[] {
   return [...new Set(values.filter(Boolean))]
@@ -1659,82 +1648,39 @@ function asStringArray(value: unknown, fallback: string[]) {
     : fallback
 }
 
-function priorityFor(pageType: PageType, index: number): PlanItemBrief['priority'] {
-  if (pageType === 'pillar' || pageType === 'local_pack' || index < 2) return 'high'
-  if (pageType === 'alternative' || pageType === 'comparative') return 'medium'
-  return 'low'
+/** The first two briefs of a cycle go first; a type no longer ranks a page (M2). */
+function priorityFor(index: number): PlanItemBrief['priority'] {
+  return index < 2 ? 'high' : 'medium'
 }
 
-function intentFor(pageType: PageType) {
-  const map: Record<PageType, string> = {
-    pillar: 'informationnelle et transactionnelle',
-    child: 'longue traine specifique',
-    alternative: 'alternative',
-    comparative: 'comparative',
-    local_pack: 'locale',
-  }
-  return map[pageType]
-}
-
-function titleFor(pageType: PageType, businessType: string, city: string) {
+function titleFor(businessType: string, city: string) {
   // Read by the visitor when the model returns no title of its own: accented,
   // and no "pres de moi" — a query, not something a page says about itself.
   // No town on a national campaign: « à  : guide complet » is not a title.
   const where = city ? ` à ${city}` : ''
-  if (pageType === 'local_pack') return `${businessType}${where} et alentours`
-  if (pageType === 'comparative') return `Quel ${businessType} choisir${where} ?`
-  if (pageType === 'alternative') return `Alternative de ${businessType}${where}`
   return `${businessType}${where} : guide complet`
 }
 
-function defaultOutline(pageType: PageType, businessType: string, city: string) {
-  if (pageType === 'local_pack') {
-    return [
-      `H2: Pourquoi choisir un ${businessType} proche de ${city} ?`,
-      'H2: Zones desservies et delais',
-      'H2: Avis, preuves et garanties',
-      'H2: FAQ locale',
-    ]
-  }
-  if (pageType === 'comparative') {
-    return ['H2: Criteres de comparaison', 'H2: Tableau comparatif', 'H2: Avantages et limites', 'H2: Recommandation finale']
-  }
-  if (pageType === 'alternative') {
-    return ['H2: Pourquoi chercher une alternative ?', 'H2: Options possibles', 'H2: Comparaison des solutions', 'H2: FAQ']
-  }
-  return ['H2: Le besoin, en pratique', 'H2: Méthode et critères de choix', 'H2: Conseils pratiques', 'H2: FAQ']
-}
+/** Without an outline from the model, the subjects any reader of a page needs. */
+const DEFAULT_OUTLINE = ['H2: Le besoin, en pratique', 'H2: Méthode et critères de choix', 'H2: Conseils pratiques', 'H2: FAQ']
 
-function defaultRules(pageType: PageType, keyword: string) {
+function defaultRules(keyword: string) {
   return [
     `Reprendre le sujet "${keyword}", ecrit en francais correct, dans le title, le H1, l'introduction et un H2.`,
     'Inclure au moins 3 formulations longue traine naturelles.',
     'Ajouter une FAQ structuree.',
-    pageType === 'local_pack'
-      ? "Donner les informations pratiques de proximite : zones desservies, acces, avis reels s'il y en a."
-      : 'Prevoir un maillage interne coherent.',
+    'Prevoir un maillage interne coherent.',
   ]
 }
 
 /**
- * The length a brief orders, within its page type's bounds (GEN-3). The model's
+ * The length a brief orders, within the bounds (GEN-3, TYP-5). The model's
  * estimate counts only as a number: a JSON answer may carry « 1500 » as text,
- * or « environ 1500 », which says nothing.
+ * or « environ 1500 », which says nothing. Without one, the campaign's length.
  */
-function plannedWordCount(estimate: unknown, pageType: PageType, baseLength: number): number {
+function plannedWordCount(estimate: unknown, baseLength: number): number {
   const words = Number(estimate)
-  return boundTargetLength(Number.isFinite(words) && words > 0 ? words : estimatedWords(pageType, baseLength), pageType)
-}
-
-function estimatedWords(pageType: PageType, baseLength: number) {
-  const map: Record<PageType, number> = {
-    pillar: Math.max(baseLength * 2, 1800),
-    child: baseLength,
-    alternative: Math.max(baseLength + 300, 1100),
-    comparative: Math.max(baseLength + 500, 1300),
-    local_pack: Math.max(baseLength + 200, 1000),
-  }
-  return map[pageType]
+  return boundTargetLength(Number.isFinite(words) && words > 0 ? words : baseLength)
 }
 
 function createPlanItemId() {

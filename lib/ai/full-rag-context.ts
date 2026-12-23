@@ -193,14 +193,11 @@ export class FullRagContextBuilder {
       sections.push('')
     }
 
-    // Google
-    if (promptBlocks.google) {
-      // Internal data, said so in the heading: under "DONNÉES GOOGLE" the model
-      // quoted the site's own queries to the visitor as "signaux".
-      sections.push('## CE QUE CHERCHENT LES VISITEURS (données internes, jamais citées dans la page)')
-      sections.push(promptBlocks.google)
-      sections.push('')
-    }
+    // No « CE QUE CHERCHENT LES VISITEURS » block any more (M2, docs/cadrage-
+    // mots-cles.md § 5.1): trending, local and « opportunity » keywords of the
+    // WHOLE site, in the prompt of one page about one subject. What people
+    // search on THIS page's keyword reaches the writer through « Ce que les gens
+    // cherchent » (lib/ai/page-types.ts, SERP-4).
 
     // RAG Examples
     if (promptBlocks.ragExamples) {
@@ -216,19 +213,11 @@ export class FullRagContextBuilder {
       sections.push('')
     }
 
-    // Structure
-    if (promptBlocks.structure) {
-      sections.push('## STRUCTURE RECOMMANDÉE')
-      sections.push(promptBlocks.structure)
-      sections.push('')
-    }
-
-    // Instructions
-    if (promptBlocks.instructions) {
-      sections.push('## INSTRUCTIONS SPÉCIFIQUES')
-      sections.push(promptBlocks.instructions)
-      sections.push('')
-    }
+    // Nor « STRUCTURE RECOMMANDÉE » and « INSTRUCTIONS SPÉCIFIQUES » (M2,
+    // R5): a format, a word count and required elements that no reading of the
+    // page's SERP had produced — a third structure, after the page type's and
+    // the brief's, for the model to average. The form follows the subject and
+    // what ranks; the length is the measured median, said once.
 
     return sections.join('\n')
   }

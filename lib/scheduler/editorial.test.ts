@@ -70,6 +70,11 @@ describe('slotsFromPlan', () => {
     expect(planItemActionKind(item('ancien'))).toBe('create')
   })
 
+  it("ecrit une page, quel que soit le type qu'un plan d'avant M2 avait choisi", () => {
+    const old = { ...item('ancien-plan'), page_type: 'alternative' } as PlanItemBrief
+    expect(slotsFromPlan('c1', [old])[0].page_type).toBe('child')
+  })
+
   it('recopie le sujet dans le creneau', () => {
     const [slot] = slotsFromPlan('c1', [item('creer')])
 
@@ -110,6 +115,7 @@ describe('generateEditorialCalendar — portee', () => {
     business_type: 'application de reservation',
     keywords: ['application de reservation', 'agenda en ligne'],
     schedule_frequency: 'every_3_days',
+    // Ce que la campagne avait coche avant M2 : plus rien ne le lit.
     page_types: ['pillar', 'child', 'local_pack', 'alternative', 'comparative'],
   }
   const calendar = (overrides: Record<string, unknown>) =>
@@ -119,19 +125,24 @@ describe('generateEditorialCalendar — portee', () => {
       slotCount: 12,
     })
 
-  it('ne vise aucune ville et ne planifie aucun local pack pour une campagne nationale', () => {
+  it('ne vise aucune ville pour une campagne nationale', () => {
     for (const communes of [['tous'], []]) {
       const slots = calendar({ communes, department: 'Aube' })
       expect(slots).toHaveLength(12)
       expect(new Set(slots.map((slot) => slot.target_city))).toEqual(new Set(['']))
-      expect(slots.map((slot) => slot.page_type)).not.toContain('local_pack')
     }
   })
 
-  it('garde les communes et le local pack d\'une campagne locale', () => {
+  it("garde les communes d'une campagne locale", () => {
     const slots = calendar({ communes: ['Troyes', 'tous'], department: 'Aube' })
     expect(new Set(slots.map((slot) => slot.target_city))).toEqual(new Set(['Troyes']))
-    expect(slots.map((slot) => slot.page_type)).toContain('local_pack')
+  })
+
+  // M2, TYP-1 : la rotation faisait deux creneaux sur trois « alternative » ou
+  // « comparatif », avant de savoir ce que les gens cherchent.
+  it('ne fait plus tourner aucun type : chaque creneau est une page', () => {
+    const slots = calendar({ communes: ['Troyes'], department: 'Aube' })
+    expect(new Set(slots.map((slot) => slot.page_type))).toEqual(new Set(['child']))
   })
 })
 

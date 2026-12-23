@@ -17,12 +17,9 @@
 // commune, no department" — and the markers below let a campaign saved with
 // « tous » become national without anyone editing a row.
 
-import type { PageType } from '@/lib/types'
-
 interface ScopedCampaign {
   communes?: readonly string[] | null
   department?: string | null
-  page_types?: readonly PageType[] | null
 }
 
 /**
@@ -49,7 +46,7 @@ export function targetCommunes(communes: readonly string[] | null | undefined): 
 
 /**
  * A campaign without a single real commune sells nationwide: no town in its
- * addresses, titles or prompts, no department, and no local pack page.
+ * addresses, titles or prompts, and no department.
  */
 export function isNationalCampaign(campaign: ScopedCampaign): boolean {
   return targetCommunes(campaign.communes).length === 0
@@ -76,15 +73,12 @@ export function resolveTargetCity(campaign: ScopedCampaign, candidate?: string |
   return targetCommunes(campaign.communes)[0] ?? ''
 }
 
-/** What a campaign asks for when it says nothing. */
-export const DEFAULT_PAGE_TYPES: readonly PageType[] = ['pillar', 'child']
-
 export type CampaignScope = 'local' | 'national'
 
 /** The choice both campaign forms offer, worded once. */
 export const CAMPAIGN_SCOPE_OPTIONS: ReadonlyArray<{ value: CampaignScope; label: string; hint: string }> = [
   { value: 'local', label: 'Locale', hint: 'Des communes précises : chaque page vise une ville.' },
-  { value: 'national', label: 'Nationale', hint: 'Toute la France : aucune ville, aucun département, pas de local pack.' },
+  { value: 'national', label: 'Nationale', hint: 'Toute la France : aucune ville, aucun département.' },
 ]
 
 /** A campaign's scope, as the forms show it. */
@@ -92,11 +86,6 @@ export function campaignScope(campaign: ScopedCampaign): CampaignScope {
   return isNationalCampaign(campaign) ? 'national' : 'local'
 }
 
-/** Page types without local pack, never empty: what a form keeps when a campaign turns national. */
-export function withoutLocalPack(types: readonly PageType[], fallback: readonly PageType[] = DEFAULT_PAGE_TYPES): PageType[] {
-  const kept = types.filter((type) => type !== 'local_pack')
-  return kept.length > 0 ? kept : [...fallback]
-}
 
 /**
  * Whether a create or edit request asks for a national campaign.
@@ -111,31 +100,4 @@ export function isNationalRequest(scope: unknown, communes: readonly string[] | 
   if (scope === 'local') return false
   const listed = (communes ?? []).map((commune) => commune.trim()).filter(Boolean)
   return listed.length > 0 && targetCommunes(listed).length === 0
-}
-
-/**
- * The page types a campaign can actually produce.
- *
- * A local pack page is the page of a place — zones served, access, opening
- * hours — and a national campaign has none: asked for one anyway, the planner
- * wrote « Application pour prestataires de services près de moi ». It is
- * dropped, never replaced by something the operator did not choose; a campaign
- * left with nothing falls back to the default pair.
- */
-export function plannablePageTypes(campaign: ScopedCampaign): PageType[] {
-  const requested = campaign.page_types?.length ? [...campaign.page_types] : [...DEFAULT_PAGE_TYPES]
-  return isNationalCampaign(campaign) ? withoutLocalPack(requested) : requested
-}
-
-/**
- * The page type a run produces, given the type the plan stored.
- *
- * A plan written before the campaign became national may still hold local pack
- * briefs: the run writes them as child pages instead of a page about a place
- * that does not exist. Regenerating the plan is the real fix; this keeps the
- * pages already scheduled from being written wrong in the meantime.
- */
-export function runnablePageType(campaign: ScopedCampaign, planned?: PageType | null): PageType {
-  const type = planned || plannablePageTypes(campaign)[0]
-  return type === 'local_pack' && isNationalCampaign(campaign) ? 'child' : type
 }

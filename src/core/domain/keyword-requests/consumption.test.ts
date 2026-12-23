@@ -22,8 +22,8 @@ function waiting(overrides: Partial<WaitingRequest> = {}): WaitingRequest {
   }
 }
 
-const slot = (page_type: string, target_keyword: string, target_city = 'Troyes') => ({ page_type, target_keyword, target_city, scheduled_date: '2026-12-01' })
-const PLACEMENT = { national: false, pageType: 'child', communes: ['Troyes', 'Sainte-Savine', 'Rosières-près-Troyes'] }
+const slot = (target_keyword: string, target_city = 'Troyes') => ({ page_type: 'child', target_keyword, target_city, scheduled_date: '2026-12-01' })
+const PLACEMENT = { national: false, communes: ['Troyes', 'Sainte-Savine', 'Rosières-près-Troyes'] }
 
 describe('requestQuota — un tiers des creneaux (decision 4)', () => {
   it('un tiers, au moins un, jamais plus qu il n y en a', () => {
@@ -58,14 +58,14 @@ describe('requestCity — la ville visee', () => {
 })
 
 describe('seedWaitingRequests — les premiers creneaux prennent les demandes', () => {
-  it('avant la rotation, jamais sur le pilier, dans le quota, le reste du calendrier intact', () => {
+  it('avant la rotation, dans le quota, le reste du calendrier intact', () => {
     const slots = [
-      slot('pillar', 'plombier'),
-      slot('child', 'chauffe-eau'),
-      slot('local_pack', 'plombier', 'Sainte-Savine'),
-      slot('child', 'fuite'),
-      slot('child', 'robinet'),
-      slot('child', 'wc'),
+      slot('chauffe-eau'),
+      slot('plombier', 'Sainte-Savine'),
+      slot('fuite'),
+      slot('robinet'),
+      slot('wc'),
+      slot('plombier'),
     ]
     const seeded = seedWaitingRequests(slots, [
       waiting({ id: 'b', created_at: '2026-11-22T00:00:00Z', keyword: 'recherche de fuite' }),
@@ -73,26 +73,24 @@ describe('seedWaitingRequests — les premiers creneaux prennent les demandes', 
       waiting({ id: 'c', created_at: '2026-11-23T00:00:00Z' }),
     ], PLACEMENT)
 
-    // 6 creneaux : 2 demandes au plus, sur les deux premiers creneaux qui ne sont pas le pilier.
-    expect(seeded.requestIds).toEqual([null, 'a', 'b', null, null, null])
-    expect(seeded.slots[0]).toBe(slots[0])
-    expect(seeded.slots[1]).toMatchObject({ page_type: 'child', target_keyword: 'debouchage', target_city: 'Sainte-Savine' })
-    // Sans ville choisie ni nommee, le creneau garde la sienne ; un local pack devient une page enfant.
-    expect(seeded.slots[2]).toMatchObject({ page_type: 'child', target_keyword: 'recherche de fuite', target_city: 'Sainte-Savine' })
-    expect(seeded.slots.slice(3)).toEqual(slots.slice(3))
+    // 6 creneaux : 2 demandes au plus, sur les deux premiers creneaux.
+    expect(seeded.requestIds).toEqual(['a', 'b', null, null, null, null])
+    expect(seeded.slots[0]).toMatchObject({ page_type: 'child', target_keyword: 'debouchage', target_city: 'Sainte-Savine' })
+    // Sans ville choisie ni nommee, le creneau garde la sienne.
+    expect(seeded.slots[1]).toMatchObject({ page_type: 'child', target_keyword: 'recherche de fuite', target_city: 'Sainte-Savine' })
+    expect(seeded.slots.slice(2)).toEqual(slots.slice(2))
   })
 
-  it('une campagne nationale n a pas de ville, et un type absent de la campagne laisse celui du creneau', () => {
-    const seeded = seedWaitingRequests([slot('alternative', 'logiciel', '')], [waiting({ keyword: 'agenda en ligne' })], {
+  it('une campagne nationale n a pas de ville', () => {
+    const seeded = seedWaitingRequests([slot('logiciel', '')], [waiting({ keyword: 'agenda en ligne' })], {
       national: true,
-      pageType: null,
       communes: [],
     })
-    expect(seeded.slots[0]).toMatchObject({ page_type: 'alternative', target_keyword: 'agenda en ligne', target_city: '' })
+    expect(seeded.slots[0]).toMatchObject({ target_keyword: 'agenda en ligne', target_city: '' })
   })
 
   it('sans demande, le calendrier est rendu tel quel', () => {
-    const slots = [slot('pillar', 'plombier'), slot('child', 'fuite')]
+    const slots = [slot('plombier'), slot('fuite')]
     const seeded = seedWaitingRequests(slots, [], PLACEMENT)
     expect(seeded.slots).toEqual(slots)
     expect(seeded.requestIds).toEqual([null, null])
