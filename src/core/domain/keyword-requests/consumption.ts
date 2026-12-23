@@ -4,11 +4,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // A request the analysis kept for the next period (`deferred`) takes a slot of
-// the next plan, BEFORE the rotation of the campaign's keywords: the first
-// slots of the calendar carry the client's searches. A third of the slots at
-// most (decision 4), and the volume of the cycle does not change — a request
-// replaces a seed, it does not add a page. Every slot is a page since M2
-// (TYP-1): there is no pillar left to keep for the rotation.
+// the next plan, BEFORE the campaign's validated subjects: the first days of
+// the calendar carry the client's searches (planPages, lib/planning/brief-plan.ts).
+// A third of the days at most (decision 4), and the volume of the cycle does
+// not change — a request takes a day, it does not add one.
 //
 // When the plan starts, each request learns what became of it (`planOutcome`):
 // planned on a slot, covered (its brief fell to the guards), or one more cycle
@@ -55,59 +54,11 @@ export function consumptionOrder(requests: readonly WaitingRequest[]): WaitingRe
 
 /**
  * The town a request aims at: the one the client chose, else the campaign
- * commune its keyword names (« plombier troyes »), else none — the slot keeps
- * the town its rotation gave it.
+ * commune its keyword names (« plombier troyes »), else none.
  */
 export function requestCity(request: Pick<WaitingRequest, 'keyword' | 'city'>, communes: readonly string[]): string | null {
   if (request.city?.trim()) return request.city.trim()
   return detectPlaces(normalizeForMatch(request.keyword), communes)[0] ?? null
-}
-
-/** A calendar slot, as far as seeding is concerned. */
-export interface SeedableSlot {
-  target_keyword?: string | null
-  target_city?: string | null
-}
-
-export interface SeedPlacement {
-  /** A national campaign has no town: every seeded slot keeps an empty one. */
-  national: boolean
-  /** The campaign's communes: a keyword naming one of them aims at it. */
-  communes: readonly string[]
-}
-
-export interface SeededSlots<S extends SeedableSlot> {
-  slots: S[]
-  /** For each slot, in order, the request it now carries — null for a seed of the rotation. */
-  requestIds: Array<string | null>
-}
-
-/**
- * The first slots of the calendar take the waiting requests, in consumption
- * order, up to the quota. The rest of the calendar is untouched.
- */
-export function seedWaitingRequests<S extends SeedableSlot>(
-  slots: readonly S[],
-  requests: readonly WaitingRequest[],
-  placement: SeedPlacement,
-): SeededSlots<S> {
-  const queue = consumptionOrder(requests).slice(0, requestQuota(slots.length))
-  const requestIds: Array<string | null> = slots.map(() => null)
-  let next = 0
-
-  const seeded = slots.map((slot, index) => {
-    if (next >= queue.length) return slot
-    const request = queue[next++]
-    requestIds[index] = request.id
-    const city = placement.national ? '' : requestCity(request, placement.communes) ?? slot.target_city ?? ''
-    return {
-      ...slot,
-      target_keyword: request.keyword,
-      target_city: city,
-    }
-  })
-
-  return { slots: seeded, requestIds }
 }
 
 /** A plan item, as far as its request is concerned. */

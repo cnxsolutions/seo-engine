@@ -6,7 +6,6 @@ import {
   releaseChanges,
   requestCity,
   requestQuota,
-  seedWaitingRequests,
   type WaitingRequest,
 } from './consumption'
 
@@ -22,8 +21,7 @@ function waiting(overrides: Partial<WaitingRequest> = {}): WaitingRequest {
   }
 }
 
-const slot = (target_keyword: string, target_city = 'Troyes') => ({ page_type: 'child', target_keyword, target_city, scheduled_date: '2026-12-01' })
-const PLACEMENT = { national: false, communes: ['Troyes', 'Sainte-Savine', 'Rosières-près-Troyes'] }
+const COMMUNES = ['Troyes', 'Sainte-Savine', 'Rosières-près-Troyes']
 
 describe('requestQuota — un tiers des creneaux (decision 4)', () => {
   it('un tiers, au moins un, jamais plus qu il n y en a', () => {
@@ -49,51 +47,11 @@ describe('consumptionOrder — date souhaitee la plus proche, puis anciennete', 
 
 describe('requestCity — la ville visee', () => {
   it('celle du client, sinon la commune que nomme le mot-cle, sinon aucune', () => {
-    expect(requestCity({ keyword: 'plombier', city: 'Sainte-Savine' }, PLACEMENT.communes)).toBe('Sainte-Savine')
-    expect(requestCity({ keyword: 'plombier troyes urgence', city: null }, PLACEMENT.communes)).toBe('Troyes')
+    expect(requestCity({ keyword: 'plombier', city: 'Sainte-Savine' }, COMMUNES)).toBe('Sainte-Savine')
+    expect(requestCity({ keyword: 'plombier troyes urgence', city: null }, COMMUNES)).toBe('Troyes')
     // « Rosières-près-Troyes » est une commune, pas Troyes.
-    expect(requestCity({ keyword: 'plombier rosieres pres troyes', city: null }, PLACEMENT.communes)).toBe('Rosières-près-Troyes')
-    expect(requestCity({ keyword: 'debouchage canalisation', city: null }, PLACEMENT.communes)).toBeNull()
-  })
-})
-
-describe('seedWaitingRequests — les premiers creneaux prennent les demandes', () => {
-  it('avant la rotation, dans le quota, le reste du calendrier intact', () => {
-    const slots = [
-      slot('chauffe-eau'),
-      slot('plombier', 'Sainte-Savine'),
-      slot('fuite'),
-      slot('robinet'),
-      slot('wc'),
-      slot('plombier'),
-    ]
-    const seeded = seedWaitingRequests(slots, [
-      waiting({ id: 'b', created_at: '2026-11-22T00:00:00Z', keyword: 'recherche de fuite' }),
-      waiting({ id: 'a', created_at: '2026-11-21T00:00:00Z', keyword: 'debouchage', city: 'Sainte-Savine' }),
-      waiting({ id: 'c', created_at: '2026-11-23T00:00:00Z' }),
-    ], PLACEMENT)
-
-    // 6 creneaux : 2 demandes au plus, sur les deux premiers creneaux.
-    expect(seeded.requestIds).toEqual(['a', 'b', null, null, null, null])
-    expect(seeded.slots[0]).toMatchObject({ page_type: 'child', target_keyword: 'debouchage', target_city: 'Sainte-Savine' })
-    // Sans ville choisie ni nommee, le creneau garde la sienne.
-    expect(seeded.slots[1]).toMatchObject({ page_type: 'child', target_keyword: 'recherche de fuite', target_city: 'Sainte-Savine' })
-    expect(seeded.slots.slice(2)).toEqual(slots.slice(2))
-  })
-
-  it('une campagne nationale n a pas de ville', () => {
-    const seeded = seedWaitingRequests([slot('logiciel', '')], [waiting({ keyword: 'agenda en ligne' })], {
-      national: true,
-      communes: [],
-    })
-    expect(seeded.slots[0]).toMatchObject({ target_keyword: 'agenda en ligne', target_city: '' })
-  })
-
-  it('sans demande, le calendrier est rendu tel quel', () => {
-    const slots = [slot('plombier'), slot('fuite')]
-    const seeded = seedWaitingRequests(slots, [], PLACEMENT)
-    expect(seeded.slots).toEqual(slots)
-    expect(seeded.requestIds).toEqual([null, null])
+    expect(requestCity({ keyword: 'plombier rosieres pres troyes', city: null }, COMMUNES)).toBe('Rosières-près-Troyes')
+    expect(requestCity({ keyword: 'debouchage canalisation', city: null }, COMMUNES)).toBeNull()
   })
 })
 

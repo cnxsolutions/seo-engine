@@ -1,14 +1,14 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // L4c — a receivable request placed in the cycle in progress, against the LOCAL
 // Supabase: swap_plan_item (026) and the placement service around it — which
-// slot, the quota, the planner's guards, and the three writers that may cross
-// it (the scheduler claiming a slot, the client withdrawing, the cycle ending).
+// slot, the quota, what already answers the request, and the three writers that
+// may cross it (the scheduler claiming a slot, the client withdrawing, the cycle
+// ending). The subject a request takes with it: plan-from-subjects.db.test.ts.
 //
 // Each case builds its own campaign under Plomberie Martin, with a running plan
 // of six pages and their slots; the demonstration rows are never touched. The
-// brief is written by the real normalizeBriefs against the real knowledge of
-// the site — only the model is stood in for. Everything carries STAMP and is
-// deleted in afterAll.
+// request is judged for real against the site's pages and the cycle's — only
+// the brief is stood in for. Everything is deleted in afterAll.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
@@ -92,11 +92,13 @@ describe('une demande integree au cycle en cours (KW-4)', () => {
     expect(await requestRow(third.id)).toMatchObject({ status: 'deferred', reason_code: 'NEXT_PERIOD', plan_item_id: null })
   })
 
-  it('un brief qui reprend le mot-cle d une page du cycle tombe aux gardes : couverte, plan intact', async () => {
+  it('la recherche d une page du cycle : couverte, plan intact, aucun brief paye', async () => {
     const s = await scenario()
-    const req = await request(s.campaign, 'robinet')
+    const req = await insertRequest(db, STAMP, s.campaign, PAGES.moyen[3], { exact: true })
     const before = await planItems(s.plan)
-    expect(await placeInCurrentCycle([req], deps({ target_keyword: PAGES.moyen[3] }))).toMatchObject({ placed: 0, covered: 1, kept: 0 })
+    const stub = deps()
+    expect(await placeInCurrentCycle([req], stub)).toMatchObject({ placed: 0, covered: 1, kept: 0 })
+    expect(stub.written).toBe(0)
     expect(await requestRow(req.id)).toMatchObject({ status: 'covered', reason_code: 'PLAN_GUARD' })
     expect(await planItems(s.plan)).toEqual(before)
   })
@@ -117,7 +119,7 @@ describe('les ecrivains qui croisent l integration (026)', () => {
     const claim = async () => {
       await db.query("update public.editorial_calendar set status = 'generating' where plan_item_id = $1", [s.item('bas')])
     }
-    expect(await placeInCurrentCycle([req], deps({}, claim))).toMatchObject({ placed: 1, covered: 0, kept: 0 })
+    expect(await placeInCurrentCycle([req], deps(claim))).toMatchObject({ placed: 1, covered: 0, kept: 0 })
     // Le creneau reclame garde sa page ; la demande prend le suivant, par priorite puis par date.
     expect(await slotOf(s.campaign, s.day('bas'))).toMatchObject({ plan_item_id: s.item('bas'), status: 'generating' })
     expect(await requestRow(req.id)).toMatchObject({ status: 'scheduled', scheduled_for: s.day('moyen') })
@@ -130,7 +132,7 @@ describe('les ecrivains qui croisent l integration (026)', () => {
     const withdraw = async () => {
       await db.query("select public.withdraw_keyword_request($1, $2)", [MARTIN, req.id])
     }
-    expect(await placeInCurrentCycle([req], deps({}, withdraw))).toMatchObject({ placed: 0, covered: 0, kept: 1 })
+    expect(await placeInCurrentCycle([req], deps(withdraw))).toMatchObject({ placed: 0, covered: 0, kept: 1 })
     expect((await requestRow(req.id)).status).toBe('withdrawn')
     expect(await planItems(s.plan)).toEqual(before)
   })

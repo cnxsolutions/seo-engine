@@ -71,7 +71,7 @@ function harness(options: {
     offer: vi.fn(async () => (options.offer === undefined ? offer : options.offer)),
     searchConsole: vi.fn(async () => []),
     inventory: vi.fn(async () => ({ siteId: 's1', entries: [], takenPaths: new Set(), freshness: { state: 'fresh' }, crawledCount: 0, publishedCount: 0, truncated: false }) as unknown as SiteInventory),
-    zoneTowns: vi.fn(async () => ({ names: ['Châlons-en-Champagne', 'Marne', 'Épernay'], complete: options.completeZone ?? true })),
+    zoneTowns: vi.fn(async () => ({ names: ['Châlons-en-Champagne', 'Marne', 'Épernay'], cities: ['Châlons-en-Champagne', 'Épernay'], complete: options.completeZone ?? true })),
     suggestions: vi.fn(async () => options.suggestions ?? []),
     metrics: vi.fn(async () => new Map(known.map((row) => [normalizeKeyword(row.keyword), row]))),
     pendingRuns: vi.fn(async () => options.pending ?? 0),

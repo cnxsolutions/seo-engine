@@ -29,7 +29,12 @@ afterEach(() => {
 
 describe('zoneTowns', () => {
   it('adds the towns of every department named, the typed ones first', async () => {
-    expect(await zoneTowns(local, ['Aube'])).toEqual({ names: ['Châlons-en-Champagne', 'Aube', 'Marne', 'Épernay', 'Troyes'], complete: true })
+    expect(await zoneTowns(local, ['Aube'])).toEqual({
+      names: ['Châlons-en-Champagne', 'Aube', 'Marne', 'Épernay', 'Troyes'],
+      // A page is written for a commune, never for a department.
+      cities: ['Châlons-en-Champagne', 'Épernay', 'Troyes'],
+      complete: true,
+    })
   })
 
   it('does not take a commune for the department of the same name', async () => {
@@ -40,7 +45,7 @@ describe('zoneTowns', () => {
 
   it('keeps the places typed when the referential does not answer, and says so', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('réseau') }))
-    expect(await zoneTowns(local, [])).toEqual({ names: ['Châlons-en-Champagne', 'Marne'], complete: false })
+    expect(await zoneTowns(local, [])).toEqual({ names: ['Châlons-en-Champagne', 'Marne'], cities: ['Châlons-en-Champagne'], complete: false })
   })
 
   it('says so too when one department is missing', async () => {
@@ -52,7 +57,7 @@ describe('zoneTowns', () => {
   })
 
   it('has no town for a national campaign, and asks nobody', async () => {
-    expect(await zoneTowns({ communes: ['France'] }, ['Aube'])).toEqual({ names: [], complete: true })
+    expect(await zoneTowns({ communes: ['France'] }, ['Aube'])).toEqual({ names: [], cities: [], complete: true })
     expect(fetch).not.toHaveBeenCalled()
   })
 })

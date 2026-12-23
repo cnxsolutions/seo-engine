@@ -1,7 +1,6 @@
-import { NEW_PAGE_TYPE, type Campaign, type PlanItemBrief, type ScheduleFrequency, type EditorialSlot } from '@/lib/types'
+import { NEW_PAGE_TYPE, type Campaign, type PageType, type PlanItemBrief, type ScheduleFrequency, type EditorialSlot } from '@/lib/types'
 import { createServiceClient } from '@/lib/supabase'
 import { SITE_SAFE_COLUMNS, type SafeCampaign } from '@/lib/db'
-import { isNationalCampaign, targetCommunes } from '@/lib/geo/scope'
 
 /** A slot whose embedded campaign carries no site credentials. */
 export type SafeEditorialSlot = Omit<EditorialSlot, 'campaign'> & { campaign?: SafeCampaign }
@@ -20,129 +19,32 @@ const FREQUENCY_DAYS: Record<ScheduleFrequency, number> = {
   custom: 0,
 }
 
-export interface GenerateCalendarOptions {
-  campaign: Campaign
-  startDate?: Date
-  slotCount?: number
-}
-
-export function generateEditorialCalendar(opts: GenerateCalendarOptions): Omit<EditorialSlot, 'id' | 'created_at' | 'updated_at' | 'campaign' | 'generation'>[] {
-  const { campaign, startDate = new Date(), slotCount = 30 } = opts
-  const frequency = campaign.schedule_frequency || 'daily'
-  const intervalDays = FREQUENCY_DAYS[frequency] || 1
-  // One empty "town" for a national campaign: the department — then « Aube » —
-  // used to stand in for a missing commune, which is how a nationwide business
-  // got pages "in Aube" (lib/geo/scope.ts).
-  const keywords = campaign.keywords?.length > 0 ? campaign.keywords : [campaign.business_type]
-  const communes = isNationalCampaign(campaign) ? [''] : targetCommunes(campaign.communes)
-
-  if (frequency === 'manual' || intervalDays === 0) return []
-
-  const slots: Omit<EditorialSlot, 'id' | 'created_at' | 'updated_at' | 'campaign' | 'generation'>[] = []
-  const currentDate = new Date(startDate)
-  currentDate.setHours(0, 0, 0, 0)
-
-  for (let i = 0; i < slotCount; i++) {
-    if (frequency === 'custom' && campaign.schedule_days?.length) {
-      const dayOfWeek = currentDate.getDay()
-      if (!campaign.schedule_days.includes(dayOfWeek)) {
-        currentDate.setDate(currentDate.getDate() + 1)
-        i--
-        if (currentDate.getTime() - startDate.getTime() > 365 * 24 * 60 * 60 * 1000) break
-        continue
-      }
-    }
-
-    const { city, keyword } = subjectOfSlot(i, communes, keywords)
-
-    slots.push({
-      campaign_id: campaign.id,
-      scheduled_date: formatLocalDate(currentDate),
-      // No rotation of page types any more (M2, TYP-1). It decided two slots
-      // out of three were an « alternative » or a « comparatif » before anyone
-      // knew what people search, and the planner then invented a query to fit.
-      page_type: NEW_PAGE_TYPE,
-      target_keyword: keyword,
-      target_city: city,
-      status: 'planned',
-    })
-
-    if (frequency !== 'custom') {
-      currentDate.setDate(currentDate.getDate() + intervalDays)
-    } else {
-      currentDate.setDate(currentDate.getDate() + 1)
-    }
-  }
-
-  return slots
-}
+/** A cycle never plans more pages than that, however it is set. */
+const MAX_CYCLE_PAGES = 60
 
 /**
- * The town and the keyword of the i-th slot.
- *
- * The town changes at EVERY slot. It used to change only once every keyword had
- * been used: a campaign over seven communes with six keywords planned six pages
- * in Troyes before its first one in Reims, and a cycle of seven slots never
- * reached the other five towns.
- *
- * The keyword moves with the town, shifted by one more at each full round of the
- * commune list: slot i pairs commune i mod C with keyword (i mod C + round) mod K.
- * Over C × K slots, every (town, keyword) pair comes up exactly once — the same
- * pairs as before, in an order that spreads them. A campaign with ONE commune
- * keeps its order: one keyword after the other.
+ * The days a cycle publishes on, `YYYY-MM-DD`, from `start` on: every
+ * `schedule_frequency`, or the chosen weekdays of a custom one. Empty when the
+ * campaign is manual, or its cycle shorter than its frequency. What each page
+ * is about is not decided here (lib/planning/brief-plan.ts).
  */
-export function subjectOfSlot(
-  index: number,
-  communes: readonly string[],
-  keywords: readonly string[]
-): { city: string; keyword: string } {
-  const position = index % communes.length
-  const round = Math.floor(index / communes.length)
-  return {
-    city: communes[position],
-    keyword: keywords[(position + round) % keywords.length],
-  }
-}
-
-/**
- * Next run instant for a campaign, always at its local `schedule_time`.
- *
- * The time is applied on every branch, including when the campaign never set one
- * — the fallback is the same DEFAULT_SCHEDULE_TIME the editorial job uses, so a
- * campaign and its calendar slots cannot disagree about when "the day" starts.
- * Parsing goes through scheduleTimeToMinutes so a malformed value can never
- * produce an Invalid Date, whose toISOString() would throw in the middle of a
- * successful run.
- */
-export function computeNextRunAt(campaign: Campaign): string | null {
+export function calendarDays(
+  campaign: Pick<Campaign, 'schedule_frequency' | 'schedule_days'>,
+  start: Date,
+  cycleDays: number
+): string[] {
   const frequency = campaign.schedule_frequency || 'daily'
-  if (frequency === 'manual') return null
+  if (frequency === 'manual') return []
 
-  const intervalDays = FREQUENCY_DAYS[frequency]
-  const now = new Date()
-  const minutesIntoDay = scheduleTimeToMinutes(campaign.schedule_time)
-
-  if (frequency === 'custom' && campaign.schedule_days?.length) {
-    const targetDay = findNextScheduledDay(now, campaign.schedule_days)
-    targetDay.setHours(Math.floor(minutesIntoDay / 60), minutesIntoDay % 60, 0, 0)
-    if (targetDay <= now) targetDay.setDate(targetDay.getDate() + 7)
-    return targetDay.toISOString()
+  const weekdays = frequency === 'custom' ? campaign.schedule_days ?? [] : []
+  const interval = FREQUENCY_DAYS[frequency] || 1
+  const days: string[] = []
+  // A cycle shorter than its frequency has no day: 14 days of « monthly » would publish at each renewal.
+  for (let offset = 0; offset + interval <= cycleDays && days.length < MAX_CYCLE_PAGES; offset += interval) {
+    const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset)
+    if (weekdays.length === 0 || weekdays.includes(day.getDay())) days.push(formatLocalDate(day))
   }
-
-  const next = new Date(now.getTime() + intervalDays * 24 * 60 * 60 * 1000)
-  next.setHours(Math.floor(minutesIntoDay / 60), minutesIntoDay % 60, 0, 0)
-  return next.toISOString()
-}
-
-function findNextScheduledDay(from: Date, days: number[]): Date {
-  const currentDay = from.getDay()
-  const sortedDays = [...days].sort((a, b) => a - b)
-  const nextDay = sortedDays.find((d) => d > currentDay)
-  const targetDayOfWeek = nextDay ?? sortedDays[0]
-  const daysUntil = (targetDayOfWeek - currentDay + 7) % 7 || 7
-  const result = new Date(from)
-  result.setDate(result.getDate() + daysUntil)
-  return result
+  return days
 }
 
 // ─── Local Calendar Dates ───────────────────────────────────────────────────────
@@ -184,22 +86,30 @@ export function planItemActionKind(item: Pick<PlanItemBrief, 'action'>): NonNull
   return item.action?.kind ?? 'create'
 }
 
+/** A slot as `install_plan_slots` (047) takes it. */
+export interface PlanSlotInput {
+  plan_item_id: string
+  scheduled_date: string
+  page_type: PageType
+  target_keyword: string
+  target_city: string
+  subject_id: string | null
+  client_request_id: string | null
+}
+
 /**
  * The calendar slots of a confirmed plan: its CREATIONS, and nothing else.
  *
- * The planner also writes 'refresh' items (an existing page to update) and
- * 'skip' items (a subject it decided not to cover). The slot runner only knows
- * how to create a page — `runCampaignNow` passes `action: { kind: 'create' }`
- * unconditionally — so a slot made from either became a NEW page: refused when
- * its address was taken (/taxi-troyes, the site's own hand-written page), a
- * duplicate otherwise. A refresh is started by a human from the publish screen,
- * and a skip is the absence of a page.
+ * The planner also writes 'skip' items (a page it could not give an address),
+ * and plans written before 2026-10-17 carry 'refresh' items (an existing page
+ * to update). The slot runner only knows how to create a page, so a slot made
+ * from either became a NEW page: refused when its address was taken
+ * (/taxi-troyes, the site's own hand-written page), a duplicate otherwise.
  */
-export function slotsFromPlan(campaignId: string, planItems: PlanItemBrief[]) {
+export function slotsFromPlan(planItems: readonly PlanItemBrief[]): PlanSlotInput[] {
   return planItems
     .filter((item) => planItemActionKind(item) === 'create')
     .map((item) => ({
-      campaign_id: campaignId,
       plan_item_id: item.id,
       scheduled_date: item.scheduled_date,
       // A plan written before M2 still names a type: the slot is a page all the
@@ -207,20 +117,21 @@ export function slotsFromPlan(campaignId: string, planItems: PlanItemBrief[]) {
       page_type: NEW_PAGE_TYPE,
       target_keyword: item.target_keyword,
       target_city: item.target_city,
-      status: 'planned' as const,
+      subject_id: item.subject_id ?? null,
+      client_request_id: item.client_request_id ?? null,
     }))
 }
 
-export async function saveEditorialSlots(slots: Omit<EditorialSlot, 'id' | 'created_at' | 'updated_at' | 'campaign' | 'generation'>[]) {
-  if (slots.length === 0) return []
-  const supabase = createServiceClient()
-  const { data, error } = await supabase
-    .from('editorial_calendar')
-    .insert(slots)
-    .select('*')
-
+/**
+ * The slots of a plan that starts replace the campaign's unproduced ones, in
+ * one transaction (047). A slot whose subject is no longer free — covered,
+ * discarded or taken since the plan was written — is left out. Returns the plan
+ * items that got theirs.
+ */
+export async function installPlanSlots(campaignId: string, slots: readonly PlanSlotInput[]): Promise<Set<string>> {
+  const { data, error } = await createServiceClient().rpc('install_plan_slots', { p_campaign_id: campaignId, p_slots: [...slots] })
   if (error) throw new Error(error.message)
-  return data as EditorialSlot[]
+  return new Set((data ?? []) as string[])
 }
 
 /**
@@ -559,14 +470,4 @@ export async function listStalePublishingGenerations(minutes: number): Promise<A
 
   if (error) throw new Error(error.message)
   return data ?? []
-}
-
-export async function deleteEditorialSlots(campaignId: string) {
-  const supabase = createServiceClient()
-  const { error } = await supabase
-    .from('editorial_calendar')
-    .delete()
-    .eq('campaign_id', campaignId)
-    .eq('status', 'planned')
-  if (error) throw new Error(error.message)
 }

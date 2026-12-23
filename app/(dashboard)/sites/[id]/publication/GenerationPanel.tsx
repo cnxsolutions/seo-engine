@@ -7,7 +7,11 @@
 // Ce composant était la page /generate, qui ouvrait sur tous les sites et
 // faisait choisir le site dans un sélecteur. Il vit maintenant dans l'onglet
 // « Publication » de /sites/[id] (sous-onglet « Génération ») et reçoit
-// `siteId` : le flux, les compteurs et le lancement manuel sont ceux de CE site.
+// `siteId` : le flux et les compteurs sont ceux de CE site.
+//
+// AUCUN LANCEMENT D'ICI (M5b) : une page part d'un sujet validé, à son jour du
+// calendrier. Le lancement à la main écrivait une page sur un métier et une
+// commune, sans que personne n'ait vérifié que ce sujet est cherché.
 //
 // This page used to read `GET /api/articles` (table `articles`, never written to
 // by anything) and look for a `generations` key that response never carried, so
@@ -20,10 +24,9 @@
 // showed them there was no way, anywhere in the product, to find out why a page
 // never shipped.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   Wand2,
-  Play,
   ExternalLink,
   Clock,
   CheckCircle,
@@ -46,7 +49,6 @@ import {
 import { ConfirmModal, Tabs } from '@/components/charts'
 import { REFUSAL_TITLES } from '@/lib/publishing/refusal-labels'
 import type {
-  FeedCampaign,
   FeedGeneration,
   GenerationCounts,
   GenerationFeedResponse,
@@ -99,25 +101,13 @@ function countFor(key: FilterKey, counts: GenerationCounts): number {
   }
 }
 
-interface RunOutcome {
-  ok: boolean
-  message: string
-  reasons?: string[]
-}
-
 export function GenerationPanel({ siteId }: { siteId: string }) {
   const [generations, setGenerations] = useState<FeedGeneration[]>([])
   const [counts, setCounts] = useState<GenerationCounts>(EMPTY_COUNTS)
-  const [campaigns, setCampaigns] = useState<FeedCampaign[]>([])
   const [filter, setFilter] = useState<FilterKey>('all')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [inventory, setInventory] = useState<InventorySummary | null>(null)
-
-  const [campaignId, setCampaignId] = useState('')
-  const [city, setCity] = useState('')
-  const [running, setRunning] = useState(false)
-  const [outcome, setOutcome] = useState<RunOutcome | null>(null)
 
   const load = useCallback(async () => {
     setLoadError(null)
@@ -132,7 +122,6 @@ export function GenerationPanel({ siteId }: { siteId: string }) {
 
       setGenerations(data.generations ?? [])
       setCounts(data.counts ?? EMPTY_COUNTS)
-      setCampaigns(data.campaigns ?? [])
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'Erreur réseau')
     } finally {
@@ -180,50 +169,6 @@ export function GenerationPanel({ siteId }: { siteId: string }) {
 
   const freshness = freshnessNotice(inventory)
 
-  const eligibleCampaigns = useMemo(
-    () => campaigns.filter((c) => c.site_id === siteId),
-    [campaigns, siteId]
-  )
-
-  const selectedCampaign = eligibleCampaigns.find((c) => c.id === campaignId) ?? null
-
-  const launch = async () => {
-    if (!campaignId) return
-    setRunning(true)
-    setOutcome(null)
-
-    try {
-      const res = await fetch('/api/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ campaign_id: campaignId, city: city.trim() || undefined }),
-      })
-      const data = await res.json()
-
-      if (!res.ok) {
-        setOutcome({ ok: false, message: data.error || 'La génération a échoué.' })
-      } else if (data.rejected) {
-        setOutcome({
-          ok: false,
-          message: 'Page produite puis refusée par le contrôle qualité — elle est listée ci-dessous.',
-          reasons: data.rejected.reasons ?? [],
-        })
-      } else {
-        setOutcome({
-          ok: true,
-          message: data.publishedUrl
-            ? `Page générée et publiée : ${data.publishedUrl}`
-            : `Page générée pour « ${data.city} ». Elle attend dans la file « Pages du site ».`,
-        })
-      }
-    } catch (error) {
-      setOutcome({ ok: false, message: error instanceof Error ? error.message : 'Erreur réseau' })
-    } finally {
-      setRunning(false)
-      load()
-    }
-  }
-
   return (
     <div>
       {/* Scope */}
@@ -255,11 +200,9 @@ export function GenerationPanel({ siteId }: { siteId: string }) {
       </div>
 
       {/*
-        Ce que le moteur ne voit pas de ce site, dit juste au-dessus du bouton
-        qui le lance. Il AVERTIT et ne désactive JAMAIS « Lancer » : le moteur ne
-        refuse pas de produire sur un site qu'il n'a pas vu — il vérifie chaque
-        adresse directement sur le site avant d'écrire — et l'interface n'a pas à
-        refuser à sa place.
+        Ce que le moteur ne voit pas de ce site. Il AVERTIT, rien de plus : le
+        moteur ne refuse pas de produire sur un site qu'il n'a pas vu — il vérifie
+        chaque adresse directement sur le site avant d'écrire.
       */}
       {freshness && (
         <Notice
@@ -269,71 +212,6 @@ export function GenerationPanel({ siteId }: { siteId: string }) {
           action={{ label: 'Voir les pages connues', href: `/sites/${siteId}/pages` }}
         />
       )}
-
-      {/* Launch */}
-      <div className="panel queue-panel">
-        <div className="panel__header">
-          <h2 className="card-title">Lancer une génération</h2>
-        </div>
-        <div className="panel__body generation-launch">
-          {eligibleCampaigns.length === 0 ? (
-            <EmptyState
-              bare
-              icon={Wand2}
-              title="Aucune campagne"
-              description="Une génération appartient toujours à une campagne : elle en tire le site, le métier, les communes, le modèle et la longueur cible."
-              action={{ label: 'Créer une stratégie', href: `/strategy/new?site=${siteId}` }}
-            />
-          ) : (
-            <>
-              <div className="generation-launch__controls">
-                <select
-                  className="input generation-launch__campaign"
-                  value={campaignId}
-                  onChange={(e) => setCampaignId(e.target.value)}
-                  aria-label="Campagne"
-                >
-                  <option value="">Choisir une campagne…</option>
-                  {eligibleCampaigns.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                      {c.is_active ? '' : ' (inactive)'}
-                    </option>
-                  ))}
-                </select>
-
-                <input
-                  className="input generation-launch__city"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  placeholder="Commune (facultatif)"
-                  aria-label="Commune"
-                />
-
-                <button className="btn-primary" onClick={launch} disabled={!campaignId || running}>
-                  {running ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
-                  {running ? 'Génération en cours…' : 'Lancer'}
-                </button>
-              </div>
-
-              <p className="meta">
-                La page est écrite, mesurée, maillée puis soumise au contrôle qualité — comptez quelques
-                minutes. Sans commune, la première commune de la campagne est utilisée.
-                {selectedCampaign && (
-                  <>
-                    {' '}
-                    {selectedCampaign.auto_publish
-                      ? 'Cette campagne publie automatiquement une page acceptée.'
-                      : 'Cette campagne ne publie pas automatiquement : la page attendra dans la file « Pages du site ».'}
-                  </>
-                )}
-              </p>
-            </>
-          )}
-
-          {outcome && <OutcomeBlock outcome={outcome} />}
-        </div>
-      </div>
 
       {/* Feed */}
       <div className="panel">
@@ -360,7 +238,10 @@ export function GenerationPanel({ siteId }: { siteId: string }) {
               description={
                 counts.total > 0
                   ? 'Rien ne correspond à ce filtre. Élargissez la sélection ci-dessus.'
-                  : 'Lancez une génération ci-dessus, ou laissez une campagne planifiée le faire.'
+                  : 'Chaque page s’écrit à son jour du calendrier, à partir d’un sujet que vous avez validé.'
+              }
+              action={
+                counts.total > 0 ? undefined : { label: 'Voir le calendrier', href: `/sites/${siteId}/calendrier` }
               }
             />
           </div>
@@ -527,28 +408,23 @@ function occupiedPath(g: FeedGeneration): string {
 }
 
 /**
- * Les sorties d'un refus, la destructrice EN DERNIER et jamais sur un doublon.
+ * Les sorties d'un refus de destination, la destructrice EN DERNIER.
  *
- * Deux actes, deux endpoints, aucun bouton sans destination :
- *  · « Réécrire le titre et la méta » → POST /api/generate. Le libellé nomme le
- *    BUT ; la confirmation nomme l'ACTE et son coût, parce qu'aucun endpoint de
- *    ce dépôt ne réécrit ces deux champs seuls (vérifié : POST /api/generate
- *    appelle runCampaignNow et refait la page entière). Promettre l'inverse
- *    ferait cliquer sur une dépense non annoncée.
- *  · « Écraser la page existante » → POST /api/publish/generation { force }.
- *    Seule action irréversible de l'écran : en `ghost`, en dernier, derrière une
- *    ConfirmModal 'danger' dont le libellé répète le verbe.
+ * « Écraser la page existante » → POST /api/publish/generation { force }. Seule
+ * action irréversible de l'écran : en `ghost`, en dernier, derrière une
+ * ConfirmModal 'danger' dont le libellé répète le verbe.
+ *
+ * Un doublon n'a aucun bouton : republier le même texte au même endroit ne le
+ * dissout pas, et réécrire la page sur la même commune refaisait la même page
+ * pour le même prix. Le chemin est un autre sujet.
  */
 function RefusalActions({ generation: g, onChanged }: { generation: FeedGeneration; onChanged: () => void }) {
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<RefusalFeedback | null>(null)
-  const [dialog, setDialog] = useState<'relaunch' | 'overwrite' | null>(null)
+  const [dialog, setDialog] = useState<'overwrite' | null>(null)
 
-  const duplicate = g.refusal_kind === 'duplicat'
-  const canRelaunch = Boolean(g.campaign_id)
   const chosenPath = occupiedPath(g)
 
-  /** Une seule lecture de réponse pour les deux appels : même forme, même repli. */
   const send = async (url: string, body: Record<string, unknown>): Promise<Record<string, unknown> | null> => {
     setBusy(true)
     setFeedback(null)
@@ -588,50 +464,26 @@ function RefusalActions({ generation: g, onChanged }: { generation: FeedGenerati
     onChanged()
   }
 
-  const relaunch = async () => {
-    const data = await send('/api/generate', { campaign_id: g.campaign_id, city: g.city || undefined })
-    if (!data) return
-    setFeedback(
-      data.rejected
-        ? {
-            tone: 'warning',
-            title: 'Nouvelle page produite, puis refusée à son tour',
-            body: 'Elle apparaît dans la liste ci-dessous avec ses motifs.',
-          }
-        : {
-            tone: 'good',
-            title: 'Nouvelle génération lancée',
-            body: 'La page vient d’être réécrite, titre et description compris. Elle apparaît dans la liste ci-dessous.',
-          }
+  if (g.refusal_kind === 'duplicat') {
+    return (
+      <div className="inset refusal-actions">
+        <p className="meta">
+          Le moteur ne supprime, ne fusionne, ne redirige ni ne met à jour aucune page existante. Pour écrire une
+          autre page, choisissez un autre sujet dans « Mots-clés », depuis la stratégie du site.
+        </p>
+      </div>
     )
-    onChanged()
   }
 
   return (
     <div className="inset refusal-actions">
       <div className="refusal-actions__buttons">
-        {/* « Réessayer » n'a de sens que sur un refus de destination : un
-            doublon ne se dissout pas en republiant le même texte au même
-            endroit, et le proposer ferait tourner l'opérateur en rond. */}
-        {!duplicate && (
-          <Button variant="secondary" disabled={busy} onClick={() => republish(false)}>
-            Réessayer
-          </Button>
-        )}
-
-        {duplicate && canRelaunch && (
-          <Button
-            variant="secondary"
-            disabled={busy}
-            onClick={() => setDialog('relaunch')}
-            title="Relance une génération complète sur cette commune : de nouveaux jetons sont dépensés."
-          >
-            Réécrire le titre et la méta
-          </Button>
-        )}
+        <Button variant="secondary" disabled={busy} onClick={() => republish(false)}>
+          Réessayer
+        </Button>
 
         {/* La seule action irréversible de l'écran : jamais principale, jamais
-            en premier dans l'ordre de lecture, et jamais offerte sur 'duplicat'. */}
+            en premier dans l'ordre de lecture. */}
         {g.refusal_kind === 'occupe' && (
           <Button
             variant="ghost"
@@ -644,14 +496,6 @@ function RefusalActions({ generation: g, onChanged }: { generation: FeedGenerati
         )}
       </div>
 
-      {duplicate && (
-        <p className="meta">
-          {canRelaunch
-            ? 'Relancer ne remplace pas la page en cause. Le moteur ne supprime, ne fusionne, ne redirige ni ne met à jour aucune page existante.'
-            : 'Cette génération n’appartient à aucune campagne : il n’y a rien à relancer depuis ici. Les motifs ci-dessus disent ce qui a été relevé.'}
-        </p>
-      )}
-
       {feedback && (
         <Notice
           inline
@@ -660,23 +504,6 @@ function RefusalActions({ generation: g, onChanged }: { generation: FeedGenerati
           body={feedback.body}
           action={feedback.action}
           onDismiss={() => setFeedback(null)}
-        />
-      )}
-
-      {dialog === 'relaunch' && (
-        <ConfirmModal
-          onClose={() => setDialog(null)}
-          onConfirm={relaunch}
-          busy={busy}
-          title="Réécrire le titre et la description ?"
-          body={
-            <>
-              Aucun endpoint de ce moteur ne réécrit ces deux champs seuls&nbsp;: la campagne est relancée sur
-              {g.city ? ` « ${g.city} »` : ' sa commune'} et la page est REDIGÉE ENTIÈREMENT, titre et
-              description compris. De nouveaux jetons sont dépensés, et la page en conflit n’est pas touchée.
-            </>
-          }
-          confirmLabel="Relancer une génération complète"
         />
       )}
 
@@ -691,25 +518,6 @@ function RefusalActions({ generation: g, onChanged }: { generation: FeedGenerati
           confirmLabel="Écraser la page"
           cancelLabel="Annuler"
         />
-      )}
-    </div>
-  )
-}
-
-// ─── Reasons ─────────────────────────────────────────────────────────────────
-
-function OutcomeBlock({ outcome }: { outcome: RunOutcome }) {
-  return (
-    <div className={`inset run-outcome${outcome.ok ? ' run-outcome--ok' : ''}`}>
-      <div className="run-outcome__message">
-        {outcome.message}
-      </div>
-      {outcome.reasons && outcome.reasons.length > 0 && (
-        <ul className="run-outcome__reasons">
-          {outcome.reasons.map((reason, i) => (
-            <li key={i}>{reason}</li>
-          ))}
-        </ul>
       )}
     </div>
   )

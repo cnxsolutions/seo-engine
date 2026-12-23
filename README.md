@@ -102,7 +102,7 @@ Next.js et n'est pas a configurer) :
 
 | Variable | Statut | Sans elle |
 |---|---|---|
-| `OPENAI_API_KEY` | **obligatoire** | `/api/generate` repond 500 ; les embeddings du magasin vectoriel echouent, donc tout le RAG |
+| `OPENAI_API_KEY` | **obligatoire** | aucune page ne s'ecrit sans relais Claude ; les embeddings du magasin vectoriel echouent, donc tout le RAG |
 | `NEXT_PUBLIC_SUPABASE_URL` | **obligatoire** | chaque appel base leve « NEXT_PUBLIC_SUPABASE_URL is required. » — tableau de bord, API et cron sont morts |
 | `SUPABASE_SERVICE_ROLE_KEY` | **obligatoire** | idem : plus aucune lecture ni ecriture |
 | `ANTHROPIC_API_KEY` | obligatoire si un modele `claude-*` est utilise | les campagnes en `claude-*` passent en `failed` ; celles en `gpt-*` continuent |

@@ -25,12 +25,11 @@ import { parseAiJsonObject } from '@/lib/ai/openai'
 import { DEFAULT_PLANNING_MODEL, generateJson } from '@/lib/ai/provider'
 import { getCampaignByIdSafe, type SafeCampaign } from '@/lib/db'
 import { loadSiteInventory } from '@/lib/existing/inventory'
-import { isNationalCampaign, targetCommunes } from '@/lib/geo/scope'
+import { campaignCityNames, isNationalCampaign, targetCommunes } from '@/lib/geo/scope'
 import { namedPlaces, zoneTowns, type ZoneTowns } from '@/lib/geo/zone-towns'
-import { aggregateRows, DEFAULT_PLANNING_WINDOW_DAYS, fetchGscRows, type QueryPageStat } from '@/lib/google/performance'
+import { recentQueryStats, type QueryPageStat } from '@/lib/google/performance'
 import { queryTokens } from '@/lib/google/query-match'
 import { readValidatedOffer } from '@/lib/offer/repository'
-import { businessWordsOf, campaignCityNames } from '@/lib/planning/brief-plan'
 import { fetchSuggestionsFor, relevantSuggestions } from '@/lib/serp/suggest'
 import type { SiteInventory } from '@/src/core/domain/existing/inventory'
 import { MAX_PENDING_RUNS, type KeywordMetrics } from '@/src/core/domain/keywords/planner'
@@ -67,11 +66,10 @@ export function defaultCampaignResearchDeps(): CampaignResearchDeps {
     campaign: getCampaignByIdSafe,
     offer: readValidatedOffer,
     async searchConsole(siteId, now) {
-      const start = new Date(now.getTime() - DEFAULT_PLANNING_WINDOW_DAYS * 86_400_000)
-      const rows = await fetchGscRows(siteId, start.toISOString().slice(0, 10), now.toISOString().slice(0, 10))
+      const stats = await recentQueryStats(siteId, now)
       // Without them every subject would look uncovered, and pages of the site would be proposed again.
-      if (!rows) throw new Error('Search Console illisible en base')
-      return aggregateRows(rows)
+      if (!stats) throw new Error('Search Console illisible en base')
+      return stats
     },
     inventory: loadSiteInventory,
     zoneTowns,
@@ -134,11 +132,9 @@ export async function startCampaignResearch(campaignId: string, deps = defaultCa
 /** The words of the trade: the campaign's, and those of the services its offer sheet sells. */
 function tradeWords(campaign: SafeCampaign, offer: OfferProfileFields): Set<string> {
   const cities = new Set(campaignCityNames(campaign).flatMap(queryTokens))
-  const words = businessWordsOf(campaign)
-  for (const service of offer.services) {
-    for (const word of queryTokens(service.name)) if (word.length > 2 && !cities.has(word)) words.add(word)
-  }
-  return words
+  const words = [...campaign.keywords, campaign.business_type ?? ''].flatMap(queryTokens)
+  const services = offer.services.flatMap((service) => queryTokens(service.name)).filter((word) => word.length > 2)
+  return new Set([...words, ...services].filter((word) => !cities.has(word)))
 }
 
 // ─── Building ────────────────────────────────────────────────────────────────

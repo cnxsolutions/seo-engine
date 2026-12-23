@@ -216,7 +216,6 @@ export interface Campaign {
   external_link_count?: number
   is_active: boolean
   last_run_at?: string
-  next_run_at?: string
   cycle_duration_days?: number
   current_cycle_id?: string
   cycle_auto_renew?: boolean
@@ -365,10 +364,9 @@ export interface EditorialSlot {
    * Nature de l'artefact planifie (migration 019). Absent des lignes ecrites
    * avant elle, ou la colonne vaut 'page' par defaut.
    *
-   * Optionnel plutot qu'obligatoire pour que `generateEditorialCalendar`
-   * (lib/scheduler/editorial.ts) et les autres ecrivains continuent d'omettre la
-   * colonne : `NOT NULL DEFAULT 'page'` decide pour eux, et la valeur qu'ils
-   * n'ecrivent pas est exactement celle qu'ils voulaient.
+   * Optionnel plutot qu'obligatoire pour que les ecrivains de pages continuent
+   * d'omettre la colonne : `NOT NULL DEFAULT 'page'` decide pour eux, et la
+   * valeur qu'ils n'ecrivent pas est exactement celle qu'ils voulaient.
    */
   artifact_kind?: ArtifactKind
   /** Le post produit par ce creneau, quand `artifact_kind` vaut 'gbp_post'. */
@@ -389,6 +387,8 @@ export interface EditorialSlot {
    * (`editorial_calendar_target_keyword_check`). */
   target_keyword: string | null
   target_city?: string
+  /** Le sujet valide que traite ce creneau (migration 047) ; son etat le suit en base. */
+  subject_id?: string | null
   /**
    * `failed` is terminal on purpose: the scheduler only ever picks up `planned`
    * slots, so a slot that exhausted its retries must not sit in `generating`
@@ -681,9 +681,16 @@ export interface PlanItemBrief {
   /**
    * La demande du client que ce brief sert (keyword_requests.id, L4) : son
    * creneau porte la recherche demandee, et la demande suit la page jusqu'en
-   * ligne. Absent d'un brief seme par la rotation des mots-cles.
+   * ligne. Absent d'un brief parti d'un sujet valide.
    */
   client_request_id?: string
+  /**
+   * Le sujet valide que ce brief traite (keyword_subjects.id, M5). Absent d'une
+   * demande de client qu'aucune recherche ne connait, et des plans d'avant M5.
+   */
+  subject_id?: string
+  /** Combien de fois ce sujet est cherche, tel que lu le jour du plan. */
+  search_volume?: Pick<import('@/lib/keywords/campaign-store').StoredSubject, 'volume_low' | 'volume_high' | 'volume_source'>
   /**
    * Les sujets que ce brief remplace sur son creneau (L13), du plus ancien au
    * plus recent : chacun etait deja pris sur le site. Leur nombre borne la
@@ -787,7 +794,7 @@ export interface AnalysisRun {
 }
 
 export type CreateSitePayload = Omit<Site, 'id' | 'created_at' | 'updated_at'>
-export type CreateCampaignPayload = Omit<Campaign, 'id' | 'created_at' | 'updated_at' | 'last_run_at' | 'next_run_at' | 'site'>
+export type CreateCampaignPayload = Omit<Campaign, 'id' | 'created_at' | 'updated_at' | 'last_run_at' | 'site'>
 export type CreateGenerationPayload = Omit<Generation, 'id' | 'created_at' | 'updated_at' | 'campaign' | 'site'>
 export type CreateArticlePayload = Omit<Article, 'id' | 'created_at' | 'updated_at'>
 export type CreateBacklinkPayload = Omit<Backlink, 'id' | 'created_at'>

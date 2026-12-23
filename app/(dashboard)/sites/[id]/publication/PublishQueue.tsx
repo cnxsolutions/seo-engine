@@ -248,7 +248,7 @@ export function PublishQueue({ siteId }: { siteId: string }) {
                   description="Les pages acceptées par le contrôle qualité apparaissent ici, prêtes à partir."
                   action={
                     counts.total === 0
-                      ? { label: 'Lancer une génération', href: `/sites/${siteId}/publication?canal=generation` }
+                      ? { label: 'Voir le calendrier', href: `/sites/${siteId}/calendrier` }
                       : undefined
                   }
                 />

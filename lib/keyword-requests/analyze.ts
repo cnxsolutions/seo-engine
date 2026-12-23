@@ -16,10 +16,9 @@
 // the next plan otherwise (L4b, lib/planning/brief-plan.ts).
 
 import { COMMUNES_AUBE } from '@/lib/geo/communes'
-import { isNationalCampaign, targetCommunes } from '@/lib/geo/scope'
+import { campaignCityNames, isNationalCampaign, targetCommunes } from '@/lib/geo/scope'
 import { getGscPlanningSignals, type GscPlanningSignals } from '@/lib/google/performance'
 import { loadSiteInventory } from '@/lib/existing/inventory'
-import { campaignCityNames, NO_SEARCH_CONSOLE } from '@/lib/planning/brief-plan'
 import { buildPageSlug } from '@/lib/seo/slug'
 import type { SiteInventory } from '@/src/core/domain/existing/inventory'
 import { normalizedRequest, requestQuery } from '@/src/core/domain/keyword-requests/normalize'
@@ -92,6 +91,18 @@ export const defaultAnalysisPorts: AnalysisPorts = {
 interface SiteContext {
   campaign: CampaignRow | null
   verdict: VerdictContext
+}
+
+/** Search Console absent, said as such: the domain then skips its rules of measure instead of reading « no competition ». */
+const NO_SEARCH_CONSOLE: GscPlanningSignals = {
+  available: false,
+  windowStart: '',
+  windowEnd: '',
+  strikingDistance: [],
+  lowCtrPages: [],
+  deadPages: [],
+  cannibalized: [],
+  blockedQueries: [],
 }
 
 const KNOWN_COMMUNES = COMMUNES_AUBE.map((commune) => commune.name)

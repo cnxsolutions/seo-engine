@@ -1,18 +1,10 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, CalendarCheck, CheckCircle2, Globe2, Loader2, ScanSearch, Target } from 'lucide-react'
+import { ArrowRight, Globe2, Loader2, ScanSearch, Target } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { FormField, Notice, PageHeader } from '@/components/ui'
-import { PlanBriefList, type AddressVerdict } from '@/components/PlanBriefList'
-import type { AnalysisRun, Campaign, CyclePlan, PlanItemBrief, Site, SiteType } from '@/lib/types'
-import type { InventoryResponse } from '@/app/api/sites/[id]/inventory/types'
-// LA normalisation qui a ÉCRIT les chemins de `takenPaths` (voir
-// app/api/sites/[id]/inventory/project.ts). Comparer avec une autre — celle de
-// lib/pipeline/internal-links, par exemple — ferait répondre « adresse libre »
-// à propos d'une adresse parfaitement prise. Le module est pur, sans un seul
-// import : il traverse le bundle client sans rien emporter.
-import { normalizeInventoryPath } from '@/src/core/domain/existing/inventory'
+import type { AnalysisRun, Campaign, Site, SiteType } from '@/lib/types'
 import { AI_MODEL_OPTIONS, DEFAULT_GENERATION_MODEL } from '@/lib/ai/provider'
 import { CAMPAIGN_SCOPE_OPTIONS, type CampaignScope } from '@/lib/geo/scope'
 import '../strategy.css'
@@ -24,59 +16,7 @@ const FREQUENCIES = [
   { value: 'weekly', label: 'Hebdomadaire' },
 ]
 
-type Step = 0 | 1 | 2 | 3
-
-// ─── Validation des adresses saisies ─────────────────────────────────────────
-//
-// L'ÉTAPE DU PLAN EST LE SEUL ENDROIT DU PARCOURS où un humain retape une URL à
-// la main. Tout le travail de réservation d'adresse fait en amont s'y annule
-// silencieusement : jusqu'ici le champ était confronté à rien, et une adresse
-// déjà prise partait en production pour être refusée à la publication — après
-// avoir été payée.
-//
-// ZÉRO APPEL RÉSEAU PAR FRAPPE. L'inventaire est chargé UNE fois, à l'ouverture
-// de l'étape, par le mode `?fields=paths` qui ne rend que l'ensemble des chemins
-// pris. La comparaison se fait ensuite en mémoire. Un GET par caractère sur une
-// route paginée serait un flood, et un debounce à régler serait une seconde
-// mécanique à maintenir pour le même résultat.
-
-type SlugVerdict = 'empty' | 'checking' | 'unverified' | 'free' | 'taken' | 'duplicate-in-plan'
-
-/**
- * L'inventaire tel que cette étape en a besoin, et ses trois états.
- *
- * 'unavailable' n'est PAS une erreur bloquante : réseau coupé, 500, site
- * inconnu — on le dit et on laisse passer. Un bouton mort devant un opérateur
- * qui a un plan à lancer est pire qu'une vérification manquante, et le moteur
- * vérifiera de toute façon chaque adresse directement sur le site avant
- * d'écrire.
- */
-type InventoryCheck =
-  | { state: 'loading' }
-  | { state: 'unavailable' }
-  | { state: 'ready'; taken: Set<string>; blind: boolean }
-
-/**
- * Ce qu'on peut PROUVER d'une adresse saisie, jamais plus.
- *
- * `verified` est faux en régime aveugle : `takenPaths` n'y contient alors que
- * ce que le moteur a lui-même publié, et rendre « adresse libre » certifierait
- * une vérification qui n'a pas eu lieu. La collision ENTRE DEUX BRIEFS du même
- * plan, elle, reste vraie dans tous les régimes — elle ne dépend d'aucun
- * inventaire, et c'est une collision qui n'existe encore dans aucune base.
- */
-function slugState(slug: string, taken: Set<string>, otherSlugs: string[], verified: boolean): SlugVerdict {
-  const path = normalizeInventoryPath(slug)
-  if (path === '' || path === '/') return 'empty'
-  if (verified && taken.has(path)) return 'taken'
-  if (otherSlugs.some((other) => normalizeInventoryPath(other) === path)) return 'duplicate-in-plan'
-  return verified ? 'free' : 'unverified'
-}
-
-/** Les deux verdicts qui interdisent de lancer le cycle. */
-function blocks(verdict: SlugVerdict | undefined): boolean {
-  return verdict === 'taken' || verdict === 'duplicate-in-plan'
-}
+type Step = 0 | 1 | 2
 
 export default function NewStrategyWorkflowPage() {
   const router = useRouter()
@@ -114,14 +54,8 @@ export default function NewStrategyWorkflowPage() {
     auto_publish: false,
   })
   const [analysisRun, setAnalysisRun] = useState<AnalysisRun | null>(null)
-  const [campaign, setCampaign] = useState<Campaign | null>(null)
-  const [plan, setPlan] = useState<CyclePlan | null>(null)
-  const [items, setItems] = useState<PlanItemBrief[]>([])
   const [loading, setLoading] = useState('')
   const [error, setError] = useState('')
-  const [inventory, setInventory] = useState<InventoryCheck>({ state: 'loading' })
-  /** Le brief ouvert dans le panneau de l'étape du plan. */
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   /**
    * Le site d'où l'on vient (`?site=`), une fois vérifié dans la liste. Le
    * retour et la fin du parcours ramènent à SON onglet Stratégie : une
@@ -162,67 +96,6 @@ export default function NewStrategyWorkflowPage() {
   const selectedSite = useMemo(
     () => sites.find((site) => site.id === selectedSiteId) || null,
     [selectedSiteId, sites]
-  )
-
-  // UN SEUL aller-retour, à l'ouverture de l'étape du plan. Pas à chaque frappe,
-  // pas à chaque rendu : l'ensemble des chemins pris tient en quelques
-  // kilo-octets de chaînes et la comparaison se fait ensuite en mémoire.
-  useEffect(() => {
-    if (step !== 3 || !selectedSiteId) return
-
-    let cancelled = false
-    setInventory({ state: 'loading' })
-
-    fetch(`/api/sites/${selectedSiteId}/inventory?fields=paths`)
-      .then((res) => (res.ok ? (res.json() as Promise<InventoryResponse>) : null))
-      .then((data) => {
-        if (cancelled) return
-        if (!data) {
-          setInventory({ state: 'unavailable' })
-          return
-        }
-        setInventory({
-          state: 'ready',
-          taken: new Set(data.takenPaths ?? []),
-          blind: data.summary.freshness === 'blind',
-        })
-      })
-      .catch(() => {
-        if (!cancelled) setInventory({ state: 'unavailable' })
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [step, selectedSiteId])
-
-  /**
-   * Le verdict de chaque adresse, recalculé À LA FRAPPE mais SANS RÉSEAU.
-   *
-   * Le coût est quadratique en nombre de briefs — une quinzaine par cycle : la
-   * comparaison croisée reste largement sous la milliseconde, et l'écrire ainsi
-   * évite un index à maintenir en parallèle des lignes éditées.
-   */
-  const slugVerdicts = useMemo(() => {
-    const verdicts = new Map<string, SlugVerdict>()
-
-    for (const item of items) {
-      if (inventory.state === 'loading') {
-        verdicts.set(item.id, 'checking')
-        continue
-      }
-      const others = items.filter((other) => other.id !== item.id).map((other) => other.proposed_slug)
-      const taken = inventory.state === 'ready' ? inventory.taken : new Set<string>()
-      const verified = inventory.state === 'ready' && !inventory.blind
-      verdicts.set(item.id, slugState(item.proposed_slug, taken, others, verified))
-    }
-
-    return verdicts
-  }, [items, inventory])
-
-  const collisions = useMemo(
-    () => [...slugVerdicts.values()].filter(blocks).length,
-    [slugVerdicts]
   )
 
   const canContinueSite = createSiteMode
@@ -296,19 +169,17 @@ export default function NewStrategyWorkflowPage() {
     }
   }
 
-  const generatePlan = async () => {
+  /** The campaign, then its offer sheet: nothing is planned before subjects are chosen (M5b). */
+  const createCampaign = async () => {
     if (!analysisRun) return
     setError('')
-    setLoading('plan')
+    setLoading('campaign')
     try {
       const site = selectedSite || await ensureSite()
-      const res = await fetch(`/api/analysis-runs/${analysisRun.id}/plan`, {
+      const res = await fetch(`/api/analysis-runs/${analysisRun.id}/campaign`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          // Planning again reuses the campaign the first click created, instead
-          // of leaving a second one on the site with the same addresses.
-          ...(campaign?.site_id === site.id ? { campaign_id: campaign.id } : {}),
           site_id: site.id,
           name: contextForm.name || `SEO ${contextForm.business_type} ${national ? '' : splitList(contextForm.communes)[0] || ''}`.trim(),
           business_type: contextForm.business_type,
@@ -326,76 +197,14 @@ export default function NewStrategyWorkflowPage() {
           cycle_duration_days: Number(contextForm.cycle_duration_days) || 14,
         }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Génération du plan impossible')
-      setCampaign(data.campaign)
-      setPlan(data.plan)
-      const briefs: PlanItemBrief[] = data.plan.plan_data || []
-      setItems(briefs)
-      // Le premier brief s'ouvre de lui-même : un panneau vide à côté d'une
-      // liste pleine demanderait un clic pour montrer ce que l'étape sert à lire.
-      setSelectedId(briefs[0]?.id ?? null)
-      setStep(3)
+      const data: { campaign?: Campaign; error?: string } = await res.json()
+      if (!res.ok || !data.campaign) throw new Error(data.error || 'Création de la stratégie impossible')
+      // `loading` stays set until the page changes: a second click would create a second campaign.
+      router.push(`/strategy/${data.campaign.id}/offre`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur plan')
-    } finally {
+      setError(err instanceof Error ? err.message : 'Création de la stratégie impossible')
       setLoading('')
     }
-  }
-
-  const savePlan = async () => {
-    if (!campaign || !plan) return
-    const res = await fetch(`/api/campaigns/${campaign.id}/plan`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'update', plan_id: plan.id, plan_data: items }),
-    })
-    const data = await res.json()
-    if (!res.ok) throw new Error(data.error || 'Sauvegarde impossible')
-  }
-
-  /**
-   * « Enregistrer » dans le panneau : le même PATCH que la confirmation fait
-   * en premier, sans la confirmation. Un plan corrigé puis quitté avant le
-   * lancement retrouve ainsi ses corrections à la réouverture.
-   */
-  const savePlanOnly = async () => {
-    setError('')
-    setLoading('save')
-    try {
-      await savePlan()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur sauvegarde')
-    } finally {
-      setLoading('')
-    }
-  }
-
-  const confirmPlan = async () => {
-    if (!campaign || !plan) return
-    setError('')
-    setLoading('confirm')
-    try {
-      await savePlan()
-      const res = await fetch(`/api/campaigns/${campaign.id}/plan`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'confirm', plan_id: plan.id, plan_data: items }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Confirmation impossible')
-      // Vers l'onglet Stratégie du site de la campagne — celui où son plan se
-      // relit désormais — et non vers une liste de tous les sites.
-      router.push(`/sites/${campaign.site_id}/strategie`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur confirmation')
-    } finally {
-      setLoading('')
-    }
-  }
-
-  const updatePlanItem = (id: string, patch: Partial<PlanItemBrief>) => {
-    setItems((prev) => prev.map((item) => item.id === id ? { ...item, ...patch } : item))
   }
 
   return (
@@ -404,14 +213,12 @@ export default function NewStrategyWorkflowPage() {
         icon={Target}
         badge="Stratégie"
         title="Nouvelle stratégie"
-        subtitle="Analyse du site et des concurrents, plan de briefs daté, puis exécution automatique le jour prévu."
+        subtitle="Le site et ses concurrents sont analysés, puis vous validez la fiche offre et choisissez les sujets que vos clients cherchent."
         backHref={originSiteId ? `/sites/${originSiteId}/strategie` : '/strategy'}
       />
 
       <Stepper step={step} />
 
-      {/* La quatrième bannière écrite à la main du dépôt, remplacée par
-          l'exemplaire partagé : même ton, même glyphe, une seule définition. */}
       {error && <Notice tone="critical" title="Étape impossible" body={error} />}
 
       {step === 0 && (
@@ -520,7 +327,7 @@ export default function NewStrategyWorkflowPage() {
               title="Analyse simplifiée : l’IA n’a pas répondu"
               body={
                 'Les mots-clés ci-dessous sont des mots relevés tels quels dans les titres des concurrents, sans tri. ' +
-                'Ils ne sont pas transmis au plan. Relancez l’analyse quand l’IA répond (Paramètres, « Vérifier la clé »).'
+                'Ils ne serviront pas de point de départ à la recherche de mots-clés. Relancez l’analyse quand l’IA répond (Paramètres, « Vérifier la clé »).'
               }
             >
               {analysisRun.analysis_data.gapAnalysis.fallbackReason && (
@@ -551,74 +358,8 @@ export default function NewStrategyWorkflowPage() {
           </div>
           <div className="wizard-nav">
             <button onClick={() => setStep(1)} className="btn-ghost">Retour</button>
-            <button onClick={generatePlan} disabled={loading === 'plan'} className="btn-primary">
-              {loading === 'plan' ? <Loader2 size={15} className="animate-spin" /> : <CalendarCheck size={15} />} Générer le plan de briefs
-            </button>
-          </div>
-        </div>
-      )}
-
-      {step === 3 && plan && (
-        <div className="glass-card wizard-step">
-          <div className="wizard-plan__head">
-            <div>
-              <h2 className="card-title">Plan du cycle</h2>
-              <p className="meta wizard-plan__lede">
-                {items.length} briefs sur {plan.cycle_duration_days} jours. La rédaction est faite le jour prévu, pas maintenant.
-              </p>
-            </div>
-            <CheckCircle2 size={20} color="var(--status-good)" />
-          </div>
-
-          {/* Inventaire illisible : on le DIT, on ne bloque RIEN. Le moteur
-              vérifiera chaque adresse directement sur le site avant d'écrire. */}
-          {inventory.state === 'unavailable' && (
-            <Notice
-              inline
-              tone="warning"
-              title="Vérification des URL impossible"
-              body="L’inventaire du site n’a pas pu être lu : les collisions d’URL ne sont pas vérifiées ici. Le moteur les vérifiera avant d’écrire."
-            />
-          )}
-
-          {/* Le verdict de chaque adresse vient de `slugVerdicts`, recalculé à
-              la frappe depuis l'inventaire ; la liste ne fait que l'afficher. */}
-          <PlanBriefList
-            items={items}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            verdictFor={(item) => addressVerdict(slugVerdicts.get(item.id))}
-            editable
-            onChange={updatePlanItem}
-            onSave={savePlanOnly}
-            saving={loading === 'save'}
-          />
-
-          {/* La garde est posée à l'endroit exact où l'humain peut la
-              contourner. Laisser passer ici annulerait toute la réservation
-              d'adresse faite en amont : la page serait écrite, payée, puis
-              refusée à la publication. */}
-          {collisions > 0 && (
-            <p className="meta wizard-plan__collisions">
-              {collisions} adresse{collisions > 1 ? 's' : ''} en collision (déjà prise sur le site, ou en double dans
-              ce plan). Corrigez-les avant de lancer le cycle — sinon la page sera écrite puis refusée à la
-              publication, après avoir été payée.
-            </p>
-          )}
-
-          <div className="wizard-nav">
-            <button onClick={() => setStep(2)} className="btn-ghost">Retour analyse</button>
-            <button
-              onClick={confirmPlan}
-              disabled={loading === 'confirm' || collisions > 0}
-              className="btn-primary"
-              title={
-                collisions > 0
-                  ? `${collisions} adresse${collisions > 1 ? 's' : ''} en collision : corrigez-les avant de lancer le cycle.`
-                  : undefined
-              }
-            >
-              {loading === 'confirm' ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} Confirmer et lancer le cycle
+            <button onClick={createCampaign} disabled={loading === 'campaign'} className="btn-primary">
+              {loading === 'campaign' ? <Loader2 size={15} className="animate-spin" /> : <ArrowRight size={15} />} Créer la stratégie et remplir la fiche offre
             </button>
           </div>
         </div>
@@ -627,53 +368,8 @@ export default function NewStrategyWorkflowPage() {
   )
 }
 
-/**
- * Le verdict d'une adresse, dans les mots que la liste affiche — et le vert
- * n'apparaît que sur une vérification qui a réellement eu lieu.
- *
- * Le message de collision dit ce que la donnée PROUVE : `takenPaths` mélange les
- * pages en ligne et les adresses réservées par des générations qui n'ont rien
- * publié. Écrire « cette page existe déjà sur le site » serait faux une fois sur
- * deux. `blocking` reprend `blocks()` : c'est la même garde que celle du bouton
- * de lancement, marquée sur le champ.
- */
-function addressVerdict(verdict: SlugVerdict | undefined): AddressVerdict {
-  switch (verdict) {
-    case 'taken':
-      return {
-        tone: 'critical',
-        inline: 'adresse déjà prise',
-        blocking: true,
-        detail: 'Cette URL est déjà prise sur ce site (page en ligne ou adresse réservée par une génération). '
-          + 'Changez-la : le moteur écrit une nouvelle page, il ne met pas à jour une page existante.',
-      }
-    case 'duplicate-in-plan':
-      return { tone: 'critical', inline: 'en double dans le plan', blocking: true, detail: 'Deux briefs de ce plan visent la même URL.' }
-    case 'empty':
-      return {
-        tone: 'critical',
-        inline: 'adresse manquante',
-        detail: 'Une adresse est nécessaire : le moteur ne sait pas où écrire cette page.',
-      }
-    case 'free':
-      return { tone: 'good', inline: 'adresse libre', detail: 'Adresse libre sur le site.' }
-    case 'checking':
-      return { tone: 'muted', inline: 'vérification…', detail: 'Vérification…' }
-    default:
-      // Régime aveugle, ou inventaire illisible. Surtout PAS le badge vert : une
-      // ignorance affichée comme une garantie est le seul mensonge que cet
-      // écran puisse encore dire.
-      return {
-        tone: 'muted',
-        inline: 'non vérifiée',
-        detail: 'Le moteur ne sait pas quelles adresses sont prises sur ce site. '
-          + 'Celle-ci sera vérifiée directement sur le site avant l’écriture.',
-      }
-  }
-}
-
 function Stepper({ step }: { step: Step }) {
-  const labels = ['Site', 'Contexte', 'Analyse', 'Plan']
+  const labels = ['Site', 'Contexte', 'Analyse']
   return (
     <ol className="wizard-stepper">
       {labels.map((label, index) => {

@@ -212,7 +212,7 @@ export default function CampaignKeywordsPage() {
             <>
               <p className="meta campaign-keywords__lede">
                 Un sujet est une page. Validez ceux qui méritent la leur, écartez les autres, fusionnez ceux qui demandent la même
-                page. Le plan de 30 jours ne lit pas encore ces choix.
+                page. Le calendrier écrit les sujets validés, du meilleur score au moins bon.
               </p>
               <Tabs
                 ariaLabel="Sujets par état"

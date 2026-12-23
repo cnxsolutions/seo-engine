@@ -1,7 +1,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Generations API — the production feed of the engine
-// GET  /api/generate — what the engine really produced (table `generations`)
-// POST /api/generate — run one campaign now, and record what it produced
+// GET /api/generate — what the engine really produced (table `generations`)
+//
+// Read only since M5b: a page is written from its calendar slot, on a subject
+// someone validated, never from a button that names a trade and a town.
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // WHY THIS ROUTE EXISTS
@@ -20,8 +22,6 @@
 // shape, no chance of the two views disagreeing about what exists.
 
 import { NextRequest, NextResponse } from 'next/server'
-import { getCampaignById } from '@/lib/db'
-import { runCampaignNow } from '@/lib/scheduler/cron'
 import { isRefusalKind } from '@/lib/publishing/refusal-labels'
 import { createServiceClient } from '@/lib/supabase'
 import type { GenerationStatus } from '@/lib/types'
@@ -206,63 +206,6 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erreur interne'
     console.error('[GET /api/generate]', message)
-    return NextResponse.json({ error: message }, { status: 500 })
-  }
-}
-
-// ─── POST /api/generate ──────────────────────────────────────────────────────
-
-/**
- * Run one campaign, now.
- *
- * WHAT THIS REPLACED. This handler used to call `generateLocalSeoPage()` and
- * return the page as JSON without writing a single row: the tokens were spent,
- * the page existed for the duration of one HTTP response, and nothing in the
- * product ever saw it again. The /generate page called it with an empty body,
- * so it also answered 400 on every click — a button that could only fail, in
- * front of an endpoint that could only lose its output.
- *
- * `runCampaignNow()` is the real entry point: it opens the `generations` row,
- * builds the RAG context, runs the post-generation pipeline (length, internal
- * links, quality gate), parks a refused page in `rejected` WITH its reasons, and
- * publishes inline when the campaign says so. The response therefore describes
- * an outcome that survives the request.
- *
- * It is deliberately synchronous, like `POST /api/campaigns/[id]/run`: a full
- * page takes minutes, and this is a single-operator tool where the caller is a
- * human who just clicked and is watching.
- */
-export async function POST(req: NextRequest) {
-  try {
-    const body = await req.json().catch(() => ({}))
-    const campaignId = typeof body.campaign_id === 'string' ? body.campaign_id : ''
-
-    if (!campaignId) {
-      return NextResponse.json(
-        { error: 'campaign_id est requis : une génération appartient toujours à une campagne.' },
-        { status: 400 }
-      )
-    }
-
-    // `page_type` is no longer read (M2, TYP-1): every run writes a page, its
-    // form following its subject. An old client that still sends it is not
-    // refused for it.
-
-    // Credentialed on purpose: `runCampaignNow` publishes inline from
-    // `campaign.site` when the campaign auto-publishes.
-    const campaign = await getCampaignById(campaignId)
-    if (!campaign) {
-      return NextResponse.json({ error: 'Campagne introuvable' }, { status: 404 })
-    }
-
-    const result = await runCampaignNow(campaign, {
-      targetCity: typeof body.city === 'string' && body.city.trim() ? body.city.trim() : undefined,
-    })
-
-    return NextResponse.json({ success: true, ...result })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Erreur interne'
-    console.error('[POST /api/generate]', message)
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }

@@ -98,7 +98,6 @@ const {
   deleteCampaign,
   deleteSite,
   getSiteByIdSafe,
-  listDueCampaigns,
   listPendingPublishGenerations,
   updateSiteSafe,
 } = await import('./db')
@@ -158,42 +157,6 @@ describe('listPendingPublishGenerations', () => {
 
     // Un tick ne doit pas pouvoir declencher une centaine de publications.
     expect(calls.find(call => call.method === 'limit')?.args[0]).toBe(10)
-  })
-})
-
-// ─── Le job de campagne sans plan ────────────────────────────────────────────
-//
-// Ce job date d'avant le calendrier editorial : sans brief, il vise toujours
-// « activite + premiere commune ». Il tournait aussi pour les campagnes qui ont
-// un plan, a cote de leur calendrier, et des son deuxieme passage il tombait sur
-// l'adresse prise par le premier : « L'adresse /taxi-troyes est deja occupee »,
-// une ligne « Sans titre » en echec tous les deux jours.
-
-describe('listDueCampaigns', () => {
-  it('ecarte toute campagne qui a un plan de cycle, meme en brouillon', async () => {
-    nextRows = [
-      { id: 'sans-plan', cycle_plans: [] },
-      { id: 'avec-plan', cycle_plans: [{ id: 'p1' }] },
-    ]
-
-    const due = await listDueCampaigns()
-
-    expect(due.map((campaign) => campaign.id)).toEqual(['sans-plan'])
-  })
-
-  it('ne laisse pas fuir la jointure dans la campagne rendue', async () => {
-    nextRows = [{ id: 'sans-plan', cycle_plans: [] }]
-
-    const [campaign] = await listDueCampaigns()
-
-    expect(campaign).not.toHaveProperty('cycle_plans')
-  })
-
-  it('demande les plans de cycle et garde les filtres existants', async () => {
-    await listDueCampaigns()
-
-    expect(calls.find((call) => call.method === 'select')?.args[0]).toContain('cycle_plans(id)')
-    expect(equalities()).toContainEqual(['is_active', true])
   })
 })
 

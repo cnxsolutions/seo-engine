@@ -11,7 +11,7 @@
 import type { Campaign, ScheduleFrequency } from '@/lib/types'
 
 export const FREQUENCY_LABELS: Record<ScheduleFrequency, string> = {
-  manual: 'lancement manuel',
+  manual: 'aucune page planifiée',
   daily: 'une page par jour',
   every_2_days: 'une page tous les 2 jours',
   every_3_days: 'une page tous les 3 jours',

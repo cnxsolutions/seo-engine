@@ -2,7 +2,7 @@
 // L'onglet « Publication » d'un site — trois canaux, trois sous-onglets
 //
 //   Pages du site   ce qui attend une publication, ce qui est en ligne, refusé
-//   Génération      ce que le moteur a produit, et le lancement manuel
+//   Génération      ce que le moteur a produit, y compris ce qu'il a refusé
 //   Fiche Google    les posts de la fiche d'établissement
 //
 // Ils vivaient sur deux écrans transverses (/publish, /generate) qui ouvraient

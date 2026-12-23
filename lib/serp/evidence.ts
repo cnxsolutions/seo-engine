@@ -13,8 +13,7 @@
 
 import { crawlPage } from '@/lib/analyzer/crawler'
 import { median } from '@/src/core/domain/serp/research'
-import { getSerpSnapshot, type GetSerpOptions } from './cache'
-import type { RankingPageMeasurement, SerpEvidence, SerpOrganicResult, SerpSnapshot } from './types'
+import type { RankingPageMeasurement, SerpOrganicResult } from './types'
 
 export { median }
 
@@ -22,7 +21,7 @@ export { median }
  * Ranking pages measured per query.
  *
  * The first few results carry the pattern; positions 8 to 10 mostly add crawl
- * time. Five keeps a 30-brief plan at 150 page fetches spread over its run.
+ * time.
  */
 export const MEASURED_RESULTS = 5
 
@@ -31,53 +30,6 @@ const CRAWL_CONCURRENCY = 3
 
 /** An H2 wording shared by at least this many ranking pages is an expected section. */
 const COMMON_SECTION_MIN_OCCURRENCES = 2
-
-export interface BuildSerpEvidenceOptions extends GetSerpOptions {
-  /** Never measure our own site: it would compare the plan against itself. */
-  excludeHost?: string
-  measuredResults?: number
-}
-
-/**
- * Evidence for one query, or null when the SERP could not be read.
- *
- * Null is a first-class outcome, not an error: the caller plans without SERP
- * evidence exactly as it did before this module existed.
- */
-export async function buildSerpEvidence(
-  query: string,
-  opts: BuildSerpEvidenceOptions = {}
-): Promise<SerpEvidence | null> {
-  const snapshot = await getSerpSnapshot(query, opts)
-  if (!snapshot || snapshot.organic.length === 0) return null
-
-  const measured = Math.min(snapshot.organic.length, opts.measuredResults ?? MEASURED_RESULTS)
-  console.log(`[serp]     ${snapshot.organic.length} resultats — crawl des ${measured} premiers pour les mesurer`)
-
-  const competitors = await measureRankingPages(snapshot, opts)
-
-  return {
-    query: snapshot.query,
-    fetchedAt: snapshot.fetchedAt,
-    competitors,
-    peopleAlsoAsk: snapshot.peopleAlsoAsk,
-    relatedSearches: snapshot.relatedSearches,
-    medianWordCount: median(competitors.map((c) => c.wordCount).filter((n) => n > 0)),
-    commonSections: findCommonSections(competitors),
-    faqShare: competitors.length ? competitors.filter((c) => c.hasFaq).length / competitors.length : 0,
-  }
-}
-
-async function measureRankingPages(
-  snapshot: SerpSnapshot,
-  opts: BuildSerpEvidenceOptions
-): Promise<RankingPageMeasurement[]> {
-  const pages = await crawlRankingPages(snapshot.organic, {
-    excludeHost: opts.excludeHost,
-    limit: opts.measuredResults ?? MEASURED_RESULTS,
-  })
-  return pages.map((page) => page.measurement)
-}
 
 export interface CrawledRankingPage {
   measurement: RankingPageMeasurement

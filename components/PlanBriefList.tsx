@@ -6,14 +6,13 @@
 // Le plan vivait dans un tableau de neuf colonnes avec un champ dans chaque
 // cellule : le titre y était coupé au vingt-cinquième caractère, l'adresse
 // tronquée, et la colonne « Requête » sortait de l'écran. Un brief que
-// l'opérateur ne peut pas LIRE est un brief qu'il ne corrige pas — et c'est à
-// cette étape, avant le premier jeton, que la correction coûte zéro.
+// l'opérateur ne peut pas LIRE est un brief qu'il ne juge pas — et c'est à
+// cette étape, avant le premier jeton, que le refuser coûte zéro.
 //
 // Une ligne par brief, le titre et l'adresse en entier ; le brief ouvert se lit
-// et se corrige dans le panneau de droite (en dessous de la liste sur un
-// téléphone). Les deux écrans qui montrent un plan — le parcours de création
-// et l'onglet Stratégie d'un site — partagent ce composant : seule la façon de
-// juger une adresse leur est propre, et ils la passent en `verdictFor`.
+// dans le panneau de droite (en dessous de la liste sur un téléphone). Rien ne
+// s'y retape : une page part d'un sujet validé (M5b), et c'est là, dans
+// « Mots-clés », qu'on en change.
 //
 // LES MISES À JOUR N'EXISTENT PLUS. Le moteur ne planifie plus la mise à jour
 // de pages existantes (décision du propriétaire, 17/10/2026). Un ancien plan
@@ -23,32 +22,29 @@
 // Aucun texte ne les présente plus comme une option.
 //
 // AUCUNE LOGIQUE DE VERDICT ICI. Le composant ne sait pas ce qu'est une adresse
-// libre : l'écran de création le déduit de l'inventaire, la modale le relit du
-// verdict que le planificateur a enregistré. Le composant affiche, il ne juge
-// pas — deux jugements rendus à deux endroits divergeraient.
+// libre : l'écran relit le verdict que le planificateur a enregistré. Le
+// composant affiche, il ne juge pas.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useId, type ReactNode } from 'react'
-import { CircleCheck, Save, X } from 'lucide-react'
-import { Button, FieldError, FormField, StatusBadge, formatDayLong, formatMetric, formatWeekday, formatDay } from '@/components/ui'
+import { CircleCheck, X } from 'lucide-react'
+import { StatusBadge, formatDayLong, formatMetric, formatWeekday, formatDay } from '@/components/ui'
+import { volumeLabel } from '@/lib/keywords/labels'
 import { pageTypeLabel, type PlanItemBrief } from '@/lib/types'
 
 /** Une couleur et un mot, jamais la couleur seule. */
-export type VerdictTone = 'good' | 'info' | 'warning' | 'critical' | 'muted'
+export type VerdictTone = 'good' | 'info' | 'muted'
 
 /**
  * Ce qu'un écran sait dire d'une adresse proposée.
  *
  * `inline` suit l'adresse dans la liste (« adresse libre ») ; `detail` est la
- * phrase entière sous le champ, celle qui dit ce que la donnée PROUVE.
- * `blocking` marque le champ invalide : c'est l'écran qui décide ce qui
- * interdit de lancer le cycle, pas la liste.
+ * phrase entière dans le panneau, celle qui dit ce que la donnée PROUVE.
  */
 export interface AddressVerdict {
   tone: VerdictTone
   inline: string
-  detail: ReactNode
-  blocking?: boolean
+  detail: string
 }
 
 export type PlanActionKind = 'create' | 'refresh' | 'skip'
@@ -61,9 +57,6 @@ export function planActionKind(item: PlanItemBrief): PlanActionKind {
 /** Ce qu'une ancienne ligne de mise à jour devient, dit en une fois. */
 const LEGACY_REFRESH_NOTE = 'ne sera pas produite'
 
-/** Les trois champs qu'un humain retape à cette étape, et pas un de plus. */
-export type PlanBriefPatch = Partial<Pick<PlanItemBrief, 'proposed_title' | 'proposed_slug' | 'target_keyword'>>
-
 export interface PlanBriefListProps {
   items: PlanItemBrief[]
   selectedId: string | null
@@ -75,14 +68,6 @@ export interface PlanBriefListProps {
    * écartés ne passent pas par ici : leur adresse n'est pas à juger.
    */
   verdictFor: (item: PlanItemBrief) => AddressVerdict | null
-  /** Une annotation sous la requête visée — le badge « mesuré » de la modale. */
-  keywordNote?: (item: PlanItemBrief) => ReactNode
-  /** Titre, adresse et requête modifiables ; `onChange` est alors requis. */
-  editable?: boolean
-  onChange?: (id: string, patch: PlanBriefPatch) => void
-  /** « Enregistrer » dans le panneau : conserve le plan sans lancer le cycle. */
-  onSave?: () => void | Promise<void>
-  saving?: boolean
 }
 
 /**
@@ -90,9 +75,7 @@ export interface PlanBriefListProps {
  *
  * Les plans écrits par le moteur portent toujours un id ; un plan ancien relu
  * depuis la base peut en manquer, et deux lignes sans id se confondraient. Le
- * rang sert alors de repli — ce n'est qu'une clé d'affichage, elle ne remonte
- * jamais dans `onChange`, que seuls les écrans éditables appellent et dont les
- * briefs ont tous un id.
+ * rang sert alors de repli : ce n'est qu'une clé d'affichage.
  */
 function keyOf(item: PlanItemBrief, index: number): string {
   return item.id || `#${index}`
@@ -102,11 +85,9 @@ function displayPath(slug: string): string {
   return `/${slug.replace(/^\/+/, '')}`
 }
 
-export function PlanBriefList({
-  items, selectedId, onSelect, verdictFor, keywordNote, editable = false, onChange, onSave, saving = false,
-}: PlanBriefListProps) {
+export function PlanBriefList({ items, selectedId, onSelect, verdictFor }: PlanBriefListProps) {
   // Trié par date, comme le calendrier qu'il deviendra : l'ordre du planificateur
-  // est déjà chronologique, mais une ligne retouchée ne doit pas le défaire.
+  // est déjà chronologique, mais un sujet remplacé garde la date de son créneau.
   const ordered = items
     .map((item, index) => ({ item, key: keyOf(item, index) }))
     .sort((a, b) => a.item.scheduled_date.localeCompare(b.item.scheduled_date))
@@ -117,7 +98,7 @@ export function PlanBriefList({
     <div className="plan-brief-layout">
       <section className="plan-brief-list" aria-label="Briefs du cycle">
         <div className="plan-brief-list__head">
-          <span className="eyebrow">Un brief par ligne — ouvrir pour lire{editable ? ' et corriger' : ''}</span>
+          <span className="eyebrow">Un brief par ligne — ouvrir pour lire</span>
           <span className="meta">Trié par date</span>
         </div>
 
@@ -142,12 +123,7 @@ export function PlanBriefList({
       <BriefDetail
         row={selected}
         verdict={selected && planActionKind(selected.item) === 'create' ? verdictFor(selected.item) : null}
-        keywordNote={keywordNote}
-        editable={editable}
-        onChange={onChange}
         onClose={() => onSelect(null)}
-        onSave={onSave}
-        saving={saving}
       />
     </div>
   )
@@ -238,13 +214,8 @@ function BriefRow({
 
 // ─── Le panneau ──────────────────────────────────────────────────────────────
 
-/**
- * Le verdict sous le champ : la phrase entière, avec son glyphe quand il est
- * bon. Un verdict critique passe par `FieldError`, la même ligne rouge que tous
- * les champs du dépôt — le rouge n'est jamais le seul porteur du message.
- */
+/** Le verdict sous l'adresse : la phrase entière, avec son glyphe quand il est bon. */
 function VerdictLine({ verdict }: { verdict: AddressVerdict }) {
-  if (verdict.tone === 'critical') return <FieldError>{verdict.detail}</FieldError>
   return (
     <p className={`meta verdict--${verdict.tone} plan-brief__verdict`}>
       {verdict.tone === 'good' && <CircleCheck size={11} aria-hidden="true" />}
@@ -253,7 +224,7 @@ function VerdictLine({ verdict }: { verdict: AddressVerdict }) {
   )
 }
 
-/** Un intitulé et sa valeur en lecture seule — le même étiquetage que les champs. */
+/** Un intitulé et sa valeur — le même étiquetage que les champs. */
 function ReadField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
@@ -272,29 +243,19 @@ function BulletList({ lines }: { lines: string[] }) {
 }
 
 function BriefDetail({
-  row, verdict, keywordNote, editable, onChange, onClose, onSave, saving,
+  row, verdict, onClose,
 }: {
   row: { item: PlanItemBrief; key: string } | null
   verdict: AddressVerdict | null
-  keywordNote?: (item: PlanItemBrief) => ReactNode
-  editable: boolean
-  onChange?: (id: string, patch: PlanBriefPatch) => void
   onClose: () => void
-  onSave?: () => void | Promise<void>
-  saving: boolean
 }) {
-  const uid = useId()
-  const headingId = `${uid}-heading`
-  const titleId = `${uid}-title`
-  const slugId = `${uid}-slug`
-  const slugHintId = `${uid}-slug-hint`
-  const keywordId = `${uid}-keyword`
+  const headingId = `${useId()}-heading`
 
   if (!row) {
     return (
       <aside className="plan-brief-detail" aria-label="Détail du brief">
         <p className="meta plan-brief__flush">
-          Ouvrez un brief dans la liste pour le lire en entier{editable ? ' et le corriger' : ''}.
+          Ouvrez un brief dans la liste pour le lire en entier.
         </p>
       </aside>
     )
@@ -303,11 +264,6 @@ function BriefDetail({
   const { item } = row
   const action = item.action
   const kind = planActionKind(item)
-  // Seule une page à créer se corrige : un sujet écarté ou une ancienne mise à
-  // jour ne produiront rien, il n'y a rien à retaper. Une adresse ne se choisit
-  // que pour une page qui n'existe pas.
-  const canEdit = editable && kind === 'create' && onChange !== undefined
-  const patch = (next: PlanBriefPatch) => onChange?.(item.id, next)
 
   return (
     <aside className="plan-brief-detail" aria-labelledby={headingId}>
@@ -328,20 +284,9 @@ function BriefDetail({
         )}
       </div>
 
-      {canEdit ? (
-        <FormField label="Titre" htmlFor={titleId}>
-          <input
-            id={titleId}
-            className="input"
-            value={item.proposed_title}
-            onChange={(event) => patch({ proposed_title: event.target.value })}
-          />
-        </FormField>
-      ) : (
-        <ReadField label="Titre">
-          <span className={kind !== 'create' ? 'plan-brief-detail__struck' : undefined}>{item.proposed_title || 'Sans titre'}</span>
-        </ReadField>
-      )}
+      <ReadField label="Titre">
+        <span className={kind !== 'create' ? 'plan-brief-detail__struck' : undefined}>{item.proposed_title || 'Sans titre'}</span>
+      </ReadField>
 
       {action?.kind === 'skip' ? (
         <ReadField label="Pourquoi ce sujet est écarté">
@@ -364,18 +309,6 @@ function BriefDetail({
             {action.evidence.length > 0 ? <BulletList lines={action.evidence} /> : <span className="meta">Aucun motif enregistré.</span>}
           </ReadField>
         </>
-      ) : canEdit ? (
-        <FormField label="Adresse" htmlFor={slugId}>
-          <input
-            id={slugId}
-            className="input mono"
-            value={item.proposed_slug}
-            onChange={(event) => patch({ proposed_slug: event.target.value })}
-            aria-invalid={verdict?.blocking || undefined}
-            aria-describedby={verdict ? slugHintId : undefined}
-          />
-          {verdict && <div id={slugHintId}><VerdictLine verdict={verdict} /></div>}
-        </FormField>
       ) : (
         <ReadField label="Adresse">
           <span className="mono">{displayPath(item.proposed_slug)}</span>
@@ -383,22 +316,10 @@ function BriefDetail({
         </ReadField>
       )}
 
-      {canEdit ? (
-        <FormField label="Requête visée" htmlFor={keywordId}>
-          <input
-            id={keywordId}
-            className="input"
-            value={item.target_keyword}
-            onChange={(event) => patch({ target_keyword: event.target.value })}
-          />
-          <KeywordMeta item={item} note={keywordNote?.(item)} />
-        </FormField>
-      ) : (
-        <ReadField label="Requête visée">
-          {item.target_keyword || '—'}
-          <KeywordMeta item={item} note={keywordNote?.(item)} />
-        </ReadField>
-      )}
+      <ReadField label="Requête visée">
+        {item.target_keyword || '—'}
+        <KeywordMeta item={item} />
+      </ReadField>
 
       {kind === 'create' && (
         <>
@@ -452,26 +373,17 @@ function BriefDetail({
           )}
         </>
       )}
-
-      {canEdit && onSave && (
-        <div className="plan-brief-detail__actions">
-          <Button icon={Save} loading={saving} onClick={() => { void onSave() }}>Enregistrer</Button>
-          <span className="meta">
-            Les corrections sont reprises dans la liste au fil de la frappe ; enregistrer les conserve sans lancer le cycle.
-          </span>
-        </div>
-      )}
     </aside>
   )
 }
 
-/** La commune visée et, quand l'écran en a une, la preuve Search Console. */
-function KeywordMeta({ item, note }: { item: PlanItemBrief; note: ReactNode }) {
-  if (!item.target_city && !note) return null
+/** La commune visée, et combien de fois la requête est cherchée : un ancien plan ne le sait pas. */
+function KeywordMeta({ item }: { item: PlanItemBrief }) {
+  if (!item.target_city && !item.search_volume) return null
   return (
     <p className="meta plan-brief__keyword-meta">
       {item.target_city && <span>{item.target_city}</span>}
-      {note}
+      {item.search_volume && <span>{volumeLabel(item.search_volume)}</span>}
     </p>
   )
 }

@@ -10,20 +10,14 @@
 // relire ici, le cacher derrière un bouton « Voir le plan » faisait un clic de
 // trop sur la seule chose que l'onglet sert à montrer.
 //
-// Two things were wrong here and both cost real work.
+// LOOKING AT A PLAN NEVER BUILDS ONE. The button used to call POST, which writes
+// another plan — then confirming it replaces the campaign's planned slots.
+// Reading goes through GET /api/campaigns/:id/plan, which changes nothing; a
+// draft can be confirmed straight from that read.
 //
-// 1. The only way to LOOK at a plan was to build a new one: the button called
-//    POST, which re-reads the SERP, re-calls the model and creates another
-//    cycle plan — then confirming it wipes the campaign's planned slots and
-//    writes them again. Wanting to see the calendar erased it. Reading now goes
-//    through GET /api/campaigns/:id/plan, which returns the active plan and
-//    changes nothing; a draft plan can be confirmed straight from that read.
-//
-// 2. The plan was presented the same way whether it had been built on SERP
-//    that were actually read and Search Console history, or on nothing at all.
-//    A guessed brief that looks measured is worse than no brief. The plan
-//    header states its provenance (./provenance.ts), and says "inconnue" when
-//    it cannot know rather than implying either answer.
+// UN PLAN PART DES SUJETS VALIDÉS (M5b). L'onglet montre donc la file : combien
+// de sujets attendent leur page et, quand il n'y en a plus, où en choisir. Une
+// file vide ne se remplit jamais d'un sujet inventé.
 //
 // PLUS DE MISES À JOUR. Le moteur ne planifie plus la mise à jour de pages
 // existantes. Un ANCIEN plan relu depuis la base peut encore en porter : elles
@@ -31,13 +25,10 @@
 // et aucun texte de cet onglet ne présente plus la mise à jour comme une option.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import {
-  CalendarDays, CheckCircle2, Info, Loader2, Pencil, Plus, RefreshCw, Search, Target, Trash2, TriangleAlert,
-  type LucideIcon,
-} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CalendarDays, CheckCircle2, Loader2, Pencil, Plus, RefreshCw, Target, Trash2 } from 'lucide-react'
 import Link from 'next/link'
-import { Button, EmptyState, Notice, StatusBadge, formatDay, formatMetric, shortenUrl } from '@/components/ui'
+import { Button, EmptyState, Notice, StatusBadge, formatMetric } from '@/components/ui'
 import { PlanBriefList, type AddressVerdict } from '@/components/PlanBriefList'
 import { DeleteCampaignDialog } from '@/app/(dashboard)/strategy/DeleteCampaignDialog'
 import {
@@ -47,21 +38,11 @@ import {
   type PlanPreviewItem,
   type SlugResolutionDto,
 } from '@/lib/types'
-import type { CannibalizedQuery } from '@/lib/google/performance'
+import type { QueueCounts } from '@/lib/keywords/campaign-store'
 import { publicationModeOf, rhythmLabel } from '../campaign-summary'
 import { formatDayLong } from '@/lib/dates'
 import type { OfferProfileDto } from '@/src/core/domain/offer/profile'
 import { isNationalCampaign, targetCommunes } from '@/lib/geo/scope'
-import {
-  UNKNOWN_PROVENANCE,
-  countMeasuredBriefs,
-  gradeOf,
-  readProvenance,
-  type GscProof,
-  type MeasuredQuery,
-  type PlanProvenance,
-  type ProvenanceGrade,
-} from './provenance'
 import { SerpStatusLine } from './SerpStatusLine'
 import '@/app/(dashboard)/strategy/strategy.css'
 
@@ -79,31 +60,25 @@ const PLAN_STATUS_LABELS: Record<string, { label: string; badge: string }> = {
  * Label for the planning button while it runs.
  *
  * Derived from elapsed time rather than from real server progress: the route
- * answers once, at the end. The thresholds follow the actual sequence — five
- * SERP reads spaced ~4s apart plus competitor crawls, then one LLM call — so
- * the label stays honest without a streaming channel.
+ * answers once, at the end. The site is read first, then the briefs are written.
  */
 function planPhase(seconds: number): string {
-  if (seconds < 8) return 'Préparation'
-  if (seconds < 75) return 'Lecture des SERP'
-  return 'Rédaction des briefs'
+  return seconds < 8 ? 'Lecture du site et des sujets' : 'Rédaction des briefs'
 }
+
+const plural = (count: number) => (count > 1 ? 's' : '')
 
 // ─── Vue ─────────────────────────────────────────────────────────────────────
-
-/** Ce que l'onglet sait d'un plan au-delà de la ligne en base. */
-interface PlanContext {
-  provenance: PlanProvenance
-  /** `true` = just generated, not yet confirmed as active work. */
-  preview: boolean
-}
 
 export function StrategyView({ siteId, defaultScheduleTime }: { siteId: string; defaultScheduleTime: string }) {
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
   const [plans, setPlans] = useState<Record<string, CyclePlan | null>>({})
   /** La fiche offre de chaque campagne (M1) : absente de la carte tant qu'elle n'est pas lue. */
   const [offers, setOffers] = useState<Record<string, OfferProfileDto | null>>({})
-  const [contexts, setContexts] = useState<Record<string, PlanContext>>({})
+  /** Les sujets qui attendent, par campagne : absente de la carte tant qu'elle n'est pas lue. */
+  const [queues, setQueues] = useState<Record<string, QueueCounts>>({})
+  /** Combien de jours le calendrier avait, pour un plan qu'on vient d'écrire : la base ne le garde pas. */
+  const [plannedDays, setPlannedDays] = useState<Record<string, number>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   // `calendar` est optionnel : la bannière « Cycle lancé » garde son lien vers
@@ -125,6 +100,7 @@ export function StrategyView({ siteId, defaultScheduleTime }: { siteId: string; 
     if (!res.ok) throw new Error(data.error || `Erreur ${res.status}`)
     const plan = (data.plan ?? null) as CyclePlan | null
     setPlans((prev) => ({ ...prev, [campaignId]: plan }))
+    if (data.queue) setQueues((prev) => ({ ...prev, [campaignId]: data.queue as QueueCounts }))
     return plan
   }, [])
 
@@ -174,10 +150,7 @@ export function StrategyView({ siteId, defaultScheduleTime }: { siteId: string; 
     setElapsed(0)
     setNotice(null)
 
-    // Planning reads the SERP and crawls competitor pages: a minute or more of
-    // silence otherwise, which reads as a freeze. The elapsed counter and the
-    // phase label are client-side guesses at the server's timeline — the server
-    // logs the real one — but they are enough to tell "working" from "stuck".
+    // Writing the briefs takes up to a minute: a silent wait reads as a freeze.
     const startedAt = Date.now()
     const ticker = setInterval(() => setElapsed(Math.round((Date.now() - startedAt) / 1000)), 1000)
 
@@ -195,7 +168,7 @@ export function StrategyView({ siteId, defaultScheduleTime }: { siteId: string; 
 
       const plan = data.plan as CyclePlan
       setPlans((prev) => ({ ...prev, [campaign.id]: plan }))
-      setContexts((prev) => ({ ...prev, [campaign.id]: { provenance: readProvenance(data), preview: true } }))
+      setPlannedDays((prev) => ({ ...prev, [plan.id]: Number(data.days) || 0 }))
     } catch {
       setNotice({ tone: 'critical', message: 'Erreur réseau pendant la planification' })
     } finally {
@@ -216,17 +189,15 @@ export function StrategyView({ siteId, defaultScheduleTime }: { siteId: string; 
         setNotice({ tone: 'critical', message: data.error || 'Confirmation impossible' })
         return
       }
-      const items = Array.isArray(plan.plan_data) ? plan.plan_data : []
+      // Relu : un sujet pris ailleurs entre-temps a quitté le plan au lancement.
+      const started = (await loadPlan(campaign.id).catch(() => null)) ?? plan
+      const pages = Array.isArray(started.plan_data) ? started.plan_data.length : 0
       setNotice({
         tone: 'good',
         title: 'Cycle lancé',
         calendar: true,
-        message: `Cycle lancé : ${items.length} pages sur ${plan.cycle_duration_days} jours.`,
+        message: `Cycle lancé : ${pages} page${plural(pages)} sur ${plan.cycle_duration_days} jours.`,
       })
-      // La provenance mesurée reste affichée : confirmer ne change pas ce sur
-      // quoi le plan a été construit, seulement son statut.
-      setContexts((prev) => (prev[campaign.id] ? { ...prev, [campaign.id]: { ...prev[campaign.id], preview: false } } : prev))
-      await loadPlan(campaign.id).catch(() => null)
     } catch {
       setNotice({ tone: 'critical', message: 'Erreur réseau pendant la confirmation' })
     }
@@ -260,7 +231,7 @@ export function StrategyView({ siteId, defaultScheduleTime }: { siteId: string; 
           icon={Target}
           variant="no-data"
           title="Aucune stratégie pour ce site"
-          description="Une stratégie analyse le site et ses concurrents, puis produit un plan de briefs daté. C’est le point de départ de toute génération."
+          description="Une stratégie dit ce que l’entreprise vend, où et à quel rythme. Vous choisissez ensuite les sujets que ses clients cherchent, et le calendrier en part."
           action={{ label: 'Créer une stratégie', href: `/strategy/new?site=${siteId}`, icon: Plus }}
         />
       )}
@@ -273,7 +244,8 @@ export function StrategyView({ siteId, defaultScheduleTime }: { siteId: string; 
               campaign={campaign}
               plan={plans[campaign.id]}
               offer={offers[campaign.id]}
-              context={contexts[campaign.id] ?? { provenance: UNKNOWN_PROVENANCE, preview: false }}
+              queue={queues[campaign.id]}
+              plannedDays={plannedDays[plans[campaign.id]?.id ?? '']}
               defaultScheduleTime={defaultScheduleTime}
               calendarHref={calendarHref}
               planning={planning === campaign.id}
@@ -308,13 +280,14 @@ export function StrategyView({ siteId, defaultScheduleTime }: { siteId: string; 
 // ─── Une campagne ────────────────────────────────────────────────────────────
 
 function CampaignPanel({
-  campaign, plan, offer, context, defaultScheduleTime, calendarHref, planning, busy, elapsed, onGenerate, onConfirm, onDelete,
+  campaign, plan, offer, queue, plannedDays, defaultScheduleTime, calendarHref, planning, busy, elapsed, onGenerate, onConfirm, onDelete,
 }: {
   campaign: Campaign
   plan: CyclePlan | null | undefined
   /** `undefined` tant qu'elle n'est pas lue, `null` quand la campagne n'en a pas. */
   offer: OfferProfileDto | null | undefined
-  context: PlanContext
+  queue: QueueCounts | undefined
+  plannedDays: number | undefined
   defaultScheduleTime: string
   calendarHref: string
   planning: boolean
@@ -406,7 +379,8 @@ function CampaignPanel({
       <PlanSection
         campaign={campaign}
         plan={plan}
-        context={context}
+        queue={queue}
+        plannedDays={plannedDays}
         calendarHref={calendarHref}
         planning={planning}
         busy={busy}
@@ -429,11 +403,12 @@ function OfferSummary({ offer }: { offer: OfferProfileDto | null }) {
 // ─── Le plan du cycle, à plat ────────────────────────────────────────────────
 
 function PlanSection({
-  campaign, plan, context, calendarHref, planning, busy, elapsed, onGenerate, onConfirm,
+  campaign, plan, queue, plannedDays, calendarHref, planning, busy, elapsed, onGenerate, onConfirm,
 }: {
   campaign: Campaign
   plan: CyclePlan | null | undefined
-  context: PlanContext
+  queue: QueueCounts | undefined
+  plannedDays: number | undefined
   calendarHref: string
   planning: boolean
   busy: boolean
@@ -465,6 +440,7 @@ function PlanSection({
             {planning ? planningLabel : 'Planifier un cycle'}
           </Button>
         </div>
+        <QueueState queue={queue} campaignId={campaign.id} />
       </div>
     )
   }
@@ -474,7 +450,8 @@ function PlanSection({
       key={plan.id}
       campaign={campaign}
       plan={plan}
-      context={context}
+      queue={queue}
+      plannedDays={plannedDays}
       calendarHref={calendarHref}
       planning={planning}
       busy={busy}
@@ -491,11 +468,12 @@ function PlanSection({
  * du plan qu'il remplace.
  */
 function PlanBody({
-  campaign, plan, context, calendarHref, planning, busy, planningLabel, onGenerate, onConfirm,
+  campaign, plan, queue, plannedDays, calendarHref, planning, busy, planningLabel, onGenerate, onConfirm,
 }: {
   campaign: Campaign
   plan: CyclePlan
-  context: PlanContext
+  queue: QueueCounts | undefined
+  plannedDays: number | undefined
   calendarHref: string
   planning: boolean
   busy: boolean
@@ -503,7 +481,6 @@ function PlanBody({
   onGenerate: (days?: number) => void
   onConfirm: (plan: CyclePlan) => Promise<void>
 }) {
-  const { provenance } = context
   const items = useMemo(() => (Array.isArray(plan.plan_data) ? plan.plan_data : []), [plan])
   const [days, setDays] = useState(plan.cycle_duration_days || campaign.cycle_duration_days || 14)
   const [confirming, setConfirming] = useState(false)
@@ -519,16 +496,9 @@ function PlanBody({
   const groups = useMemo(() => groupByAction(items), [items])
   const hasVerdicts = useMemo(() => items.some((item) => item.action !== undefined), [items])
 
-  // A brief is backed by Search Console when it links to a page the data showed
-  // ranking 5-20. That is a join on two real values, not a guess at intent.
-  const measuredByUrl = useMemo(() => {
-    const map = new Map<string, MeasuredQuery>()
-    for (const entry of provenance.gsc?.strikingDistance ?? []) map.set(entry.pageUrl, entry)
-    return map
-  }, [provenance])
-
   const status = PLAN_STATUS_LABELS[plan.status] ?? { label: plan.status, badge: 'badge badge-muted' }
-  const confirmable = plan.status === 'draft' || context.preview
+  const confirmable = plan.status === 'draft'
+  const emptyDays = Math.max(0, (plannedDays ?? 0) - items.length)
   const running = plan.status === 'executing' || plan.status === 'confirmed'
 
   return (
@@ -582,7 +552,7 @@ function PlanBody({
                 loading={planning}
                 disabled={busy && !planning}
                 onClick={() => onGenerate(days)}
-                title="Construit un NOUVEAU plan : nouvelle lecture des SERP, nouveaux briefs."
+                title="Écrit un nouveau plan à partir des sujets validés."
               >
                 {planning ? planningLabel : 'Régénérer'}
               </Button>
@@ -611,7 +581,7 @@ function PlanBody({
                 loading={planning}
                 disabled={busy && !planning}
                 onClick={() => onGenerate()}
-                title="Construit un NOUVEAU plan : nouvelle lecture des SERP, nouveaux briefs."
+                title="Écrit un nouveau plan à partir des sujets validés."
               >
                 {planning ? planningLabel : 'Régénérer un plan'}
               </Button>
@@ -626,7 +596,16 @@ function PlanBody({
           : 'Confirmer remplace les créneaux encore planifiés de cette campagne. Les pages déjà générées ou publiées ne bougent pas.'}
       </p>
 
-      <ProvenancePanel provenance={provenance} items={items} />
+      <QueueState queue={queue} campaignId={campaign.id} />
+      {emptyDays > 0 && (
+        <Notice
+          inline
+          tone="warning"
+          title={`${items.length} page${plural(items.length)} pour ${plannedDays} jours de publication`}
+          body={`Il manque ${emptyDays} sujet${plural(emptyDays)} validé${plural(emptyDays)} pour remplir ce cycle : ${emptyDays > 1 ? 'ces jours resteront vides' : 'ce jour restera vide'}.`}
+        />
+      )}
+      <SerpStatusLine />
 
       <PlanLede groups={groups} hasVerdicts={hasVerdicts} />
 
@@ -639,20 +618,6 @@ function PlanBody({
         selectedId={selectedId}
         onSelect={setSelectedId}
         verdictFor={storedAddressVerdict}
-        keywordNote={(item) => {
-          const measured = (item.internal_link_targets ?? [])
-            .map((target) => measuredByUrl.get(target))
-            .find(Boolean)
-          if (!measured) return null
-          return (
-            <span
-              className="badge badge-success"
-              title={`Search Console : "${measured.query}" en position ${measured.position.toFixed(1)}, ${measured.impressions} impressions sur ${measured.pageUrl}`}
-            >
-              mesuré
-            </span>
-          )
-        }}
       />
     </div>
   )
@@ -757,219 +722,34 @@ function storedAddressVerdict(item: PlanPreviewItem): AddressVerdict | null {
   return { tone: 'muted', inline: 'adresse non vérifiée', detail: slug.reason }
 }
 
-// ─── Provenance panel ────────────────────────────────────────────────────────
+// ─── La file des sujets ──────────────────────────────────────────────────────
 
-/** The colour of each grade lives in strategy.css (`.provenance--<grade>`). */
-const GRADE_META: Record<ProvenanceGrade, { title: string; badge: string; icon: LucideIcon }> = {
-  measured: { title: 'Plan mesuré', badge: 'badge badge-success', icon: CheckCircle2 },
-  partial: { title: 'Plan partiellement mesuré', badge: 'badge badge-warning', icon: TriangleAlert },
-  blind: { title: 'Plan construit à l’aveugle', badge: 'badge badge-danger', icon: TriangleAlert },
-  unknown: { title: 'Origine des mesures inconnue', badge: 'badge badge-muted', icon: Info },
-}
+/** Ce qui attend derrière le plan, et le chemin pour en ajouter (PLAN-4). */
+function QueueState({ queue, campaignId }: { queue: QueueCounts | undefined; campaignId: string }) {
+  if (!queue) return null
+  const href = `/strategy/${campaignId}/mots-cles`
+  const { validated, proposed } = queue
 
-function ProvenancePanel({ provenance, items }: { provenance: PlanProvenance; items: PlanPreviewItem[] }) {
-  const grade = gradeOf(provenance)
-  const meta = GRADE_META[grade]
-  const Icon = meta.icon
-  const usableSerp = provenance.serp.filter((proof) => proof.competitors > 0)
-  // Seules comptent les phrases qui portent un CHIFFRE Search Console, jamais
-  // celles qui disent qu'il n'y en avait pas (./provenance.ts).
-  const cited = countMeasuredBriefs(items)
-
+  if (validated > 0) {
+    return (
+      <p className="meta">
+        <span className="num">{validated}</span> sujet{plural(validated)} validé{plural(validated)} attend{validated > 1 ? 'ent leur' : ' son'}
+        {' '}jour au calendrier. <Link href={href} className="btn-link">Voir les sujets</Link>
+      </p>
+    )
+  }
   return (
-    <div className={`inset provenance provenance--${grade}`}>
-      <div className="provenance__head">
-        <Icon size={16} className="provenance__icon" aria-hidden="true" />
-        <strong className="provenance__title">{meta.title}</strong>
-        <span className={meta.badge}>{grade === 'unknown' ? 'non enregistrée' : grade === 'blind' ? 'aucune mesure' : 'sources ci-dessous'}</span>
-      </div>
-
-      {grade === 'unknown' && (
-        <>
-          <p className="meta">
-            Ce plan a été relu depuis la base. Elle conserve les briefs, pas les preuves qui ont servi à les écrire :
-            impossible de dire ici s’il a été construit sur des SERP réellement lues ou à l’aveugle. Régénérer un plan
-            affiche ses sources.
-          </p>
-          <p className="meta">
-            {cited > 0
-              ? `Seule trace conservée : ${cited} brief${cited > 1 ? 's' : ''} sur ${items.length} cite${cited > 1 ? 'nt' : ''} une mesure Search Console chiffrée (position, impressions, clics ou CTR).`
-              : `Aucun des ${items.length} briefs ne cite de mesure Search Console chiffrée : rien dans ce plan ne prouve qu’il ait été construit sur des données.`}
-          </p>
-        </>
-      )}
-
-      {grade === 'blind' && (
-        <p className="meta">
-          Aucune SERP n’a pu être lue et le site n’a aucun historique Search Console exploitable. Les longueurs, les
-          intentions et les trames de ce plan sont des propositions du modèle, <strong>pas des mesures</strong> — à
-          traiter comme des hypothèses.
-        </p>
-      )}
-
-      {provenance.reported && (
-        <div className="provenance__sources">
-          <SourceBlock
-            icon={Search}
-            title="SERP lues"
-            measured={usableSerp.length > 0}
-            empty="Aucune SERP exploitable : les longueurs cibles ne sont calées sur rien d’observé."
-          >
-            {usableSerp.map((proof) => (
-              <li key={proof.query} className="source-block__item">
-                <span className="query-quote">« {proof.query} »</span> —{' '}
-                {proof.competitors} concurrent{proof.competitors > 1 ? 's' : ''} mesuré{proof.competitors > 1 ? 's' : ''}
-                {proof.medianWordCount ? `, médiane ${formatMetric(proof.medianWordCount, 'number')} mots` : ''}
-                {proof.commonSections ? `, ${proof.commonSections} sections communes` : ''}
-                {proof.peopleAlsoAsk ? `, ${proof.peopleAlsoAsk} questions PAA` : ''}
-                {proof.fetchedAt ? ` (lue le ${formatDay(proof.fetchedAt.slice(0, 10))})` : ''}
-              </li>
-            ))}
-          </SourceBlock>
-
-          <SourceBlock
-            icon={CalendarDays}
-            title="Search Console"
-            measured={provenance.gsc !== null}
-            empty="Aucun historique exploitable : le plan ne tient compte d’aucun résultat déjà obtenu."
-          >
-            {provenance.gsc && (
-              <>
-                <li>
-                  Fenêtre {provenance.gsc.windowStart ? formatDay(provenance.gsc.windowStart) : '?'} →{' '}
-                  {provenance.gsc.windowEnd ? formatDay(provenance.gsc.windowEnd) : '?'}
-                </li>
-                <li>{provenance.gsc.strikingDistance.length} requêtes en position 5-20 exploitables</li>
-                <li>{provenance.gsc.lowCtrPages} pages vues sans clic · {provenance.gsc.deadPages} sujets sans demande</li>
-                {provenance.gsc.emergingQueries > 0 && (
-                  <li>
-                    {provenance.gsc.emergingQueries} requête{provenance.gsc.emergingQueries > 1 ? 's' : ''} où le site est vu
-                    sans page dédiée, proposée{provenance.gsc.emergingQueries > 1 ? 's' : ''} comme sujets
-                  </li>
-                )}
-              </>
-            )}
-          </SourceBlock>
-
-          <SourceBlock
-            icon={Search}
-            title="Suggestions Google / Bing"
-            measured={provenance.suggestions.length > 0}
-            empty="Aucune barre de recherche n’a répondu : les mots-clés n’ont pas été confrontés à ce que les gens tapent."
-          >
-            {provenance.suggestions.map((proof) => (
-              <li key={proof.query} className="source-block__item">
-                <span className="query-quote">« {proof.query} »</span> —{' '}
-                {[...proof.google, ...proof.bing.filter((line) => !proof.google.includes(line))].slice(0, 4).join(' · ')}
-              </li>
-            ))}
-          </SourceBlock>
-        </div>
-      )}
-
-      {provenance.reported && <CannibalizationBlock gsc={provenance.gsc} />}
-
-      <SerpStatusLine />
-    </div>
-  )
-}
-
-/**
- * Les requêtes que deux pages du site se disputent — TROIS ÉTATS, TROIS PHRASES.
- *
- * Le compteur qui vivait ici valait 0 dans deux situations opposées : « aucun
- * conflit » et « Search Console n'est pas connectée, donc on n'en sait rien ».
- * Un zéro qui rassure sur ce qui n'a pas été mesuré est pire que pas de chiffre
- * du tout.
- *
- * AUCUN BOUTON sur les pages perdantes, et ce n'est pas un oubli : le moteur ne
- * supprime, ne fusionne et ne redirige aucune page. Un bouton « Fusionner » ici
- * promettrait une opération qui n'existe nulle part dans ce dépôt.
- */
-function CannibalizationBlock({ gsc }: { gsc: GscProof | null }) {
-  return (
-    <div>
-      <div className="conflicts__title">
-        Requêtes que deux pages du site se disputent
-      </div>
-
-      {gsc === null ? (
-        <p className="meta">
-          Search Console n’est pas connectée&nbsp;: impossible de dire si deux pages du site se disputent une
-          requête.
-        </p>
-      ) : gsc.cannibalized.length === 0 ? (
-        <p className="meta">Aucune requête disputée sur les 28 derniers jours.</p>
-      ) : (
-        <>
-          <ul className="conflicts__list">
-            {gsc.cannibalized.map((conflict) => (
-              <li key={conflict.query}>
-                <ConflictLine conflict={conflict} />
-              </li>
-            ))}
-          </ul>
-          <p className="meta conflicts__note">
-            Le moteur ne supprime, ne fusionne et ne redirige aucune page. Ces conflits sont signalés pour que
-            vous décidiez.
-          </p>
-        </>
-      )}
-    </div>
-  )
-}
-
-/** Un couple requête/pages : qui tient la place, et qui la lui dispute. */
-function ConflictLine({ conflict }: { conflict: CannibalizedQuery }) {
-  const winner = conflict.pages.find((page) => page.pageUrl === conflict.winner)
-  const rivals = conflict.losers.length
-
-  return (
-    <div>
-      <div className="conflict__line">
-        <span className="query-quote">«&nbsp;{conflict.query}&nbsp;»</span> —{' '}
-        <a href={conflict.winner} target="_blank" rel="noopener noreferrer" className="btn-link" title={conflict.winner}>
-          {shortenUrl(conflict.winner)}
-        </a>{' '}
-        tient la place
-        {winner ? ` (position ${formatMetric(winner.position, 'position')}, ${winner.clicks} clic${winner.clicks > 1 ? 's' : ''})` : ''}.{' '}
-        {rivals === 0
-          ? 'Aucune autre page du site ne vise cette requête.'
-          : `${rivals} autre${rivals > 1 ? 's' : ''} page${rivals > 1 ? 's' : ''} du site vise${rivals > 1 ? 'nt' : ''} la même requête.`}
-      </div>
-      {conflict.losers.length > 0 && (
-        <ul className="meta conflict__losers">
-          {conflict.losers.map((url) => (
-            <li key={url} className="truncate" title={url}>{shortenUrl(url)}</li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
-
-function SourceBlock({
-  icon: Icon, title, measured, empty, children,
-}: {
-  icon: LucideIcon
-  title: string
-  measured: boolean
-  empty: string
-  children: ReactNode
-}) {
-  return (
-    <div>
-      <div className="source-block__head">
-        <Icon size={13} color="var(--ink-muted)" aria-hidden="true" />
-        <span className="source-block__title">{title}</span>
-        <span className={measured ? 'badge badge-success' : 'badge badge-warning'}>
-          {measured ? 'mesuré' : 'non mesuré'}
-        </span>
-      </div>
-      {measured
-        ? <ul className="meta source-block__list">{children}</ul>
-        : <p className="meta">{empty}</p>}
-    </div>
+    <Notice
+      inline
+      tone="warning"
+      title="Aucun sujet validé en attente"
+      body={
+        proposed > 0
+          ? `Le prochain cycle attendra votre choix : ${proposed} sujet${plural(proposed)} proposé${plural(proposed)} à valider ou à écarter.`
+          : 'Le prochain cycle attendra : relancez la recherche de mots-clés, puis validez des sujets.'
+      }
+      action={{ label: proposed > 0 ? 'Choisir les sujets' : 'Chercher des sujets', href }}
+    />
   )
 }
 
