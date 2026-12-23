@@ -433,15 +433,18 @@ Les valeurs sont des constantes nommées du domaine, modifiables en une ligne.
   client et une relance (IA-5) : un seul endroit, toujours sur ce qui va être écrit.
 - **Sur quoi** : le `target_keyword` du brief, avec la ville **de la page** quand la campagne est locale et que le
   mot-clé ne la contient pas. Même règle que `rootQueries`, mais avec la ville de la page et non la première commune.
-- **Ce qui est lu** : une recherche Google et une recherche Bing (SerpApi, payantes) ; les suggestions de Google et
+- **Ce qui est lu** : une recherche Google (SerpApi, payante), et une recherche Bing **seulement si Google n'a pas
+  répondu** (depuis le 23/12 : Bing ne rendait ni question ni recherche associée) ; les suggestions de Google et
   Bing (gratuites) ; les 5 premiers résultats Google hors site du client, explorés comme aujourd'hui
   (`buildSerpEvidence`). Cache de 7 jours par requête, langue et moteur.
 - **Ce qui entre dans la consigne**, plafonné par des constantes nommées : jusqu'à **6 questions** (Google d'abord,
   puis Bing, dédoublonnées sans casse ni accents), **8 recherches associées**, **15 termes** de vocabulaire,
-  **8 suggestions**. Une question qui nomme une autre commune de la campagne est retirée avant la consigne.
+  **8 suggestions**. Une question qui nomme une autre commune de la campagne est retirée avant la consigne ; depuis le
+  23/12, celles qui ne concernent ni la page ni l'offre aussi (`lib/serp/question-filter.ts`, constat L12d) : la fiche
+  les garde avec leur motif, et la couverture ne les compte pas.
 - **Quand la lecture échoue** (clé absente, quota épuisé, panne, réponse vide) : la page s'écrit comme aujourd'hui,
   sans bloc ni contrôle de couverture, et la fiche porte la cause, que l'écran montre. **Une page n'est jamais bloquée
-  parce que Google ou Bing n'ont pas répondu.** Google répond et Bing non : la fiche se fait avec Google seul.
+  parce que Google ou Bing n'ont pas répondu.**
 - **Où elle vit** : `generations.page_payload.searchResearch` (JSON). La page garde la preuve de ce qu'on lui a
   demandé, et l'écran la lit sans nouvelle lecture.
 

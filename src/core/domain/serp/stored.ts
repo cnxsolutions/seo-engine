@@ -11,13 +11,15 @@
 // qu'elles ne reconnaissent pas plutôt que de le transmettre à l'écran.
 
 import type { CheckedQuestion, CoverageCheck, CoverageMode, MissingCause } from './coverage'
-import type {
-  CompetitorReading,
-  EngineReading,
-  ResearchFailure,
-  ResearchQuestion,
-  SearchEngine,
-  SearchResearch,
+import {
+  SET_ASIDE_REASONS,
+  type CompetitorReading,
+  type EngineReading,
+  type ResearchFailure,
+  type ResearchQuestion,
+  type SearchEngine,
+  type SearchResearch,
+  type SetAsideQuestion,
 } from './research'
 
 type Raw = Record<string, unknown>
@@ -39,6 +41,7 @@ export function parseStoredResearch(raw: unknown): SearchResearch | null {
     competitors: list(value.competitors, competitor),
     medianWordCount: count(value.medianWordCount),
     questions: list(value.questions, question),
+    ...(Array.isArray(value.setAside) ? { setAside: list(value.setAside, setAsideQuestion) } : {}),
     relatedSearches: texts(value.relatedSearches),
     suggestions: texts(value.suggestions),
     vocabulary: texts(value.vocabulary),
@@ -100,6 +103,12 @@ function question(entry: Raw): ResearchQuestion | null {
   const value = text(entry.text)
   const engine = searchEngine(entry.engine)
   return value && engine ? { text: value, engine } : null
+}
+
+function setAsideQuestion(entry: Raw): SetAsideQuestion | null {
+  const asked = question(entry)
+  const reason = SET_ASIDE_REASONS.find((known) => known === entry.reason)
+  return asked && reason ? { ...asked, reason } : null
 }
 
 function failure(entry: Raw): ResearchFailure | null {

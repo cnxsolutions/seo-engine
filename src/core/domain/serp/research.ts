@@ -19,6 +19,8 @@ export type SearchEngine = 'google' | 'bing'
  */
 export const RESEARCH_LIMITS = {
   questions: 6,
+  /** Lues avant le tri (`lib/serp/question-filter.ts`) : une écartée laisse sa place à la suivante. */
+  questionPool: 12,
   relatedSearches: 8,
   vocabulary: 15,
   suggestions: 8,
@@ -40,6 +42,13 @@ export interface EngineReading {
 export interface ResearchQuestion {
   text: string
   engine: SearchEngine
+}
+
+/** Pourquoi une question posée n'arrive pas au rédacteur (R7). */
+export const SET_ASIDE_REASONS = ['hors-sujet', 'hors-offre', 'marque'] as const
+
+export interface SetAsideQuestion extends ResearchQuestion {
+  reason: (typeof SET_ASIDE_REASONS)[number]
 }
 
 /** Une source qui n'a pas répondu, et pourquoi — l'écran et le journal le disent. */
@@ -71,6 +80,8 @@ export interface SearchResearch {
   medianWordCount: number | null
   /** Ce que reçoit le rédacteur, plafonné par RESEARCH_LIMITS. */
   questions: ResearchQuestion[]
+  /** Posées, mais sans rapport avec la page ou l'offre (R7). Absentes d'une fiche lue avant M5. */
+  setAside?: SetAsideQuestion[]
   relatedSearches: string[]
   suggestions: string[]
   vocabulary: string[]
