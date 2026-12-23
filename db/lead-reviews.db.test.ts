@@ -101,7 +101,7 @@ beforeAll(async () => {
     const domain = entry.lead === 'none' ? null : D(`site-${entry.siren}`)
     if (domain) {
       await saveCandidateDomains([{ domain, siren: entry.siren, dns: 'web' }])
-      await saveReadings([{ domain, siteClass: entry.lead === 'none' ? null : entry.lead, siteUrl: `https://${domain}/`, sirensFound: [], email: null, emailPage: null, nameSeen: true }])
+      await saveReadings([{ domain, siteClass: entry.lead === 'none' ? null : entry.lead, siteUrl: `https://${domain}/`, sirensFound: [], email: null, emailPage: null, nameSeen: true, addressSeen: true }])
     }
     await db.query(
       `insert into public.leads (siren, domain, match, site_class, score, contact_from, contact_until)
@@ -161,7 +161,7 @@ describe('la revue d un lot', () => {
       { domain: D('mail-seulement'), siren: owner, dns: 'mail' },
       { domain: D('vrai-site'), siren: owner, dns: 'web' },
     ])
-    await saveReadings([{ domain: D('vrai-site'), siteClass: 'correct', siteUrl: `https://${D('vrai-site')}/`, sirensFound: [], email: null, emailPage: null, nameSeen: false }])
+    await saveReadings([{ domain: D('vrai-site'), siteClass: 'correct', siteUrl: `https://${D('vrai-site')}/`, sirensFound: [], email: null, emailPage: null, nameSeen: false, addressSeen: false }])
 
     expect(await markCompaniesReviewed([owner], TODAY)).toBe(1)
     expect((await domainRow(D(`site-${owner}`))).read).toBe(false)

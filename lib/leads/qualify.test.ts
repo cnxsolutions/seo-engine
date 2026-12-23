@@ -14,7 +14,7 @@ interface Stub extends QualifyDeps {
   afters: Array<string | null>
 }
 
-const nothing: SiteReading = { siteClass: 'aucun', siteUrl: null, sirensFound: [], email: null, nameSeen: null }
+const nothing: SiteReading = { siteClass: 'aucun', siteUrl: null, sirensFound: [], email: null, nameSeen: null, addressSeen: null }
 
 function owned(domain: string, overrides: Partial<OwnedReading> = {}): OwnedReading {
   return {
@@ -29,6 +29,7 @@ function owned(domain: string, overrides: Partial<OwnedReading> = {}): OwnedRead
     email: null,
     emailPage: null,
     nameSeen: null,
+    addressSeen: null,
     ...overrides,
   }
 }
@@ -80,14 +81,14 @@ describe('qualifyProspects — l interrupteur', () => {
 
 describe('qualifyProspects — la lecture des sites', () => {
   const domains: UnreadDomain[] = [
-    { domain: 'plomberie-dulac.fr', company: { name: 'PLOMBERIE DULAC', city: 'TROYES' } },
+    { domain: 'plomberie-dulac.fr', company: { name: 'PLOMBERIE DULAC', street: '12 RUE DU MOULIN', postalCode: '10000', city: 'TROYES' } },
     { domain: 'nouveau-sans-siren.fr', company: null },
     { domain: 'nouveau-avec-siren.fr', company: null },
   ]
   const readings: Record<string, SiteReading> = {
-    'plomberie-dulac.fr': { siteClass: 'correct', siteUrl: 'https://plomberie-dulac.fr/', sirensFound: [A], email: { email: 'contact@plomberie-dulac.fr', page: 'https://plomberie-dulac.fr/mentions-legales' }, nameSeen: true },
-    'nouveau-sans-siren.fr': { siteClass: 'faible', siteUrl: 'https://nouveau-sans-siren.fr/', sirensFound: [], email: { email: 'jean@nouveau-sans-siren.fr', page: 'https://nouveau-sans-siren.fr/' }, nameSeen: null },
-    'nouveau-avec-siren.fr': { siteClass: null, siteUrl: null, sirensFound: [B], email: { email: 'contact@nouveau-avec-siren.fr', page: 'https://nouveau-avec-siren.fr/contact' }, nameSeen: null },
+    'plomberie-dulac.fr': { siteClass: 'correct', siteUrl: 'https://plomberie-dulac.fr/', sirensFound: [A], email: { email: 'contact@plomberie-dulac.fr', page: 'https://plomberie-dulac.fr/mentions-legales' }, nameSeen: true, addressSeen: true },
+    'nouveau-sans-siren.fr': { siteClass: 'faible', siteUrl: 'https://nouveau-sans-siren.fr/', sirensFound: [], email: { email: 'jean@nouveau-sans-siren.fr', page: 'https://nouveau-sans-siren.fr/' }, nameSeen: null, addressSeen: null },
+    'nouveau-avec-siren.fr': { siteClass: null, siteUrl: null, sirensFound: [B], email: { email: 'contact@nouveau-avec-siren.fr', page: 'https://nouveau-avec-siren.fr/contact' }, nameSeen: null, addressSeen: null },
   }
 
   it('lit au plus le plafond de la nuit, enregistre chaque lecture et compte les classes', async () => {
@@ -114,7 +115,12 @@ describe('qualifyProspects — la lecture des sites', () => {
     const s = stub({ unreadDomains: async () => domains, readSite: async (domain) => readings[domain] })
     await qualifyProspects(s)
     const byDomain = new Map(s.saved.flat().map((entry) => [entry.domain, entry]))
-    expect(byDomain.get('plomberie-dulac.fr')).toMatchObject({ email: 'contact@plomberie-dulac.fr', emailPage: 'https://plomberie-dulac.fr/mentions-legales' })
+    expect(byDomain.get('plomberie-dulac.fr')).toMatchObject({
+      email: 'contact@plomberie-dulac.fr',
+      emailPage: 'https://plomberie-dulac.fr/mentions-legales',
+      nameSeen: true,
+      addressSeen: true,
+    })
     expect(byDomain.get('nouveau-sans-siren.fr')).toMatchObject({ email: null, emailPage: null })
     expect(byDomain.get('nouveau-avec-siren.fr')).toMatchObject({ email: 'contact@nouveau-avec-siren.fr', sirensFound: [B] })
   })

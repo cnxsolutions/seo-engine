@@ -27,6 +27,7 @@ function reading(domain: string, overrides: Partial<DomainReading> = {}): Domain
     email: null,
     emailPage: null,
     nameSeen: false,
+    addressSeen: false,
     ...overrides,
   }
 }
@@ -39,13 +40,19 @@ describe('matchOf — a qui est ce domaine (R5)', () => {
   })
 
   it('le SIREN d une autre entreprise : ce site n est pas le sien, meme avec son nom', () => {
-    expect(matchOf(SIREN, '2026-12-10', reading('a.fr', { sirensFound: [OTHER], nameSeen: true }))).toBeNull()
+    expect(matchOf(SIREN, '2026-12-10', reading('a.fr', { sirensFound: [OTHER], nameSeen: true, addressSeen: true }))).toBeNull()
   })
 
-  it('le nom et la ville, ou un depot AFNIC a moins d un mois de la creation, sont des indices', () => {
-    expect(matchOf(SIREN, '2026-12-10', reading('a.fr', { nameSeen: true }))).toBe('indice')
+  it('le nom et l adresse du siege, ou un depot AFNIC a moins d un mois de la creation, sont des indices', () => {
+    expect(matchOf(SIREN, '2026-12-10', reading('a.fr', { nameSeen: true, addressSeen: true }))).toBe('indice')
     expect(matchOf(SIREN, '2026-12-10', reading('a.fr', { registeredOn: '2026-11-15' }))).toBe('indice')
     expect(matchOf(SIREN, '2026-12-10', reading('a.fr', { registeredOn: '2027-01-09' }))).toBe('indice')
+  })
+
+  it('le nom sans l adresse du siege : le site d un homonyme ou d une marque, pas le sien', () => {
+    expect(matchOf(SIREN, '2026-12-10', reading('a.fr', { nameSeen: true }))).toBeNull()
+    expect(matchOf(SIREN, '2026-12-10', reading('a.fr', { nameSeen: true, addressSeen: null }))).toBeNull()
+    expect(matchOf(SIREN, '2026-12-10', reading('a.fr', { addressSeen: true }))).toBeNull()
   })
 
   it('rien de tout cela : pas le sien', () => {
@@ -59,7 +66,7 @@ describe('qualify — un prospect par entreprise', () => {
     const result = qualify(
       company,
       [
-        reading('indice.fr', { nameSeen: true, email: 'contact@indice.fr', emailPage: 'https://indice.fr/contact' }),
+        reading('indice.fr', { nameSeen: true, addressSeen: true, email: 'contact@indice.fr', emailPage: 'https://indice.fr/contact' }),
         reading('preuve.com', { sirensFound: [SIREN] }),
         reading('preuve.fr', { sirensFound: [SIREN], email: 'contact@preuve.fr', emailPage: 'https://preuve.fr/mentions-legales' }),
       ],
@@ -76,13 +83,18 @@ describe('qualify — un prospect par entreprise', () => {
     expect(result).toMatchObject({ status: 'prospect', prospect: { domain: null, match: null, siteClass: 'aucun', email: null } })
   })
 
+  it('le site d une marque du meme nom ne devient pas le sien, et son adresse n est pas retenue', () => {
+    const result = qualify(company, [reading('marque.com', { siteClass: 'correct', nameSeen: true, email: 'contact@marque.com', emailPage: 'https://marque.com/' })], options)
+    expect(result).toMatchObject({ prospect: { domain: null, match: null, email: null, emailPage: null } })
+  })
+
   it('un domaine sans adresse web : le domaine est le sien, le site n existe pas', () => {
     const result = qualify(company, [reading('depose.fr', { dns: 'mail', siteClass: null, readAt: null, registeredOn: '2026-12-09' })], options)
     expect(result).toMatchObject({ prospect: { domain: 'depose.fr', match: 'indice', siteClass: 'aucun' } })
   })
 
   it('un site ferme aux robots garde une classe inconnue', () => {
-    const result = qualify(company, [reading('ferme.fr', { siteClass: null, nameSeen: true })], options)
+    const result = qualify(company, [reading('ferme.fr', { siteClass: null, registeredOn: '2026-12-09' })], options)
     expect(result).toMatchObject({ prospect: { domain: 'ferme.fr', siteClass: null } })
   })
 

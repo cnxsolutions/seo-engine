@@ -22,7 +22,7 @@
 import { extractUrlsFromSitemap, isSameSite, parsePage } from '@/lib/analyzer/crawler'
 import type { SiteObservation } from '@/src/core/domain/leads/audit'
 import { guardedFetch, type GuardedFetchOptions, type GuardedResponse } from '@/src/adapters/infrastructure/http/guarded-fetch'
-import { nameAppearsIn } from '@/src/core/domain/leads/domains'
+import { addressAppearsIn, nameAppearsIn } from '@/src/core/domain/leads/domains'
 import { robotsAllows, robotsRules, type RobotsRule } from '@/src/core/domain/leads/robots'
 import {
   classifySite,
@@ -58,6 +58,14 @@ const MARKETPLACES = [
 ]
 const SOCIAL_PAGES = ['facebook.com', 'fb.com', 'instagram.com', 'linkedin.com', 'x.com', 'twitter.com', 'tiktok.com', 'youtube.com', 'pagesjaunes.fr', 'linktr.ee']
 
+/** The company a domain was tried for: what its site is searched for. */
+export interface SoughtCompany {
+  name: string
+  street: string | null
+  postalCode: string | null
+  city: string | null
+}
+
 export interface SiteReading {
   /** Null: robots.txt closed the home to us. */
   siteClass: SiteClass | null
@@ -67,6 +75,8 @@ export interface SiteReading {
   email: FoundEmail | null
   /** The company's name and town were on the pages read — only when a company was given. */
   nameSeen: boolean | null
+  /** The address of its head office was on the pages read — only when a company was given. */
+  addressSeen: boolean | null
 }
 
 export interface SiteReaderDeps {
@@ -79,11 +89,11 @@ const defaultDeps: SiteReaderDeps = {
   now: () => Date.now(),
 }
 
-const NOTHING: SiteReading = { siteClass: 'aucun', siteUrl: null, sirensFound: [], email: null, nameSeen: null }
+const NOTHING: SiteReading = { siteClass: 'aucun', siteUrl: null, sirensFound: [], email: null, nameSeen: null, addressSeen: null }
 
 export async function readSite(
   domain: string,
-  company: { name: string; city: string | null } | null,
+  company: SoughtCompany | null,
   deps: SiteReaderDeps = defaultDeps,
 ): Promise<SiteReading> {
   const started = deps.now()
@@ -144,12 +154,14 @@ export async function readSite(
     }
   }
 
+  const text = texts.join(' ')
   return {
     siteClass,
     siteUrl: home.url,
     sirensFound: [...sirens],
     email: pickEmail(emails),
-    nameSeen: company ? nameAppearsIn(texts.join(' '), company.name, company.city) : null,
+    nameSeen: company ? nameAppearsIn(text, company.name, company.city) : null,
+    addressSeen: company ? addressAppearsIn(text, company) : null,
   }
 }
 

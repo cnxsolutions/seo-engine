@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 555 tests (216 fichiers), tous verts
+npm test             # Vitest          — 2 583 tests (216 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -114,7 +114,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `045`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `046`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`). Une
@@ -250,7 +250,8 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
 - **Les domaines** (P2, `lib/leads/collect-domains.ts`) suivent, dans le meme
   passage : la liste AFNIC des .fr de la veille, et les domaines que le nom de
   chaque entreprise gardee suggere, tous verifies dans le DNS. Un domaine
-  candidat n'est qu'un indice : seul le SIREN lu sur le site prouve (R5, P3).
+  candidat n'est rien tant que son site n'a pas ete lu : le SIREN prouve, le nom
+  avec l'adresse du siege n'est qu'un indice, le nom seul ne dit rien (R5, P8b).
 - **La qualification** (P3, `lib/leads/qualify.ts`) tourne chaque nuit a 1 h 30,
   sous le meme interrupteur : elle lit les sites trouves (`CNXBot`, robots.txt
   respecte, accueil et trois pages au plus, toujours par la garde reseau), les

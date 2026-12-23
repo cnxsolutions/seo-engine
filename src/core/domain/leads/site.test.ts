@@ -21,12 +21,16 @@ describe('findSirens — la preuve (R5)', () => {
     ['Immatriculée sous le numéro 912-345-675', '912345675'],
     ['N° TVA intracommunautaire : FR 12 912345675', '912345675'],
     ['TVA FR12912345675', '912345675'],
+    ['SAS au capital de 1 000 euros, 912 345 675 RCS Troyes', '912345675'],
+    ['912 345 675 – R.C.S. Troyes', '912345675'],
+    ['912345675 au RCS de Troyes', '912345675'],
   ])('lit %s', (text, siren) => {
     expect(findSirens(text)).toEqual([siren])
   })
 
   it('refuse un nombre sans le mot qui l annonce, ou sans cle valide', () => {
     expect(findSirens('Commande 912 345 675 expediee')).toEqual([])
+    expect(findSirens('Commande 912 345 675 expediee, voir le RCS')).toEqual([])
     expect(findSirens('SIREN : 123 456 789')).toEqual([])
   })
 

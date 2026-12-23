@@ -7,9 +7,11 @@
 // (P2), and any site that declares its SIREN. One prospect comes out, on the
 // domain that is most surely its own:
 //   - « siren »: the site declares the company's SIREN — a proof (R5);
-//   - « indice »: no SIREN, but the name and the town are on the site, or AFNIC
-//     listed the domain within a month of the company's creation. An operator
-//     confirms it before any e-mail (R5);
+//   - « indice »: no SIREN, but the site names the company and shows the address
+//     of its head office, or AFNIC listed the domain within a month of the
+//     company's creation. An operator confirms it before any e-mail (R5);
+//   - the name and the town alone say nothing: a new company often bears the
+//     name of an older one, whose site this is;
 //   - a site that declares ANOTHER company's SIREN is that company's, never ours.
 // A company whose domain is a client's site is a client (R1): no prospect.
 //
@@ -41,6 +43,8 @@ export interface DomainReading {
   emailPage: string | null
   /** The name and the town of the company it was tried for were on the site. */
   nameSeen: boolean | null
+  /** The address of its head office was on the site. */
+  addressSeen: boolean | null
 }
 
 export interface CompanyToQualify {
@@ -73,7 +77,7 @@ export const REGISTRATION_NEAR_CREATION_DAYS = 30
 export function matchOf(siren: string, createdOn: string, reading: DomainReading): MatchLevel | null {
   if (reading.sirensFound.includes(siren)) return 'siren'
   if (reading.sirensFound.length > 0) return null
-  if (reading.nameSeen) return 'indice'
+  if (reading.nameSeen && reading.addressSeen) return 'indice'
   if (reading.registeredOn && Math.abs(daysBetween(createdOn, reading.registeredOn)) <= REGISTRATION_NEAR_CREATION_DAYS) return 'indice'
   return null
 }

@@ -103,7 +103,7 @@ beforeAll(async () => {
   for (const entry of Object.values(CASES)) {
     const domain = D(`site-${entry.siren}`)
     await saveCandidateDomains([{ domain, siren: entry.siren, dns: 'web' }])
-    await saveReadings([{ domain, siteClass: 'faible', siteUrl: `https://${domain}/`, sirensFound: [entry.siren], email: null, emailPage: null, nameSeen: true }])
+    await saveReadings([{ domain, siteClass: 'faible', siteUrl: `https://${domain}/`, sirensFound: [entry.siren], email: null, emailPage: null, nameSeen: true, addressSeen: null }])
     const email = entry.email ? emailOf(entry.siren) : null
     const { rows } = await db.query<{ id: string }>(
       `insert into public.leads (siren, domain, match, site_class, email, email_page, score, contact_from, contact_until)
@@ -114,7 +114,7 @@ beforeAll(async () => {
   }
   // A second domain of the first company, for the audit made again.
   await saveCandidateDomains([{ domain: D('nouveau'), siren: CASES.due.siren, dns: 'web' }])
-  await saveReadings([{ domain: D('nouveau'), siteClass: 'correct', siteUrl: `https://${D('nouveau')}/`, sirensFound: [CASES.due.siren], email: null, emailPage: null, nameSeen: true }])
+  await saveReadings([{ domain: D('nouveau'), siteClass: 'correct', siteUrl: `https://${D('nouveau')}/`, sirensFound: [CASES.due.siren], email: null, emailPage: null, nameSeen: true, addressSeen: null }])
 })
 
 afterAll(async () => {

@@ -57,14 +57,18 @@ const VAT_NUMBER = /\bFR\s?[0-9A-Z]{2}\s?(\d{3})\s?(\d{3})\s?(\d{3})(?!\d)/gi
 /** What announces a company number, in the few words before it. */
 const ANNOUNCED = /(?:siren|siret|r\.?\s?c\.?\s?s\b|\btva\b|immatricul|registre|identification)/i
 const ANNOUNCE_REACH = 80
+/** The legal form puts it after: « 123 456 789 RCS Lyon ». */
+const REGISTERED_AFTER = /^[\s,–-]*(?:au\s+)?r\.?\s?c\.?\s?s\b/i
 
 /** The SIRENs a page declares, each once. */
 export function findSirens(text: string): string[] {
   const found = new Set<string>()
   for (const match of text.matchAll(COMPANY_NUMBER)) {
-    const before = text.slice(Math.max(0, (match.index ?? 0) - ANNOUNCE_REACH), match.index)
+    const start = match.index ?? 0
+    const end = start + match[0].length
+    const announced = ANNOUNCED.test(text.slice(Math.max(0, start - ANNOUNCE_REACH), start)) || REGISTERED_AFTER.test(text.slice(end, end + ANNOUNCE_REACH))
     const siren = `${match[1]}${match[2]}${match[3]}`
-    if (ANNOUNCED.test(before) && normalizeSiren(siren)) found.add(siren)
+    if (announced && normalizeSiren(siren)) found.add(siren)
   }
   for (const match of text.matchAll(VAT_NUMBER)) {
     const siren = `${match[1]}${match[2]}${match[3]}`

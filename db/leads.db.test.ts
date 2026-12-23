@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// P3 — the sites read and one prospect per company (migration 035), against the
+// P3 — the sites read and one prospect per company (migrations 035, 046), against the
 // LOCAL Supabase: nobody but the service key touches them (TRUNCATE and the two
 // functions included), a reading is recorded with its page (R4), a site that
 // declares a SIREN sends its company back to qualification, a proven domain
@@ -10,9 +10,12 @@
 // addresses are at those fictitious names. Everything is deleted in afterAll.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Client } from 'pg'
 import { connect } from '../scripts/db-connect.mjs'
+import { MIGRATIONS_DIR } from '../scripts/db-local-reset.mjs'
 import { saveCompanies } from '@/lib/leads/companies'
 import { markCompaniesChecked, purgeListedDomains, saveCandidateDomains, saveListedDomains } from '@/lib/leads/domains'
 import { companiesToQualify, prospectFigures, saveProspects } from '@/lib/leads/prospects'
@@ -24,7 +27,9 @@ const A = '916000001'
 const B = '916000002'
 const C = '916000003'
 const E = '916000004'
-const SIRENS = [A, B, C, E]
+/** Matched before 046: by the name alone, by the name and AFNIC's day, by the address, then opposed. */
+const [BY_NAME, BY_DAY, BY_ADDRESS, OPPOSED] = ['916000005', '916000006', '916000007', '916000008']
+const SIRENS = [A, B, C, E, BY_NAME, BY_DAY, BY_ADDRESS, OPPOSED]
 const AFNIC_DAY = '1999-03-01'
 const D = (name: string) => `${name}.example-p3.fr`
 const OURS = (domain: string) => domain.endsWith('.example-p3.fr')
@@ -42,12 +47,12 @@ function company(siren: string): CreatedCompany {
     diffusion: 'O',
     administrativeState: 'A',
     createdOn: '2026-12-10',
-    address: { street: null, postalCode: '10000', city: 'TROYES', cityCode: '10387' },
+    address: { street: '12 RUE DU MOULIN', postalCode: '10000', city: 'TROYES', cityCode: '10387' },
   }
 }
 
 function reading(domain: string, overrides: Partial<StoredSiteReading> = {}): StoredSiteReading {
-  return { domain, siteClass: 'faible', siteUrl: `https://${domain}/`, sirensFound: [], email: null, emailPage: null, nameSeen: null, ...overrides }
+  return { domain, siteClass: 'faible', siteUrl: `https://${domain}/`, sirensFound: [], email: null, emailPage: null, nameSeen: null, addressSeen: null, ...overrides }
 }
 
 function prospect(siren: string, overrides: Partial<Prospect> = {}): Prospect {
@@ -144,7 +149,7 @@ describe('la lecture des sites', () => {
 
     const unread = (await unreadDomains(1_000_000)).filter((entry) => OURS(entry.domain))
     expect(unread).toEqual([
-      { domain: D('cand-a'), company: { name: `ENTREPRISE FICTIVE ${A}`, city: 'TROYES' } },
+      { domain: D('cand-a'), company: { name: `ENTREPRISE FICTIVE ${A}`, street: '12 RUE DU MOULIN', postalCode: '10000', city: 'TROYES' } },
       { domain: D('afnic'), company: null },
     ])
   })
@@ -278,11 +283,71 @@ describe('la qualification', () => {
     expect(after.withEmail - before.withEmail).toBe(1)
   })
 
+  it('rend l adresse du siege vue sur le site, et null quand elle n a pas ete cherchee (046)', async () => {
+    await saveCandidateDomains([{ domain: D('siege'), siren: E, dns: 'web' }])
+    const seen = async () => (await readingsFor([E])).find((entry) => entry.domain === D('siege'))?.addressSeen
+    expect(await seen()).toBeNull()
+    for (const addressSeen of [true, false, null]) {
+      await saveReadings([reading(D('siege'), { nameSeen: true, addressSeen })])
+      expect(await seen()).toBe(addressSeen)
+    }
+  })
+
   it('une entreprise effacee emporte son prospect', async () => {
     await saveProspects([prospect(A, { domain: D('cand-a'), match: 'siren', siteClass: 'faible' })], [])
     // A owns cand-a, cand-a-mail and essaye-par-c, and no other company's prospect keeps one of them.
     await db.query('delete from public.lead_companies where siren = $1', [A])
     expect(await leadRow(A)).toBeUndefined()
     expect(await domainRow(D('cand-a'))).toBeUndefined()
+  })
+})
+
+describe('le nom seul ne rapproche plus (046)', () => {
+  const migration = readFileSync(join(MIGRATIONS_DIR, '046_lead_address_match.sql'), 'utf8')
+  const matched = [BY_NAME, BY_DAY, BY_ADDRESS, OPPOSED]
+
+  async function states() {
+    const { rows } = await db.query<{ siren: string; read: boolean; qualified: boolean; address: boolean }>(
+      `select c.siren, d.read_at is not null as read, c.qualified_at is not null as qualified, l.email is not null as address
+         from public.lead_companies c
+         join public.leads l on l.siren = c.siren
+         join public.lead_domains d on d.domain = l.domain
+        where c.siren = any($1::text[]) order by c.siren`,
+      [matched],
+    )
+    return Object.fromEntries(rows.map(({ siren, ...state }) => [siren, state]))
+  }
+
+  it('la migration rend ces sites a la nuit et retire leur adresse d ici la, puis ne change plus rien', async () => {
+    const domain = (siren: string) => D(`nom-${siren}`)
+    const found = (siren: string) => ({ email: `contact@${domain(siren)}`, emailPage: `https://${domain(siren)}/contact` })
+    await saveCandidateDomains(matched.map((siren) => ({ domain: domain(siren), siren, dns: 'web' as const })))
+    await saveReadings(matched.map((siren) => reading(domain(siren), { ...found(siren), nameSeen: true, addressSeen: siren === BY_ADDRESS ? true : null })))
+    await db.query("update public.lead_domains set registered_on = '2026-12-05' where domain = $1", [domain(BY_DAY)])
+    await saveProspects(matched.map((siren) => prospect(siren, { domain: domain(siren), match: 'indice', siteClass: 'faible', ...found(siren) })), [])
+    await db.query('update public.leads set opposed_at = now(), email = null, email_page = null where siren = $1', [OPPOSED])
+
+    // Rolled back: the migration touches every prospect of the base, not only ours.
+    await db.query('begin')
+    try {
+      await db.query(migration)
+      expect(await states()).toEqual({
+        [BY_NAME]: { read: false, qualified: false, address: false },
+        [BY_DAY]: { read: false, qualified: false, address: true },
+        [BY_ADDRESS]: { read: true, qualified: true, address: true },
+        // Never written to again; qualified anew, it would lose the trace of its e-mails.
+        [OPPOSED]: { read: false, qualified: true, address: false },
+      })
+
+      // The night reads them again with the new rule; a second run finds nothing left to do.
+      await db.query("update public.lead_domains set read_at = now(), address_seen = (siren <> $2) where domain = any($1::text[])", [matched.map(domain), BY_DAY])
+      await db.query('update public.lead_companies set qualified_at = now() where siren = any($1::text[])', [matched])
+      await db.query('update public.leads set email = $2, email_page = $3 where siren = $1', [BY_NAME, found(BY_NAME).email, found(BY_NAME).emailPage])
+      const before = await states()
+      await db.query(migration)
+      expect(await states()).toEqual(before)
+    } finally {
+      await db.query('rollback')
+    }
   })
 })

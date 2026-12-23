@@ -106,7 +106,7 @@ export async function qualifyProspects(deps: QualifyDeps = defaultDeps): Promise
 
 // ─── 1. Reading ──────────────────────────────────────────────────────────────
 
-const UNREADABLE: SiteReading = { siteClass: 'aucun', siteUrl: null, sirensFound: [], email: null, nameSeen: null }
+const UNREADABLE: SiteReading = { siteClass: 'aucun', siteUrl: null, sirensFound: [], email: null, nameSeen: null, addressSeen: null }
 
 async function readSites(deps: QualifyDeps): Promise<ReadOutcome> {
   const classes: ClassCounts = { aucun: 0, parking: 0, construction: 0, faible: 0, correct: 0, inconnu: 0 }
@@ -145,6 +145,7 @@ function toStored(entry: UnreadDomain, reading: SiteReading): StoredSiteReading 
     email: email?.email ?? null,
     emailPage: email?.page ?? null,
     nameSeen: reading.nameSeen,
+    addressSeen: reading.addressSeen,
   }
 }
 

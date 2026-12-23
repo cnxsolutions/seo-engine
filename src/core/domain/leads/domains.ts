@@ -90,11 +90,6 @@ function words(text: string): string[] {
     .filter(Boolean)
 }
 
-/**
- * The domains a company named `name`, based in `town`, would likely own, most
- * likely first: `nom.fr`, `nom-en-mots.fr`, the same in .com, then with the
- * town. Six at most: each one costs a DNS query, for ~1,150 companies a day.
- */
 /** The words of a company's name that name it: accents folded, legal form dropped. */
 export function companyNameWords(name: string): string[] {
   return words(name).filter((word) => !LEGAL_FORMS.has(word))
@@ -118,6 +113,61 @@ export function nameAppearsIn(text: string, name: string, town: string | null): 
   return townWords.length === 0 || haystack.includes(` ${townWords.join(' ')} `)
 }
 
+/** How roads and their names are shortened, on a site or in Sirene. */
+const ADDRESS_WORDS: Readonly<Record<string, string>> = {
+  r: 'rue', av: 'avenue', ave: 'avenue', bd: 'boulevard', bld: 'boulevard', blvd: 'boulevard', boul: 'boulevard',
+  imp: 'impasse', ch: 'chemin', che: 'chemin', chem: 'chemin', rte: 'route', pl: 'place', all: 'allee', sq: 'square',
+  crs: 'cours', fg: 'faubourg', fbg: 'faubourg', res: 'residence', lot: 'lotissement', za: 'zone artisanale', zi: 'zone industrielle',
+  st: 'saint', ste: 'sainte', dr: 'docteur', gal: 'general', mal: 'marechal', pdt: 'president', ier: '1er', premier: '1er',
+}
+
+/** Words an address is written with or without: « rue de la Paix », « lieu-dit Le Bourg ». */
+const ADDRESS_FILLERS = new Set(['de', 'du', 'des', 'd', 'la', 'le', 'les', 'l', 'lieu', 'dit', 'lieudit'])
+
+/** « 12 B » in Sirene, « 12bis » or « 12 bis » on a site. */
+const NUMBER_SUFFIXES: Readonly<Record<string, string>> = { b: 'bis', t: 'ter', q: 'quater' }
+
+/** Between a street and its postal code: a building, a floor, a zone. */
+const ADDRESS_GAP_WORDS = 10
+
+function addressWords(text: string): string[] {
+  const spelled = words(text)
+    .flatMap((word) => {
+      const glued = /^(\d+)(b|bis|t|ter|q|quater|[a-z])$/.exec(word)
+      return glued ? [glued[1], glued[2]] : [word]
+    })
+    .map((word, index, all) => (/^\d+$/.test(all[index - 1] ?? '') ? (NUMBER_SUFFIXES[word] ?? word) : word))
+  return spelled.flatMap((word) => (ADDRESS_WORDS[word] ?? word).split(' ')).filter((word) => !ADDRESS_FILLERS.has(word))
+}
+
+/**
+ * Whether a page shows this very address: the whole street, number included,
+ * soon followed by its postal code or its town. Spelling varies (« 12 av.
+ * Pasteur » for « 12 AVENUE PASTEUR »); another number is another address.
+ */
+export function addressAppearsIn(text: string, address: { street: string | null; postalCode: string | null; city: string | null }): boolean {
+  const street = addressWords(address.street ?? '')
+  if (street.join('').length < MIN_NAME_LENGTH) return false
+  const town = addressWords(townNameWords(address.city).join(' '))
+  const places = [addressWords(address.postalCode ?? ''), town].filter((place) => place.length > 0).map((place) => ` ${place.join(' ')} `)
+  const page = addressWords(text)
+  for (let start = page.indexOf(street[0]); start !== -1; start = page.indexOf(street[0], start + 1)) {
+    if (!street.every((word, index) => page[start + index] === word)) continue
+    const end = start + street.length
+    const following = page.slice(end, end + ADDRESS_GAP_WORDS)
+    // Past the first postal code and its town, it is another address.
+    const code = following.findIndex((word) => /^\d{5}$/.test(word))
+    const after = ` ${(code === -1 ? following : following.slice(0, code + 1 + town.length)).join(' ')} `
+    if (places.some((place) => after.includes(place))) return true
+  }
+  return false
+}
+
+/**
+ * The domains a company named `name`, based in `town`, would likely own, most
+ * likely first: `nom.fr`, `nom-en-mots.fr`, the same in .com, then with the
+ * town. Six at most: each one costs a DNS query, for ~1,150 companies a day.
+ */
 export function candidateDomains(name: string, town: string | null): string[] {
   const nameWords = companyNameWords(name)
   const joined = nameWords.join('')
