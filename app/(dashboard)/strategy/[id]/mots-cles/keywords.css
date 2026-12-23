@@ -1,0 +1,132 @@
+/* Les mots-clés d'une campagne (M4) : une ligne par sujet, la note à droite,
+   les gestes au bout. Sur téléphone, les gestes passent sous le texte. */
+
+.campaign-keywords {
+  max-width: 980px;
+}
+
+/* minmax(0, …) : sans lui, la barre d'onglets élargit la page à 375 px. */
+.campaign-keywords__sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.glass-card.campaign-keywords__start {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.meta.campaign-keywords__lede {
+  max-width: 68ch;
+}
+
+.meta.campaign-keywords__empty {
+  padding: var(--space-6) 0;
+}
+
+.toolbar.subject-toolbar {
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.subject-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.subject {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) 3rem 13rem;
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.subject__pick {
+  padding-top: 0.2rem;
+}
+
+.subject__name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  color: var(--ink-primary);
+  overflow-wrap: anywhere;
+}
+
+.subject__score {
+  display: grid;
+  justify-items: end;
+  line-height: var(--lh-tight);
+}
+
+.num.subject__score-value {
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.subject__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+.subject__details {
+  margin-top: var(--space-1);
+}
+
+.subject__details > summary,
+.discarded__reason > summary {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  color: var(--accent-text);
+}
+
+.meta.subject__reasons,
+.meta.subject__variants {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+  padding-left: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.merge-choices {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.discarded {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.discarded__reason {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 640px) {
+  .subject {
+    grid-template-columns: 1.25rem minmax(0, 1fr) 2.5rem;
+  }
+
+  .subject__actions {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+  }
+}

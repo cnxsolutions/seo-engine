@@ -28,6 +28,7 @@ import { getValidatedOffer } from '@/lib/offer/repository'
 import { syncAllGbp, syncAllGsc } from '@/lib/google/sync'
 import { checkAllSitesIndexing } from '@/lib/indexing/check'
 import { requestIndexingForAllSites } from '@/lib/indexing/request'
+import { buildReadyResearches } from '@/lib/keywords/campaign-research'
 import { processKeywordResearchQueue } from '@/lib/keywords/research-queue'
 import {
   countHtmlWords,
@@ -336,6 +337,16 @@ export function initScheduler(): void {
       })
     })
   }
+
+  // The subjects of a campaign's keyword research - every 5 minutes (M4)
+  //
+  // A research whose searches have all answered is grouped into subjects (one
+  // model call). Two short reads when none is ready.
+  cron.schedule('*/5 * * * *', async () => {
+    await runWithConcurrencyControl('keywordSubjects', async () => {
+      await buildReadyResearches()
+    })
+  })
 
   // Google Business Profile sync - every 6 hours
   cron.schedule('0 */6 * * *', async () => {
@@ -2700,6 +2711,9 @@ export async function triggerJob(jobName: string, options?: Record<string, unkno
       break
     case 'keywordResearch':
       await processKeywordResearchQueue()
+      break
+    case 'keywordSubjects':
+      await buildReadyResearches()
       break
     case 'cycle':
       await checkCycleCompletion()
