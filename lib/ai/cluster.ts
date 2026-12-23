@@ -14,11 +14,6 @@ export interface GenerateClusterOptions {
   siteUrl: string
   model?: string
   targetLength?: number
-  enableAlternatives?: boolean
-  enableComparatives?: boolean
-  enableLocalPack?: boolean
-  competitorNames?: string[]
-  alternativeNames?: string[]
   /**
    * Une adresse par page prevue, deja prouvee libre par l'appelant.
    *
@@ -27,15 +22,11 @@ export interface GenerateClusterOptions {
    * fait grandir page apres page, parce que c'est le seul endroit ou une
    * collision peut encore etre traitee sans jeter une page deja payee.
    *
-   * `satellites`, `alternatives` et `comparatives` sont lues par index, dans
-   * l'ordre ou les pages sont produites.
+   * `satellites` est lue par index, dans l'ordre ou les pages sont produites.
    */
   reservedSlugs: {
     pillar: string
     satellites: string[]
-    alternatives: string[]
-    comparatives: string[]
-    localPack?: string
   }
   /**
    * Les pages du site les plus proches du sujet du cluster, classees.
@@ -49,12 +40,18 @@ export interface GenerateClusterOptions {
   inventoryFreshness: InventoryFreshness
 }
 
+/**
+ * Une page mere et ses pages (M2, TYP-6).
+ *
+ * Le cluster ajoutait une page « alternative », une « comparative » et un
+ * « local pack », ecrites sur des noms tires d'une table (« Uber », « SOS
+ * Plomberie ») ou fabriques (« grande enseigne plombier »), que personne ne
+ * cherchait. Il ne reste que la structure : la page mere porte le sujet, chaque
+ * mot-cle satellite une page qui la lie.
+ */
 export interface ClusterResult {
   pillarPage: GeneratedPage
   satellitePages: GeneratedPage[]
-  alternativePages: GeneratedPage[]
-  comparativePages: GeneratedPage[]
-  localPackPage: GeneratedPage | null
   stats: {
     totalPages: number
     totalEstimatedWords: number
@@ -73,11 +70,6 @@ export async function generateCluster(opts: GenerateClusterOptions): Promise<Clu
     siteUrl,
     model = 'gpt-4o',
     targetLength = 800,
-    enableAlternatives = true,
-    enableComparatives = true,
-    enableLocalPack = true,
-    competitorNames = [],
-    alternativeNames = [],
     reservedSlugs,
   } = opts
 
@@ -97,7 +89,7 @@ export async function generateCluster(opts: GenerateClusterOptions): Promise<Clu
     action: { kind: 'create' } as const,
   }
 
-  // 1. Page pilier — cornerstone exhaustive
+  // 1. La page mere : elle porte le sujet du cluster.
   const pillarPage = await generateSeoPage({
     pageType: 'pillar',
     city,
@@ -114,7 +106,7 @@ export async function generateCluster(opts: GenerateClusterOptions): Promise<Clu
     ...awareness,
   })
 
-  // 2. Pages filles — un sous-sujet par mot-clé satellite
+  // 2. Une page par mot-cle satellite, liee a la page mere.
   const satellitePages: GeneratedSeoPage[] = []
   for (const [index, keyword] of satelliteKeywords.entries()) {
     // Un satellite sans adresse reservee est un sujet que l'appelant a ecarte
@@ -143,100 +135,8 @@ export async function generateCluster(opts: GenerateClusterOptions): Promise<Clu
     satellitePages.push(page)
   }
 
-  // 3. Pages alternatives — capter le trafic "alternative à X"
-  const alternativePages: GeneratedSeoPage[] = []
-  if (enableAlternatives) {
-    const altNames = alternativeNames.length > 0
-      ? alternativeNames
-      : generateAlternativeTargets(businessType, city)
-
-    const altSlug = reservedSlugs.alternatives[0]
-
-    if (altNames.length > 0 && altSlug) {
-      const altPage = await generateSeoPage({
-        pageType: 'alternative',
-        city,
-        department,
-        businessType,
-        businessName,
-        keywords: [mainKeyword, ...altNames.map(n => `alternative ${n}`)],
-        siteUrl,
-        targetLength,
-        model: model === 'gpt-4o' ? 'gpt-4o-mini' : model,
-        enableExternalLinks: true,
-        externalLinkCount: 3,
-        pillarSlug: pillarPage.slug,
-        pillarTitle: pillarPage.title,
-        alternativeNames: altNames,
-        reservedSlug: altSlug,
-        ...awareness,
-      })
-      alternativePages.push(altPage)
-    }
-  }
-
-  // 4. Pages comparatives — "meilleur X à Y", "X vs Y"
-  const comparativePages: GeneratedSeoPage[] = []
-  if (enableComparatives) {
-    const compNames = competitorNames.length > 0
-      ? competitorNames
-      : generateCompetitorTargets(businessType, city)
-
-    const compSlug = reservedSlugs.comparatives[0]
-
-    if (compNames.length > 0 && compSlug) {
-      const compPage = await generateSeoPage({
-        pageType: 'comparative',
-        city,
-        department,
-        businessType,
-        businessName,
-        keywords: [mainKeyword, `meilleur ${businessType} ${city}`, `comparatif ${businessType} ${city}`],
-        siteUrl,
-        targetLength,
-        model: model === 'gpt-4o' ? 'gpt-4o-mini' : model,
-        enableExternalLinks: true,
-        externalLinkCount: 3,
-        pillarSlug: pillarPage.slug,
-        pillarTitle: pillarPage.title,
-        competitorNames: compNames,
-        reservedSlug: compSlug,
-        ...awareness,
-      })
-      comparativePages.push(compPage)
-    }
-  }
-
-  // 5. Page Local Pack — optimisée Google Maps / 3-pack
-  let localPackPage: GeneratedSeoPage | null = null
-  if (enableLocalPack && reservedSlugs.localPack) {
-    localPackPage = await generateSeoPage({
-      pageType: 'local_pack',
-      city,
-      department,
-      businessType,
-      businessName,
-      keywords: [mainKeyword, `${businessType} près de moi`, `${businessType} ${city} avis`],
-      siteUrl,
-      targetLength,
-      model: model === 'gpt-4o' ? 'gpt-4o-mini' : model,
-      enableExternalLinks: true,
-      externalLinkCount: 2,
-      pillarSlug: pillarPage.slug,
-      pillarTitle: pillarPage.title,
-      reservedSlug: reservedSlugs.localPack,
-      ...awareness,
-    })
-  }
-
-  // 6. Maillage interne complet entre toutes les pages du cluster
-  const allPages = [
-    pillarPage,
-    ...satellitePages,
-    ...alternativePages,
-    ...comparativePages,
-    ...(localPackPage ? [localPackPage] : []),
-  ]
+  // 3. Maillage interne complet entre toutes les pages du cluster
+  const allPages = [pillarPage, ...satellitePages]
 
   const pillarBreadcrumb = buildBreadcrumb([
     { name: 'Accueil', url: siteUrl },
@@ -244,7 +144,7 @@ export async function generateCluster(opts: GenerateClusterOptions): Promise<Clu
     { name: pillarPage.title, url: `${siteUrl.replace(/\/$/, '')}/${pillarPage.slug}` },
   ])
 
-  // Pilier → liens vers toutes les pages filles + spécialisées
+  // Page mere → liens vers toutes ses pages
   const pillarLinks = allPages
     .filter(p => p !== pillarPage)
     .map(p => ({ anchor: p.focusKeyword, href: `/${p.slug}` }))
@@ -254,8 +154,8 @@ export async function generateCluster(opts: GenerateClusterOptions): Promise<Clu
   pillarPage.internalLinksHtml = linkedPillar.injectedLinks
   pillarPage.schemaBreadcrumb = pillarBreadcrumb.schema
 
-  // Pages filles/spécialisées → lien retour vers pilier + liens entre sœurs
-  const childPages = [...satellitePages, ...alternativePages, ...comparativePages, ...(localPackPage ? [localPackPage] : [])]
+  // Chaque page → lien retour vers la page mere + liens entre soeurs
+  const childPages = satellitePages
   for (const page of childPages) {
     const pageBreadcrumb = buildBreadcrumb([
       { name: 'Accueil', url: siteUrl },
@@ -287,9 +187,6 @@ export async function generateCluster(opts: GenerateClusterOptions): Promise<Clu
   return {
     pillarPage: toGeneratedPage(pillarPage),
     satellitePages: satellitePages.map(toGeneratedPage),
-    alternativePages: alternativePages.map(toGeneratedPage),
-    comparativePages: comparativePages.map(toGeneratedPage),
-    localPackPage: localPackPage ? toGeneratedPage(localPackPage) : null,
     stats: {
       totalPages: allPages.length,
       totalEstimatedWords: allPages.reduce((sum, p) => sum + (p.estimatedWordCount || 0), 0),
@@ -300,27 +197,4 @@ export async function generateCluster(opts: GenerateClusterOptions): Promise<Clu
 
 function toGeneratedPage(page: GeneratedSeoPage): GeneratedPage {
   return page as unknown as GeneratedPage
-}
-
-function generateAlternativeTargets(businessType: string, city: string): string[] {
-  const genericAlternatives: Record<string, string[]> = {
-    plombier: ['SOS Plomberie', 'plombier pas cher', 'dépannage plomberie urgence'],
-    taxi: ['VTC', 'Uber', 'covoiturage'],
-    electricien: ['dépannage électrique DIY', 'électricien pas cher', 'SOS Électricité'],
-    serrurier: ['serrurier pas cher', 'ouverture de porte DIY', 'SOS Serrurerie'],
-    coach: ['coaching en ligne', 'formation autodidacte', 'mentorat gratuit'],
-    avocat: ['aide juridictionnelle', 'conseiller juridique en ligne', 'médiateur'],
-    dentiste: ['soins dentaires à l\'étranger', 'centres dentaires low-cost', 'dentiste de garde'],
-  }
-
-  const key = Object.keys(genericAlternatives).find(k => businessType.toLowerCase().includes(k))
-  return key ? genericAlternatives[key].slice(0, 3) : [`autre ${businessType} ${city}`]
-}
-
-function generateCompetitorTargets(businessType: string, city: string): string[] {
-  return [
-    `${businessType} indépendant ${city}`,
-    `grande enseigne ${businessType}`,
-    `${businessType} en ligne`,
-  ]
 }

@@ -9,7 +9,6 @@
 // HTML it describes, so a page half the requested length shipped announcing the
 // requested length. Everything below counts what is actually in the document.
 
-import type { PageType } from '@/lib/types'
 
 /** Content of these elements is markup or data, never prose. */
 const NON_PROSE_ELEMENTS = ['script', 'style', 'template', 'noscript', 'svg']
@@ -111,25 +110,25 @@ export function countHtmlWords(html: string): number {
 export const MIN_LENGTH_RATIO = 0.7
 
 /**
- * The range a page's target length is kept in, per page type (GEN-3).
+ * The range a page's target length is kept in (GEN-3), the same for every page
+ * since M2 (TYP-5).
  *
  * A target outside it is a measurement gone wrong, not a page that needs it:
  * the planning model's own estimate, or a competitor counted with its menus and
  * footer. Every place that sets or checks a target — the plan, the generator,
  * the check before publication — passes through `boundTargetLength`, so the
  * page is written and judged against the same figure.
+ *
+ * There were five ranges, one per page type, and a pillar page was ordered 2.5
+ * times a child one before anyone looked at its SERP. The length now comes from
+ * the median of the pages that rank on the page's own keyword (L12a); these
+ * bounds only keep that measurement sane. The ceiling stays below the old
+ * pillar's 2 500: one long answer is what truncated 40 pages.
  */
-export const PAGE_LENGTH_BOUNDS: Readonly<Record<PageType, { readonly min: number; readonly max: number }>> = {
-  pillar: { min: 1200, max: 2500 },
-  child: { min: 600, max: 1500 },
-  comparative: { min: 800, max: 1800 },
-  alternative: { min: 800, max: 1800 },
-  local_pack: { min: 500, max: 1200 },
-}
+export const PAGE_LENGTH_BOUNDS = { min: 500, max: 2000 } as const
 
-export function boundTargetLength(words: number, pageType: PageType): number {
-  const { min, max } = PAGE_LENGTH_BOUNDS[pageType]
-  return Math.min(max, Math.max(min, Math.round(words)))
+export function boundTargetLength(words: number): number {
+  return Math.min(PAGE_LENGTH_BOUNDS.max, Math.max(PAGE_LENGTH_BOUNDS.min, Math.round(words)))
 }
 
 /**
@@ -142,7 +141,7 @@ export function boundTargetLength(words: number, pageType: PageType): number {
  * currently ranking for that query — which on a transactional local search
  * buries the answer under text nobody reads, and pays tokens for the privilege.
  *
- * 1.5 leaves room for a genuinely comprehensive pillar page without letting a
+ * 1.5 leaves room for a genuinely comprehensive page without letting a
  * 2.4x overshoot pass unmentioned.
  */
 export const MAX_LENGTH_RATIO = 1.5
@@ -192,28 +191,26 @@ export function measureLength(opts: {
  *
  * `pageTargetLength` wins: it is the figure the generator wrote the page to
  * (`targetLength` on the returned page), told to the model as its range. It
- * already comes from the brief when there is one, within the type's bounds and
- * with the pillar/child multiplier otherwise — and since L12a from the median of
- * the page's own competitors when they could be measured. Judging the page
+ * already comes from the brief when there is one, within the bounds — and since
+ * L12a from the median of the page's own competitors when they could be measured. Judging the page
  * against the brief's figure instead would refuse a page for following its
  * prompt. The brief, then the raw `campaign.target_length`, are fallbacks for a
  * page stored without one (written before `targetLength` existed).
  *
- * With a page type, the figure is kept within that type's bounds, as the
- * generator keeps it (GEN-3): a brief planned before them still asks 3 500
- * words, and the page written to 1 500 must not be measured against 3 500.
+ * The figure is kept within the bounds, as the generator keeps it (GEN-3): a
+ * brief planned before them still asks 3 500 words, and the page written to
+ * 2 000 must not be measured against 3 500.
  */
 export function resolveTargetWordCount(opts: {
   briefWordCount?: number
   pageTargetLength?: number
   campaignTargetLength?: number
-  pageType?: PageType
 }): number {
   const candidates = [opts.pageTargetLength, opts.briefWordCount, opts.campaignTargetLength]
 
   for (const candidate of candidates) {
     if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0) {
-      return opts.pageType ? boundTargetLength(candidate, opts.pageType) : Math.round(candidate)
+      return boundTargetLength(candidate)
     }
   }
 

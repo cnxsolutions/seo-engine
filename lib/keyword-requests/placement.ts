@@ -15,7 +15,7 @@
 // A brief is paid for only when a slot is there to take it.
 
 import { getCampaignByIdSafe } from '@/lib/db'
-import { isNationalCampaign, plannablePageTypes, targetCommunes } from '@/lib/geo/scope'
+import { isNationalCampaign, targetCommunes } from '@/lib/geo/scope'
 import {
   decideForSlot,
   loadPlanningKnowledge,
@@ -25,7 +25,7 @@ import {
   type PlanningKnowledge,
   type PlanSlot,
 } from '@/lib/planning/brief-plan'
-import type { Campaign, PlanItemBrief } from '@/lib/types'
+import { NEW_PAGE_TYPE, type Campaign, type PlanItemBrief } from '@/lib/types'
 import { parisDay } from '@/src/core/domain/client-space/overview'
 import { requestCity } from '@/src/core/domain/keyword-requests/consumption'
 import { placementCandidates, type NoPlacementReason } from '@/src/core/domain/keyword-requests/placement'
@@ -217,17 +217,16 @@ export async function placeRequestedByOperator(deps: PlacementDeps = defaultPlac
 /**
  * The slot as the planner would seed it for this request: the client's
  * search, their town (else the one the keyword names, else the replaced
- * page's), and a child page when the campaign plans them — the same rules as
- * the next plan's consumption (consumption.ts).
+ * page's) — the same rules as the next plan's consumption (consumption.ts).
+ * A page, like every new slot (M2, TYP-1).
  */
 function seedSlot(request: PlaceableRequest, campaign: Campaign, day: string, replaced: PlanItemBrief | undefined): PlanSlot {
   const national = isNationalCampaign(campaign)
   const city = national ? '' : requestCity(request, targetCommunes(campaign.communes)) ?? replaced?.target_city ?? ''
-  const pageType = plannablePageTypes(campaign).includes('child') ? 'child' : replaced?.page_type ?? 'child'
   return {
     campaign_id: campaign.id,
     scheduled_date: day,
-    page_type: pageType,
+    page_type: NEW_PAGE_TYPE,
     target_keyword: request.keyword,
     target_city: city,
     status: 'planned',

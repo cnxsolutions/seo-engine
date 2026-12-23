@@ -1,7 +1,7 @@
-import type { Campaign, PageType, PlanItemBrief, ScheduleFrequency, EditorialSlot } from '@/lib/types'
+import { NEW_PAGE_TYPE, type Campaign, type PlanItemBrief, type ScheduleFrequency, type EditorialSlot } from '@/lib/types'
 import { createServiceClient } from '@/lib/supabase'
 import { SITE_SAFE_COLUMNS, type SafeCampaign } from '@/lib/db'
-import { isNationalCampaign, plannablePageTypes, targetCommunes } from '@/lib/geo/scope'
+import { isNationalCampaign, targetCommunes } from '@/lib/geo/scope'
 
 /** A slot whose embedded campaign carries no site credentials. */
 export type SafeEditorialSlot = Omit<EditorialSlot, 'campaign'> & { campaign?: SafeCampaign }
@@ -30,10 +30,9 @@ export function generateEditorialCalendar(opts: GenerateCalendarOptions): Omit<E
   const { campaign, startDate = new Date(), slotCount = 30 } = opts
   const frequency = campaign.schedule_frequency || 'daily'
   const intervalDays = FREQUENCY_DAYS[frequency] || 1
-  // No local pack without a place, and one empty "town" for a national campaign:
-  // the department — then « Aube » — used to stand in for a missing commune,
-  // which is how a nationwide business got pages "in Aube" (lib/geo/scope.ts).
-  const pageTypes: PageType[] = plannablePageTypes(campaign)
+  // One empty "town" for a national campaign: the department — then « Aube » —
+  // used to stand in for a missing commune, which is how a nationwide business
+  // got pages "in Aube" (lib/geo/scope.ts).
   const keywords = campaign.keywords?.length > 0 ? campaign.keywords : [campaign.business_type]
   const communes = isNationalCampaign(campaign) ? [''] : targetCommunes(campaign.communes)
 
@@ -42,8 +41,6 @@ export function generateEditorialCalendar(opts: GenerateCalendarOptions): Omit<E
   const slots: Omit<EditorialSlot, 'id' | 'created_at' | 'updated_at' | 'campaign' | 'generation'>[] = []
   const currentDate = new Date(startDate)
   currentDate.setHours(0, 0, 0, 0)
-
-  const pageTypeRotation = buildPageTypeRotation(pageTypes)
 
   for (let i = 0; i < slotCount; i++) {
     if (frequency === 'custom' && campaign.schedule_days?.length) {
@@ -56,13 +53,15 @@ export function generateEditorialCalendar(opts: GenerateCalendarOptions): Omit<E
       }
     }
 
-    const pageType = pageTypeRotation[i % pageTypeRotation.length]
     const { city, keyword } = subjectOfSlot(i, communes, keywords)
 
     slots.push({
       campaign_id: campaign.id,
       scheduled_date: formatLocalDate(currentDate),
-      page_type: pageType,
+      // No rotation of page types any more (M2, TYP-1). It decided two slots
+      // out of three were an « alternative » or a « comparatif » before anyone
+      // knew what people search, and the planner then invented a query to fit.
+      page_type: NEW_PAGE_TYPE,
       target_keyword: keyword,
       target_city: city,
       status: 'planned',
@@ -103,28 +102,6 @@ export function subjectOfSlot(
     city: communes[position],
     keyword: keywords[(position + round) % keywords.length],
   }
-}
-
-function buildPageTypeRotation(pageTypes: PageType[]): PageType[] {
-  if (pageTypes.length === 1) return pageTypes
-
-  const rotation: PageType[] = []
-  const hasPillar = pageTypes.includes('pillar')
-  const childTypes = pageTypes.filter((t) => t !== 'pillar')
-
-  if (hasPillar && childTypes.length > 0) {
-    rotation.push('pillar')
-    for (let i = 0; i < 3; i++) {
-      rotation.push(childTypes[i % childTypes.length])
-    }
-    for (const childType of childTypes.slice(1)) {
-      rotation.push(childType)
-    }
-  } else {
-    rotation.push(...pageTypes)
-  }
-
-  return rotation
 }
 
 /**
@@ -225,7 +202,9 @@ export function slotsFromPlan(campaignId: string, planItems: PlanItemBrief[]) {
       campaign_id: campaignId,
       plan_item_id: item.id,
       scheduled_date: item.scheduled_date,
-      page_type: item.page_type,
+      // A plan written before M2 still names a type: the slot is a page all the
+      // same (décision 9 of docs/cadrage-mots-cles.md).
+      page_type: NEW_PAGE_TYPE,
       target_keyword: item.target_keyword,
       target_city: item.target_city,
       status: 'planned' as const,

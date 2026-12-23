@@ -7,7 +7,6 @@ import { describe, it, expect } from 'vitest'
 import { normalizeOfferFields } from '@/src/core/domain/offer/profile'
 import {
   AiOutputError,
-  buildLengthPlan,
   buildSearchResearchBlock,
   resolveGenerationLength,
   buildSystemPrompt,
@@ -43,7 +42,6 @@ const baseOptions: PageTypeGenerateOptions = {
 
 function buildPrompt(overrides: Partial<Parameters<typeof buildUserPrompt>[0]> = {}) {
   return buildUserPrompt({
-    pageType: 'child',
     city: 'Troyes',
     department: 'Aube',
     businessType: 'plombier',
@@ -53,10 +51,6 @@ function buildPrompt(overrides: Partial<Parameters<typeof buildUserPrompt>[0]> =
     adjustedLength: 1200,
     enableExternalLinks: true,
     externalLinkCount: 3,
-    minFaq: 3,
-    requiredSections: ['hero', 'content', 'parent_link', 'faq', 'cta'],
-    competitorNames: [],
-    alternativeNames: [],
     // Rendered by lib/existing/prompt-block.ts and inserted verbatim. Empty
     // here: what this suite checks is the rest of the prompt, and the awareness
     // block has its own contract.
@@ -69,60 +63,34 @@ function buildPrompt(overrides: Partial<Parameters<typeof buildUserPrompt>[0]> =
 
 describe('resolveSearchIntent()', () => {
   it('uses the intent declared in the plan brief', () => {
-    expect(resolveSearchIntent('transactionnelle', 'comment reparer une fuite', 'pillar')).toBe('transactionnelle')
-    expect(resolveSearchIntent('Commerciale / investigation', 'plombier troyes', 'pillar')).toBe('commerciale')
-    expect(resolveSearchIntent('informational', 'devis plombier', 'local_pack')).toBe('informationnelle')
+    expect(resolveSearchIntent('transactionnelle', 'comment reparer une fuite')).toBe('transactionnelle')
+    expect(resolveSearchIntent('Commerciale / investigation', 'plombier troyes')).toBe('commerciale')
+    expect(resolveSearchIntent('informational', 'devis plombier')).toBe('informationnelle')
   })
 
   it('deduces the intent from the target query when the brief says nothing', () => {
-    expect(resolveSearchIntent(undefined, 'devis plombier troyes', 'child')).toBe('transactionnelle')
-    expect(resolveSearchIntent(undefined, 'meilleur plombier troyes', 'child')).toBe('commerciale')
-    expect(resolveSearchIntent(undefined, 'comment reparer une fuite', 'child')).toBe('informationnelle')
-    expect(resolveSearchIntent(undefined, 'horaires plombier troyes', 'child')).toBe('navigationnelle')
+    expect(resolveSearchIntent(undefined, 'devis plombier troyes')).toBe('transactionnelle')
+    expect(resolveSearchIntent(undefined, 'meilleur plombier troyes')).toBe('commerciale')
+    expect(resolveSearchIntent(undefined, 'comment reparer une fuite')).toBe('informationnelle')
+    expect(resolveSearchIntent(undefined, 'horaires plombier troyes')).toBe('navigationnelle')
   })
 
-  it('falls back to the page type default for a neutral query', () => {
-    expect(resolveSearchIntent(undefined, 'plombier troyes', 'local_pack')).toBe('transactionnelle')
-    expect(resolveSearchIntent(undefined, 'plombier troyes', 'comparative')).toBe('commerciale')
-    expect(resolveSearchIntent(undefined, 'plombier troyes', 'pillar')).toBe('informationnelle')
+  it('falls back to an informational page for a neutral query, whatever type a slot carried (TYP-2)', () => {
+    expect(resolveSearchIntent(undefined, 'plombier troyes')).toBe('informationnelle')
+  })
+
+  it('reads the « locale » intent of a plan written before M2 as transactional, as its local pack did', () => {
+    expect(resolveSearchIntent('locale', 'conception site web chalons en champagne')).toBe('transactionnelle')
   })
 
   it('ignores an unreadable declared intent', () => {
-    expect(resolveSearchIntent('???', 'devis plombier troyes', 'child')).toBe('transactionnelle')
-  })
-})
-
-describe('buildLengthPlan()', () => {
-  const sections = ['hero', 'introduction', 'context', 'detailed_sections', 'child_links', 'faq', 'cta']
-
-  it('splits the target across the sections', () => {
-    const plan = buildLengthPlan(2000, sections)
-    const total = plan.reduce((sum, entry) => sum + entry.words, 0)
-
-    expect(plan).toHaveLength(sections.length)
-    expect(total).toBeGreaterThanOrEqual(2000 * 0.85)
-    expect(total).toBeLessThanOrEqual(2000 * 1.05)
-  })
-
-  it('gives the core section the largest budget and never leaves one empty', () => {
-    const plan = buildLengthPlan(2000, sections)
-    const byName = Object.fromEntries(plan.map((entry) => [entry.section, entry.words]))
-
-    expect(byName.detailed_sections).toBeGreaterThan(byName.hero)
-    expect(byName.detailed_sections).toBeGreaterThan(byName.cta)
-    for (const entry of plan) {
-      expect(entry.words).toBeGreaterThanOrEqual(40)
-    }
-  })
-
-  it('handles an empty section list', () => {
-    expect(buildLengthPlan(1000, [])).toEqual([])
+    expect(resolveSearchIntent('???', 'devis plombier troyes')).toBe('transactionnelle')
   })
 })
 
 describe('buildSystemPrompt()', () => {
   it('carries the factual integrity rules', () => {
-    const prompt = buildSystemPrompt('local_pack', 'extra', 'transactionnelle')
+    const prompt = buildSystemPrompt('transactionnelle')
 
     expect(prompt).toContain('INTEGRITE FACTUELLE')
     expect(prompt).toContain('aggregateRating')
@@ -130,17 +98,17 @@ describe('buildSystemPrompt()', () => {
   })
 
   it('no longer asks for invented figures or social proof', () => {
-    const prompt = buildSystemPrompt('pillar', 'extra', 'informationnelle')
+    const prompt = buildSystemPrompt('informationnelle')
 
     expect(prompt).not.toContain('Integre des preuves sociales (avis, temoignages, chiffres)')
     expect(prompt).not.toContain('Utilise des donnees concretes, des chiffres')
   })
 
   it('injects the directives of the qualified intent', () => {
-    expect(buildSystemPrompt('child', 'extra', 'transactionnelle')).toContain('INTENTION : TRANSACTIONNELLE')
-    expect(buildSystemPrompt('child', 'extra', 'commerciale')).toContain('INTENTION : COMMERCIALE')
-    expect(buildSystemPrompt('child', 'extra', 'navigationnelle')).toContain('INTENTION : NAVIGATIONNELLE')
-    expect(buildSystemPrompt('child', 'extra', 'informationnelle')).toContain('INTENTION : INFORMATIONNELLE')
+    expect(buildSystemPrompt('transactionnelle')).toContain('INTENTION : TRANSACTIONNELLE')
+    expect(buildSystemPrompt('commerciale')).toContain('INTENTION : COMMERCIALE')
+    expect(buildSystemPrompt('navigationnelle')).toContain('INTENTION : NAVIGATIONNELLE')
+    expect(buildSystemPrompt('informationnelle')).toContain('INTENTION : INFORMATIONNELLE')
   })
 })
 
@@ -168,11 +136,12 @@ describe('buildUserPrompt()', () => {
     expect(buildPrompt({ searchIntent: 'commerciale' })).toContain('Intention de recherche qualifiee : commerciale')
   })
 
-  it('budgets the length section by section and repeats the target at the very end', () => {
+  it('states the length once, without a per-section budget, and repeats the target at the very end', () => {
     const prompt = buildPrompt({ adjustedLength: 1200 })
 
-    expect(prompt).toContain('BUDGET DE LONGUEUR PAR SECTION')
-    expect(prompt).toMatch(/- hero : ~\d+ mots/)
+    // The per-section budget came from the page type's required sections (TYP-2).
+    expect(prompt).not.toContain('BUDGET DE LONGUEUR PAR SECTION')
+    expect(prompt).toContain('Total attendu : 1200 a 1500 mots')
     expect(prompt).toContain('RAPPEL FINAL')
     // 70 % of 1200 — the floor the check before publication enforces (GEN-3).
     expect(prompt).toContain('840 mots')
@@ -367,39 +336,35 @@ describe('resolveGenerationLength', () => {
   it('honours the brief, because that figure is a SERP measurement', () => {
     // The regression this locks: a query whose ranking pages run ~1 100 words
     // produced a 2 692-word page, because 800 x 2.5 overrode the measurement.
-    expect(resolveGenerationLength(1100, 800, 1.0, 'child')).toBe(1100)
+    expect(resolveGenerationLength(1100, 800)).toBe(1100)
   })
 
-  it('falls back to campaign x page-type multiplier without a brief', () => {
-    // Manual runs and sites with no SERP evidence: a pillar page genuinely
-    // warrants more room than a child one.
-    expect(resolveGenerationLength(undefined, 800, 2.5, 'pillar')).toBe(2000)
-    expect(resolveGenerationLength(undefined, 800, 1.0, 'child')).toBe(800)
+  it('falls back to the campaign length without a brief, never multiplied by a type (TYP-2)', () => {
+    expect(resolveGenerationLength(undefined, 800)).toBe(800)
   })
 
   it('ignores an implausibly small brief figure', () => {
     // A malformed plan item or a SERP of directory one-liners must not order a
     // page too thin to rank — exactly what the quality gate exists to stop.
-    expect(resolveGenerationLength(120, 800, 1.5, 'comparative')).toBe(1200)
+    expect(resolveGenerationLength(120, 1200)).toBe(1200)
   })
 
-  it('keeps a brief figure at the credibility floor, raised to the type minimum', () => {
-    // 300 is still the brief's figure (the campaign would give 1 500), but no
-    // child page is ordered under 600 words.
-    expect(resolveGenerationLength(300, 2000, 1.0, 'child')).toBe(600)
+  it('keeps a brief figure at the credibility floor, raised to the minimum', () => {
+    // 300 is still the brief's figure (the campaign would give 2 000), but no
+    // page is ordered under 500 words.
+    expect(resolveGenerationLength(300, 2000)).toBe(500)
   })
 
-  it('keeps a brief planned before the bounds within its page type (GEN-3)', () => {
+  it('keeps every figure within the same bounds (GEN-3, TYP-5)', () => {
     // 07-08/12/2026: 2 800 to 3 500 words asked, ≈ 1 700 written, page refused.
-    expect(resolveGenerationLength(3500, 800, 1.0, 'child')).toBe(1500)
-    expect(resolveGenerationLength(2800, 800, 2.5, 'pillar')).toBe(2500)
-    expect(resolveGenerationLength(undefined, 1000, 2.5, 'pillar')).toBe(2500)
-    expect(resolveGenerationLength(undefined, 300, 1.2, 'local_pack')).toBe(500)
+    expect(resolveGenerationLength(3500, 800)).toBe(2000)
+    expect(resolveGenerationLength(undefined, 3000)).toBe(2000)
+    expect(resolveGenerationLength(undefined, 300)).toBe(500)
   })
 
   it('rounds to whole words', () => {
-    expect(resolveGenerationLength(undefined, 850, 1.8, 'comparative')).toBe(1530)
-    expect(Number.isInteger(resolveGenerationLength(1100.6, 800, 2.5, 'child'))).toBe(true)
+    expect(resolveGenerationLength(undefined, 850.4)).toBe(850)
+    expect(Number.isInteger(resolveGenerationLength(1100.6, 800))).toBe(true)
   })
 })
 
@@ -430,7 +395,7 @@ describe('reader-first prompt', () => {
   }
 
   it('casts a writer who knows SEO, not an SEO bot, and carries the reader-first rules', () => {
-    const prompt = buildSystemPrompt('pillar', 'extra', 'informationnelle')
+    const prompt = buildSystemPrompt('informationnelle')
     expect(prompt).toContain('ECRITURE — POUR LE LECTEUR, PAS POUR GOOGLE')
     expect(prompt).toContain('"Réponse courte :"')
     expect(prompt).toContain('"création de site internet", "référencement", "SEO", "IA"')
@@ -438,16 +403,16 @@ describe('reader-first prompt', () => {
     expect(prompt).not.toContain('RankMath')
   })
 
-  it('hands Search Console queries over as internal data, filtered to the page, never to integrate', () => {
+  it('no longer hands the whole site\'s Search Console queries to the writer (TYP-2)', () => {
+    // They are the site's, not the subject's: the model wrote about another
+    // town or another service. The subject's own questions come from its SERP.
     const prompt = buildPrompt({
       googleContext: {
         gsc: { topQueries: [{ query: 'consultant seo reims', position: 8.2, clicks: 3 }], topPages: [], averagePosition: 8.2 },
       },
     })
-    expect(prompt).toContain('"consultant seo reims" (pos 8.2)')
-    expect(prompt).toContain("elles ne s'ecrivent JAMAIS dans la page")
-    expect(prompt).toContain('ignore les autres')
-    expect(prompt).not.toContain('Integrer naturellement ces requetes')
+    expect(prompt).not.toContain('consultant seo reims')
+    expect(prompt).not.toContain('REQUETES SEARCH CONSOLE')
   })
 
   it('no longer asks for « pres de moi », streets, NLP entities or a question-shaped title', () => {
@@ -455,7 +420,8 @@ describe('reader-first prompt', () => {
     expect(prompt).not.toContain('formulations "pres de moi"')
     expect(prompt).not.toContain('Entites NLP')
     expect(prompt).not.toContain('format QUESTION')
-    expect(prompt).toContain('SANS etiquette ("Réponse courte :" est interdit)')
+    expect(prompt).not.toContain('pres de moi')
+    expect(buildSystemPrompt('informationnelle')).toContain('SANS\n  etiquette ("Réponse courte :" est interdit)')
     expect(prompt).toContain('4. ECRITE POUR LE LECTEUR')
   })
 
@@ -486,15 +452,15 @@ describe('frenchLongDate()', () => {
 })
 
 // A business that sells nationwide has no town: the prompt says « toute la
-// France » instead of « Ville cible :  () », and outranks the page type's own
-// local-anchoring lines.
+// France » instead of « Ville cible :  () », and the system prompt's national
+// rule outranks the form rules' mention of places.
 describe('national scope (no town)', () => {
   it('states the whole country instead of an empty town', () => {
     const prompt = buildPrompt({ city: '', department: '' })
     expect(prompt).toContain('- Zone : toute la France (activite nationale)')
     expect(prompt).not.toContain('Ville cible')
-    expect(prompt).toContain("La page s'adresse a toute la France")
-    expect(prompt).not.toContain("2 'pres de moi/a proximite'")
+    expect(prompt).not.toContain('pres de moi')
+    expect(prompt).not.toContain('Troyes')
   })
 
   it('keeps the town, and drops an empty department, on a local page', () => {
@@ -503,8 +469,8 @@ describe('national scope (no town)', () => {
   })
 
   it('adds the national rule to the system prompt only when there is no town', () => {
-    expect(buildSystemPrompt('pillar', 'Ancrage local: la ville', 'informationnelle', true)).toContain('PORTEE NATIONALE')
-    expect(buildSystemPrompt('pillar', 'Ancrage local: la ville', 'informationnelle')).not.toContain('PORTEE NATIONALE')
+    expect(buildSystemPrompt('informationnelle', true)).toContain('PORTEE NATIONALE')
+    expect(buildSystemPrompt('informationnelle')).not.toContain('PORTEE NATIONALE')
   })
 
   it('never falls back to « a  . » in a meta description', () => {
@@ -718,14 +684,14 @@ describe('normalizeResponse avec une fiche de recherche', () => {
 })
 
 describe('resolveGenerationLength — la médiane des concurrents de la page (L12a, § 3.9)', () => {
-  it('l’emporte sur le brief et sur la campagne, dans les bornes du type', () => {
-    expect(resolveGenerationLength(1500, 800, 1.0, 'child', 950)).toBe(950)
-    expect(resolveGenerationLength(undefined, 800, 2.5, 'pillar', 900)).toBe(1200)
-    expect(resolveGenerationLength(1100, 800, 1.0, 'child', 4000)).toBe(1500)
+  it('l’emporte sur le brief et sur la campagne, dans les bornes', () => {
+    expect(resolveGenerationLength(1500, 800, 950)).toBe(950)
+    expect(resolveGenerationLength(undefined, 800, 300)).toBe(500)
+    expect(resolveGenerationLength(1100, 800, 4000)).toBe(2000)
   })
 
   it('sans mesure, la règle d’avant', () => {
-    expect(resolveGenerationLength(1100, 800, 1.0, 'child', null)).toBe(1100)
-    expect(resolveGenerationLength(1100, 800, 1.0, 'child', 0)).toBe(1100)
+    expect(resolveGenerationLength(1100, 800, null)).toBe(1100)
+    expect(resolveGenerationLength(1100, 800, 0)).toBe(1100)
   })
 })

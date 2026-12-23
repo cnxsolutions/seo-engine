@@ -41,7 +41,6 @@ import { Button, EmptyState, Notice, StatusBadge, formatDay, formatMetric, short
 import { PlanBriefList, type AddressVerdict } from '@/components/PlanBriefList'
 import { DeleteCampaignDialog } from '@/app/(dashboard)/strategy/DeleteCampaignDialog'
 import {
-  PAGE_TYPE_LABELS,
   type Campaign,
   type CyclePlan,
   type PlanItemAction,
@@ -52,7 +51,7 @@ import type { CannibalizedQuery } from '@/lib/google/performance'
 import { publicationModeOf, rhythmLabel } from '../campaign-summary'
 import { formatDayLong } from '@/lib/dates'
 import type { OfferProfileDto } from '@/src/core/domain/offer/profile'
-import { isNationalCampaign, plannablePageTypes, targetCommunes } from '@/lib/geo/scope'
+import { isNationalCampaign, targetCommunes } from '@/lib/geo/scope'
 import {
   UNKNOWN_PROVENANCE,
   countMeasuredBriefs,
@@ -67,12 +66,6 @@ import { SerpStatusLine } from './SerpStatusLine'
 import '@/app/(dashboard)/strategy/strategy.css'
 
 const CYCLE_DURATIONS = [7, 14, 21, 30]
-
-/** The shared dictionary, with the passthrough a stored plan needs: `page_type`
- *  comes back from the database as text and may name a type the union dropped. */
-function pageTypeLabel(pageType: string): string {
-  return PAGE_TYPE_LABELS[pageType as keyof typeof PAGE_TYPE_LABELS] ?? pageType
-}
 
 const PLAN_STATUS_LABELS: Record<string, { label: string; badge: string }> = {
   draft: { label: 'Plan à confirmer', badge: 'badge badge-warning' },
@@ -386,9 +379,8 @@ function CampaignPanel({
           )}
           <div><dt>Mots-clés</dt><dd>{campaign.keywords?.length ? campaign.keywords.join(', ') : '—'}</dd></div>
           {/* What the planner will actually use (lib/geo/scope.ts): « tous » is no
-              town, and a national campaign plans no local pack. */}
+              town. */}
           <div><dt>Zone</dt><dd>{isNationalCampaign(campaign) ? 'Nationale — toute la France' : targetCommunes(campaign.communes).join(', ')}</dd></div>
-          <div><dt>Types de pages</dt><dd>{plannablePageTypes(campaign).map(pageTypeLabel).join(', ')}</dd></div>
           <div>
             <dt>Rythme</dt>
             <dd>

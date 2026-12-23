@@ -444,7 +444,7 @@ describe('campagne nationale — aucune ville dans le plan', () => {
       serpEvidence: [],
     })
     expect(text).toContain('- Portee: NATIONALE')
-    expect(text).toContain('aucun page_type local_pack')
+    expect(text).not.toContain('page_type')
     expect(text).not.toContain('- Departement: Aube')
     expect(text).not.toContain('- Communes: tous')
   })
@@ -476,7 +476,7 @@ describe('suggestions Google/Bing et demande decouverte', () => {
 
     expect(text).toContain('Ce que Google et Bing proposent quand on tape ces requetes (autocompletion reelle, lue le 2026-11-08)')
     expect(text).toContain('- "plombier Troyes" -> Google : plombier troyes urgence | plombier troyes pas cher | chauffagiste troyes ; Bing : plombier troyes avis')
-    expect(text).toContain('15. Quand une suggestion Google/Bing')
+    expect(text).toContain('11. Quand une suggestion Google/Bing')
   })
 
   it('omet la section quand aucune barre de recherche n’a repondu', () => {
@@ -652,7 +652,7 @@ describe('longueur commandee par le plan (GEN-3)', () => {
     medianWordCount, commonSections: [], faqShare: 0,
   })
 
-  it("ramene l'estimation du modele dans les bornes du type de page", () => {
+  it("ramene l'estimation du modele dans les bornes, les memes pour toute page", () => {
     const site = inventory([])
     const [long, short, text] = normalize(
       [decide(slot(), site), decide(slot({ target_keyword: 'plombier pas cher' }), site), decide(slot({ target_keyword: 'plombier urgence' }), site)],
@@ -664,9 +664,9 @@ describe('longueur commandee par le plan (GEN-3)', () => {
       site
     )
 
-    expect(long.estimated_word_count).toBe(1500)
-    expect(short.estimated_word_count).toBe(600)
-    // Pas un nombre : la longueur de la campagne (900) pour une page fille.
+    expect(long.estimated_word_count).toBe(2000)
+    expect(short.estimated_word_count).toBe(500)
+    // Pas un nombre : la longueur de la campagne (900).
     expect(text.estimated_word_count).toBe(900)
   })
 
@@ -680,8 +680,8 @@ describe('longueur commandee par le plan (GEN-3)', () => {
     )
 
     expect(plombier.estimated_word_count).toBe(1320)
-    // 120 % de 700 = 840, mais aucun pilier sous 1 200 mots.
-    expect(chauffage.estimated_word_count).toBe(1200)
+    // 120 % de 700 = 840 : une ancienne page pilier n'a plus de plancher a elle (TYP-5).
+    expect(chauffage.estimated_word_count).toBe(840)
   })
 
   it("laisse sa longueur au brief qu'aucune mesure ne concerne, et ne rallonge jamais", () => {

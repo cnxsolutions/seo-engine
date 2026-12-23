@@ -448,7 +448,7 @@ describe('post-generation pipeline — what must not ship', () => {
   it('hands the target city and the business to the audit', async () => {
     const report = await runPostGenerationPipeline({
       ...BASE,
-      page: realisticPage(),
+      page: { ...realisticPage(), focusKeyword: 'plombier Reims' },
       city: 'Reims',
       campaign: { target_length: 800, enable_external_links: false, business_name: 'Martin Sanitaire' },
     })

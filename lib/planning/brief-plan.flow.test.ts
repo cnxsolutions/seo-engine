@@ -248,10 +248,10 @@ describe('generateBriefPlanWithSignals — le plan entier', () => {
       { id: 'req-adoucisseur', keyword: 'adoucisseur d eau', city: 'Sainte-Savine', desired_by: '2026-12-10', created_at: '2026-11-24T10:00:00Z', deferred_cycles: 1 },
     ])
     vi.mocked(generateJson).mockResolvedValue(JSON.stringify({
-      // One answer per subject sent, in order: the pillar, the request, the last child.
+      // One answer per subject sent, in order: the request first, then the rotation.
       items: [
-        { target_keyword: 'plombier troyes urgence nuit', proposed_slug: 'plombier-troyes-urgence-nuit' },
         { target_keyword: 'adoucisseur d eau sainte-savine', proposed_slug: 'adoucisseur-eau-sainte-savine' },
+        { target_keyword: 'plombier troyes urgence nuit', proposed_slug: 'plombier-troyes-urgence-nuit' },
         { target_keyword: 'plombier sainte-savine depannage', proposed_slug: 'plombier-sainte-savine-depannage' },
       ],
     }))
@@ -264,11 +264,10 @@ describe('generateBriefPlanWithSignals — le plan entier', () => {
       searchSuggestions: [],
     })
 
-    // 4 creneaux : une demande au plus (un tiers), sur le premier creneau qui n'est pas le pilier,
-    // et la plus pressee d'abord (une date souhaitee passe avant l'anciennete).
-    const [pillar, first] = result.items
-    expect(pillar.page_type).toBe('pillar')
-    expect(pillar.client_request_id).toBeUndefined()
+    // 4 creneaux : une demande au plus (un tiers), sur le premier creneau — il n'y a plus de
+    // pilier a garder (M2) — et la plus pressee d'abord (une date souhaitee passe avant l'anciennete).
+    const [first, second] = result.items
+    expect(second.client_request_id).toBeUndefined()
     expect(first).toMatchObject({
       client_request_id: 'req-adoucisseur',
       page_type: 'child',

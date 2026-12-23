@@ -24,7 +24,7 @@ import { getCampaignById } from '@/lib/db'
 import { runCampaignNow } from '@/lib/scheduler/cron'
 import { isRefusalKind } from '@/lib/publishing/refusal-labels'
 import { createServiceClient } from '@/lib/supabase'
-import type { GenerationStatus, PageType } from '@/lib/types'
+import type { GenerationStatus } from '@/lib/types'
 import { toFeedResearch, type StoredResearchColumns } from '@/lib/serp/research-view'
 import { parseDuplicateVerdict } from '@/src/core/domain/existing/verdict'
 import type { FeedGeneration, GenerationCounts } from './feed-types'
@@ -133,8 +133,6 @@ const ALL_STATUSES: GenerationStatus[] = [
   'failed',
   'rejected',
 ]
-
-const PAGE_TYPES: PageType[] = ['pillar', 'child', 'alternative', 'comparative', 'local_pack']
 
 const DEFAULT_LIMIT = 60
 const MAX_LIMIT = 200
@@ -246,13 +244,9 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const pageType = body.page_type
-    if (pageType && !PAGE_TYPES.includes(pageType as PageType)) {
-      return NextResponse.json(
-        { error: `page_type inconnu : ${pageType}. Valeurs acceptées : ${PAGE_TYPES.join(', ')}` },
-        { status: 400 }
-      )
-    }
+    // `page_type` is no longer read (M2, TYP-1): every run writes a page, its
+    // form following its subject. An old client that still sends it is not
+    // refused for it.
 
     // Credentialed on purpose: `runCampaignNow` publishes inline from
     // `campaign.site` when the campaign auto-publishes.
@@ -263,7 +257,6 @@ export async function POST(req: NextRequest) {
 
     const result = await runCampaignNow(campaign, {
       targetCity: typeof body.city === 'string' && body.city.trim() ? body.city.trim() : undefined,
-      pageType: pageType as PageType | undefined,
     })
 
     return NextResponse.json({ success: true, ...result })

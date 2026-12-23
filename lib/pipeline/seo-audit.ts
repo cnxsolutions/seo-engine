@@ -138,8 +138,8 @@ export const AUDIT_THRESHOLDS = {
   directAnswerMin: 30,
   directAnswerMax: 90,
   questionHeadingsMin: 2,
+  /** The same for every page since M2 (TYP-5): a pillar page used to need 5. */
   faqMin: 3,
-  faqMinPillar: 5,
   /** Share of FAQ questions that must match between faqItems and FAQPage. */
   faqSchemaMatch: 0.8,
   cityMentionsMin: 2,
@@ -400,7 +400,25 @@ function keywordProfile(focusKeyword: string, city: string | undefined): Keyword
     tokens.push({ word, stem: wordStem })
   }
 
-  return { tokens, phrase: normalizeText(focusKeyword), cityPhrase: normalizeText(city ?? '') }
+  return { tokens, phrase: normalizeText(focusKeyword), cityPhrase: normalizeText(requiredCity(focusKeyword, city)) }
+}
+
+/**
+ * The town a page must name, or `''` when it need not name any (M2, TYP-5).
+ *
+ * Only a keyword that contains the town asks for it. « couvreur
+ * Châlons-en-Champagne » is a search for a roofer in that town, and a page that
+ * never says the town does not answer it; « réparation de toiture » is not, and
+ * requiring the campaign's town twice in that page made the writer plant it
+ * where no reader needed it — the check asking for the stuffing it refuses.
+ *
+ * Exported because the writer is told the same rule before it writes
+ * (lib/ai/page-types.ts): one rule, read in one place.
+ */
+export function requiredCity(focusKeyword: string, city: string | undefined): string {
+  const town = normalizeText(city ?? '')
+  if (!town) return ''
+  return occurrences(normalizeText(focusKeyword), town) > 0 ? (city ?? '').trim() : ''
 }
 
 interface Coverage {
@@ -766,11 +784,9 @@ function checkFaq(input: SeoAuditInput, add: Add): void {
   const visible = (input.faqItems ?? []).filter(item =>
     Boolean(item) && typeof item.q === 'string' && item.q.trim() !== ''
     && typeof item.a === 'string' && item.a.trim() !== '')
-  const minimum = input.pageType === 'pillar' ? T.faqMinPillar : T.faqMin
-
-  if (visible.length < minimum) {
+  if (visible.length < T.faqMin) {
     add('FAQ_MINIMUM', 'geo', 'blocking',
-      `${visible.length} question(s) de FAQ (minimum ${minimum} pour une page ${input.pageType}) : ajouter des `
+      `${visible.length} question(s) de FAQ (minimum ${T.faqMin}) : ajouter des `
       + `questions réelles d'internautes avec des réponses précises, dans faqItems et dans la page.`)
   }
 
@@ -807,7 +823,7 @@ function checkEntities(input: SeoAuditInput, page: PageAnalysis, add: Add): void
     const mentions = occurrences(page.normalized, city)
     if (mentions < T.cityMentionsMin) {
       add('ENTITY_CITY', 'geo', 'blocking',
-        `La ville « ${(input.city ?? '').trim()} » n'est citée que ${mentions} fois dans le texte (minimum `
+        `La ville « ${(input.city ?? '').trim()} », qui fait partie du mot-clé, n'est citée que ${mentions} fois dans le texte (minimum `
         + `${T.cityMentionsMin}) : la nommer dans la réponse directe et dans au moins une section.`)
     }
   }

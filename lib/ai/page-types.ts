@@ -17,7 +17,7 @@ import {
 } from './openai'
 import { createFullRagContextBuilder, type RagGenerationContext } from './full-rag-context'
 import { buildExistingAwarenessBlock } from '@/lib/existing/prompt-block'
-import { AUDIT_THRESHOLDS } from '@/lib/pipeline/seo-audit'
+import { AUDIT_THRESHOLDS, requiredCity } from '@/lib/pipeline/seo-audit'
 import { MIN_LENGTH_RATIO, boundTargetLength } from '@/lib/pipeline/word-count'
 import type { EditorialAction } from '@/src/core/domain/existing/action'
 import { COVERAGE_RULES, readDeclaredCoverage } from '@/src/core/domain/serp/coverage'
@@ -27,6 +27,12 @@ import type { OfferProfileFields } from '@/src/core/domain/offer/profile'
 import { buildOfferWriterBlock } from '@/lib/offer/prompt-block'
 
 export interface PageTypeGenerateOptions {
+  /**
+   * Where the page sits in the site's structure — 'pillar' for a parent page,
+   * anything else for a page (M2, TYP-6). Stored with the page and read by the
+   * internal mesh; the prompt NEVER reads it: a page's form follows its subject
+   * and its SERP, not a type chosen before anyone looked (TYP-2).
+   */
   pageType: PageType
   city: string
   department: string
@@ -38,10 +44,9 @@ export interface PageTypeGenerateOptions {
   model?: string
   enableExternalLinks?: boolean
   externalLinkCount?: number
+  /** The parent page this page belongs under, when it has one: linked in the text. */
   pillarSlug?: string
   pillarTitle?: string
-  competitorNames?: string[]
-  alternativeNames?: string[]
   /**
    * The address this page will have, already written to `generations.slug`.
    *
@@ -142,10 +147,10 @@ export type { PageAnomaly }
 // ─── Search intent ─────────────────────────────────────────────────────────
 
 /**
- * The four intents Google separates. The page type says what SHAPE the page
- * takes; the intent says what the reader wants from it — and therefore the
- * format, the tone and the CTA. Without it, every page ends up written like an
- * informational article with a generic "contactez-nous" at the bottom.
+ * The four intents Google separates. The intent says what the reader wants from
+ * the page — and therefore the format, the tone and the CTA. Without it, every
+ * page ends up written like an informational article with a generic
+ * "contactez-nous" at the bottom.
  */
 export type SearchIntent = 'informationnelle' | 'commerciale' | 'transactionnelle' | 'navigationnelle'
 
@@ -174,14 +179,11 @@ const INTENT_MARKERS: Array<{ intent: SearchIntent; markers: RegExp }> = [
  * Qualify the intent of a page.
  *
  * The plan brief already carries a `search_intent` field, so it wins whenever it
- * is readable. Otherwise the intent is deduced from the target query, and only
- * then does the page type provide a default.
+ * is readable. Otherwise the intent is deduced from the target query, and a
+ * query that says nothing reads as informational — what the page type used to
+ * decide for a « page fille », the one most pages were (M2).
  */
-export function resolveSearchIntent(
-  briefIntent: string | undefined,
-  targetKeyword: string,
-  pageType: PageType
-): SearchIntent {
+export function resolveSearchIntent(briefIntent: string | undefined, targetKeyword: string): SearchIntent {
   const declared = normalizeDeclaredIntent(briefIntent)
   if (declared) return declared
 
@@ -189,7 +191,7 @@ export function resolveSearchIntent(
     if (markers.test(targetKeyword)) return intent
   }
 
-  return PAGE_TYPE_CONFIG[pageType].defaultIntent
+  return 'informationnelle'
 }
 
 function normalizeDeclaredIntent(raw: string | undefined): SearchIntent | null {
@@ -202,6 +204,9 @@ function normalizeDeclaredIntent(raw: string | undefined): SearchIntent | null {
   if (/transaction|achat|conversion|commande|devis/.test(value)) return 'transactionnelle'
   if (/commercial|comparai|comparat|investigation|consideration/.test(value)) return 'commerciale'
   if (/navigation|marque|local\s?pack|contact/.test(value)) return 'navigationnelle'
+  // « locale » is what plans written before M2 declared for a local pack page:
+  // someone looking for a provider in a town, read as transactional then.
+  if (/\blocale?\b/.test(value)) return 'transactionnelle'
   if (/information|educat|decouverte|apprentissage/.test(value)) return 'informationnelle'
   return null
 }
@@ -240,151 +245,33 @@ INTENTION : NAVIGATIONNELLE (le lecteur cherche a joindre ou situer l'etablissem
 - Si une donnee NAP n'est pas fournie, ne pas l'inventer : ecrire la section sans elle.`,
 }
 
-// ─── Page types ────────────────────────────────────────────────────────────
-
-const PAGE_TYPE_CONFIG: Record<PageType, {
-  systemPromptExtra: string
-  targetLengthMultiplier: number
-  minFaq: number
-  requiredSections: string[]
-  defaultIntent: SearchIntent
-}> = {
-  // No "child_links" section, keyword density, streets or "pres de moi" here
-  // any more. Asked for a section of links to child pages that did not exist
-  // yet, the model wrote one ABOUT them — "Pages locales a creer en priorite",
-  // "Les ancres doivent rester naturelles" — in front of the visitor. Linking
-  // the cluster is the engine's job (pillar-hub block, lib/seo/smart-linking.ts);
-  // the locality lists were the stuffing.
-  pillar: {
-    systemPromptExtra: `Tu rediges une PAGE PILIER : la page de reference du site sur un sujet large.
-Elle donne au lecteur une vue d'ensemble complete et fiable, et le renvoie, par des liens places dans le texte, vers les pages du site qui detaillent chaque point.
-Structure: introduction, contexte, sous-sections detaillees, FAQ riche, CTA. Au moins 7 sous-titres H2, dont 3 formules comme les vraies questions des lecteurs.
-SLUG LONG-TAIL: format [activite]-[service-complet]-[specialite]-[ville]-[departement] (minimum 6 mots).
-Ancrage local: la realite de la ville et du departement (types d'entreprises, contraintes, habitudes), illustree par des situations concretes, plutot qu'une liste de quartiers ou de rues.`,
-    targetLengthMultiplier: 2.5,
-    minFaq: 6,
-    requiredSections: ['hero', 'introduction', 'context', 'detailed_sections', 'faq', 'cta'],
-    defaultIntent: 'informationnelle',
-  },
-  child: {
-    systemPromptExtra: `Tu rediges une PAGE FILLE : elle approfondit un aspect precis d'un sujet plus large que le site traite sur une page generale.
-Elle lie, dans le texte, cette page generale et, quand c'est utile au lecteur, les pages voisines.
-Plus focalisee que la page generale, elle approfondit un angle precis et longue traine.
-SLUG LONG-TAIL: format [service-specifique]-[action]-[contexte]-[ville]-[quartier] (minimum 6 mots).
-Le title vise une intention specifique, en 60 caracteres maximum ; une question seulement si elle est bien formee.
-Le schemaBreadcrumb suit : Accueil > [titre de la page generale] > [titre de cette page].
-Ancrage local: un quartier, une commune voisine ou un repere seulement quand il apporte une information utile.`,
-    targetLengthMultiplier: 1.0,
-    minFaq: 3,
-    requiredSections: ['hero', 'content', 'faq', 'cta'],
-    defaultIntent: 'informationnelle',
-  },
-  alternative: {
-    systemPromptExtra: `Tu rediges une PAGE ALTERNATIVE ("Alternative a X" ou "X vs Y").
-L'objectif est de capter le trafic des personnes cherchant des alternatives a un service/produit concurrent.
-Structure: introduction du besoin, presentation des alternatives avec avantages/inconvenients, tableau comparatif, recommandation finale.
-SLUG LONG-TAIL: format alternative-a-[concurrent]-[service]-[ville]-[annee] (minimum 6 mots).
-Ton objectif et impartial. La comparaison porte sur des criteres factuels et verifiables (perimetre
-du service, delai, mode d'intervention, garanties annoncees) — jamais sur des chiffres ou des defauts
-attribues a un concurrent nomme, ni sur des avis clients non fournis.
-Cibler les intentions: "pas cher", "meilleur rapport qualite prix", "avis clients".`,
-    targetLengthMultiplier: 1.5,
-    minFaq: 4,
-    requiredSections: ['hero', 'why_alternatives', 'comparison_table', 'detailed_alternatives', 'recommendation', 'faq', 'cta'],
-    defaultIntent: 'commerciale',
-  },
-  comparative: {
-    systemPromptExtra: `Tu rediges une PAGE COMPARATIVE detaillee (type "A vs B" ou "Comparatif des meilleurs X").
-Structure avec tableau comparatif, criteres de comparaison clairs, avantages/inconvenients pour chaque option.
-SLUG LONG-TAIL: format comparatif-meilleur-[activite]-[ville]-[critere]-[annee] (minimum 6 mots).
-Ton neutre et expert. Les "scores" sont des appreciations qualitatives justifiees par un critere
-explicite (ex: "adapte aux interventions urgentes"), JAMAIS des notes chiffrees inventees.
-Finir par une recommandation contextuelle (selon le besoin du lecteur).
-Cibler: "meilleur X a Y", "top X", "quel X choisir", "X ou Y lequel choisir".`,
-    targetLengthMultiplier: 1.8,
-    minFaq: 4,
-    requiredSections: ['hero', 'criteria', 'comparison_table', 'detailed_comparison', 'scores', 'verdict', 'faq', 'cta'],
-    defaultIntent: 'commerciale',
-  },
-  local_pack: {
-    systemPromptExtra: `Tu rediges une PAGE LOCAL PACK optimisee pour le pack local Google (Google Maps / 3-pack).
-Rends la page utile a quelqu'un qui est sur place : zones reellement desservies, acces, deroulement d'une intervention dans le secteur.
-Le NAP (nom, adresse, telephone), les horaires et la note Google ne sont ecrits QUE s'ils sont fournis
-dans les donnees Google Business Profile ci-dessous. Aucune de ces valeurs ne s'invente.
-SLUG LONG-TAIL: format [activite]-[quartier-ou-rue]-[ville]-proximite-[service] (minimum 6 mots).
-Les recherches "pres de moi", "ouvert maintenant" ou "urgence" se servent par des informations pratiques (zones, disponibilite, delais qualitatifs), jamais en recopiant ces expressions dans le texte.
-Le schema LocalBusiness est detaille (geo, openingHours, areaServed) mais ne contient aggregateRating
-que si une note et un nombre d'avis reels sont fournis.
-Section temoignages: uniquement a partir des avis REELS fournis. Si aucun avis n'est fourni, la
-remplacer par une section "Nos engagements" de longueur equivalente, sans citation inventee.
-Une section zones desservies nomme au moins 5 quartiers ou communes couverts, chacun avec une precision utile ; ailleurs dans la page, aucune enumeration de lieux.`,
-    targetLengthMultiplier: 1.2,
-    minFaq: 3,
-    requiredSections: ['hero', 'local_info', 'services', 'areas_served', 'testimonials', 'faq', 'cta'],
-    defaultIntent: 'transactionnelle',
-  },
-}
-
-// ─── Length discipline ─────────────────────────────────────────────────────
+// ─── The form of a page ────────────────────────────────────────────────────
 
 /**
- * Relative weight of each section in the word budget.
+ * How a page is shaped, the same for every page since M2 (R5, TYP-2).
  *
- * A single global word count is an instruction a model does not follow: it
- * writes until the page "feels" finished. A per-section budget is checkable
- * while writing, which is what makes the total reachable.
+ * Each of the five page types used to bring its own required sections
+ * (`comparison_table`, `scores`, `areas_served`…), its own address template
+ * (« alternative-a-[concurrent]-[service]-[ville]-[annee] »), its own FAQ
+ * minimum and a length multiplier. They fought the brief's outline and the
+ * questions read on Google, and the model averaged the three; the template
+ * fought the reserved address. What is left is the reader: the direct answer
+ * and the FAQ are the only fixed parts, everything else follows the subject,
+ * the intent and what already ranks.
  */
-const SECTION_WEIGHTS: Record<string, number> = {
-  hero: 1,
-  introduction: 1.5,
-  context: 1.8,
-  detailed_sections: 4,
-  child_links: 0.6,
-  content: 4,
-  parent_link: 0.5,
-  why_alternatives: 1.5,
-  comparison_table: 1.5,
-  detailed_alternatives: 3,
-  recommendation: 1.2,
-  criteria: 1.5,
-  detailed_comparison: 3,
-  scores: 0.8,
-  verdict: 1.2,
-  local_info: 1.2,
-  services: 2,
-  areas_served: 1.5,
-  testimonials: 0.8,
-  faq: 2.5,
-  cta: 0.5,
-}
-
-export interface SectionBudget {
-  section: string
-  words: number
-}
-
-/**
- * Split the word target across the required sections.
- *
- * The direct answer block is excluded from the split: it is a fixed 50-word
- * cost that sits outside the section structure.
- */
-export function buildLengthPlan(totalWords: number, sections: string[]): SectionBudget[] {
-  if (sections.length === 0) return []
-
-  const budget = Math.max(0, totalWords - 50)
-  const weights = sections.map((section) => SECTION_WEIGHTS[section] ?? 1)
-  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
-
-  return sections.map((section, index) => ({
-    section,
-    words: Math.max(40, Math.round((budget * weights[index]) / totalWeight / 10) * 10),
-  }))
-}
-
-function formatLengthPlan(plan: SectionBudget[]): string {
-  return plan.map((entry) => `  - ${entry.section} : ~${entry.words} mots`).join('\n')
-}
+const PAGE_FORM_RULES = `
+FORME DE LA PAGE (la meme regle pour toutes les pages) :
+- Deux elements seulement sont fixes : la reponse directe juste apres le H1, et la FAQ en fin de page.
+- Le reste suit le sujet, l'intention du lecteur et ce que montrent les pages qui se classent deja
+  (section « Ce que les gens cherchent » quand elle est fournie) : les sous-titres sont ceux dont le lecteur a
+  besoin, dans l'ordre ou il en a besoin. Aucun gabarit, aucune section ajoutee pour faire complet.
+- Un sous-titre formule en question commence par y repondre directement, en une ou deux phrases, SANS
+  etiquette ("Réponse courte :" est interdit).
+- Le sujet se decline avec le vocabulaire du metier (synonymes, formulations voisines) plutot que repete a
+  l'identique.
+- Une ville, un quartier ou un repere n'apparait que lorsqu'il apporte une information utile au lecteur :
+  jamais une liste de lieux pour paraitre local.
+`.trim()
 
 // ─── Generation ────────────────────────────────────────────────────────────
 
@@ -395,37 +282,26 @@ function formatLengthPlan(plan: SectionBudget[]): string {
  * 34): measured on its final keyword, just before writing. The brief's figure
  * was measured, at best, on the root query of the plan closest to the subject.
  *
- * Without that measurement, the brief wins when it carries a figure, because that figure is a measurement:
- * the planner derives it from the median length of the pages currently ranking
- * for the target query. The campaign's `target_length × pageTypeMultiplier` is a
- * guess about a page type in the abstract, made before anyone looked at the SERP.
- *
- * This ordering is the whole point of reading the SERP. Ignoring the brief is how
- * a query whose competitors run ~1 100 words produced a 2 692-word page: the
- * measurement reached the brief, and the generator overrode it with 800 × 2.5.
+ * Without that measurement, the brief wins when it carries a figure, because
+ * that figure is a measurement: the planner derives it from the median length
+ * of the pages ranking for the target query. The campaign's `target_length`
+ * comes last — a choice made before anyone looked at the SERP. It is no longer
+ * multiplied by a page type (×2.5 for a pillar): that is how a query whose
+ * competitors run ~1 100 words produced a 2 692-word page.
  *
  * Over-length is not harmless on a transactional local query — it dilutes the
  * answer, buries the booking intent, and costs tokens for text nobody reads.
  *
- * The multiplier still applies when there is no brief (a manual run, a site with
- * no SERP evidence): a pillar page genuinely warrants more room than a child one.
- *
- * Either way the result stays within the page type's bounds (GEN-3): a brief
- * planned before them asked 2 800 to 3 500 words of pages whose competitors
- * run ≈ 1 100, and the page written to that figure was refused as too short.
+ * Either way the result stays within the bounds (GEN-3, TYP-5).
  */
 export function resolveGenerationLength(
   briefWordCount: number | undefined,
   campaignTargetLength: number,
-  pageTypeMultiplier: number,
-  pageType: PageType,
   measuredMedian?: number | null
 ): number {
-  if (measuredMedian && measuredMedian > 0) return boundTargetLength(measuredMedian, pageType)
-  const words = briefWordCount && briefWordCount >= MIN_CREDIBLE_BRIEF_WORDS
-    ? briefWordCount
-    : campaignTargetLength * pageTypeMultiplier
-  return boundTargetLength(words, pageType)
+  if (measuredMedian && measuredMedian > 0) return boundTargetLength(measuredMedian)
+  const words = briefWordCount && briefWordCount >= MIN_CREDIBLE_BRIEF_WORDS ? briefWordCount : campaignTargetLength
+  return boundTargetLength(words)
 }
 
 /**
@@ -452,23 +328,18 @@ export async function generateSeoPage(opts: PageTypeGenerateOptions): Promise<Ge
     externalLinkCount = 3,
     pillarSlug,
     pillarTitle,
-    competitorNames = [],
-    alternativeNames = [],
     planBrief,
     enableRag = true,
     siteId: explicitSiteId,
   } = opts
 
-  const config = PAGE_TYPE_CONFIG[pageType]
   const adjustedLength = resolveGenerationLength(
     planBrief?.estimated_word_count,
     targetLength,
-    config.targetLengthMultiplier,
-    pageType,
     opts.searchResearch?.medianWordCount
   )
   const mainKeyword = planBrief?.target_keyword || `${businessType} ${city}`.trim()
-  const searchIntent = resolveSearchIntent(planBrief?.search_intent, mainKeyword, pageType)
+  const searchIntent = resolveSearchIntent(planBrief?.search_intent, mainKeyword)
 
   // Build FULL RAG context if RAG is enabled.
   //
@@ -518,9 +389,8 @@ export async function generateSeoPage(opts: PageTypeGenerateOptions): Promise<Ge
     }
   }
 
-  const systemPrompt = writerSystemPrompt({ pageType, city, searchIntent })
+  const systemPrompt = writerSystemPrompt({ city, searchIntent })
   const userPrompt = buildUserPrompt({
-    pageType,
     city,
     department,
     businessType,
@@ -530,12 +400,8 @@ export async function generateSeoPage(opts: PageTypeGenerateOptions): Promise<Ge
     adjustedLength,
     enableExternalLinks,
     externalLinkCount,
-    minFaq: config.minFaq,
-    requiredSections: config.requiredSections,
     pillarSlug,
     pillarTitle,
-    competitorNames,
-    alternativeNames,
     // ONE block about what the site already carries, built once, here.
     //
     // Two used to travel in this same prompt: the "ANTI-DOUBLON (CRITIQUE)"
@@ -572,26 +438,25 @@ export async function generateSeoPage(opts: PageTypeGenerateOptions): Promise<Ge
     onStandIn: (claude) => { standInWriter = claude },
   })
 
-  const parsed = parseAiJsonObject(raw, `page ${pageType} ${mainKeyword}`)
+  const parsed = parseAiJsonObject(raw, `page ${mainKeyword}`)
   const page = normalizeResponse(parsed, opts, adjustedLength, searchIntent, fullRagContext)
   return standInWriter ? { ...page, standInWriter } : page
 }
 
 /**
- * The system prompt a page of this type is written under: the page itself, and
- * its targeted revision (SERP-6, lib/ai/section-revision.ts) — the sections
- * added to a page are written by the same writer, with the same rules.
+ * The system prompt a page is written under: the page itself, and its targeted
+ * revision (SERP-6, lib/ai/section-revision.ts) — the sections added to a page
+ * are written by the same writer, with the same rules.
  */
-export function writerSystemPrompt(opts: { pageType: PageType; city: string; searchIntent: SearchIntent }): string {
-  return buildSystemPrompt(opts.pageType, PAGE_TYPE_CONFIG[opts.pageType].systemPromptExtra, opts.searchIntent, !opts.city.trim())
+export function writerSystemPrompt(opts: { city: string; searchIntent: SearchIntent }): string {
+  return buildSystemPrompt(opts.searchIntent, !opts.city.trim())
 }
 
 /**
  * No town to target: the business sells nationwide (lib/geo/scope.ts).
  *
- * Placed right after the page type's own instructions because those are written
- * for local pages — « Ancrage local », « zones desservies » — and this has to
- * outrank them, not sit somewhere they can win.
+ * Placed right after the form of the page, which speaks of towns and local
+ * landmarks: this has to outrank it, not sit somewhere it can win.
  */
 const NATIONAL_SCOPE_RULES = `
 PORTEE NATIONALE (prime sur toute consigne d'ancrage local de ce prompt) :
@@ -603,15 +468,14 @@ PORTEE NATIONALE (prime sur toute consigne d'ancrage local de ce prompt) :
   redaction, pas une information pour le lecteur. "Partout en France" suffit, une fois, la ou c'est utile.
 `.trim()
 
-export function buildSystemPrompt(pageType: PageType, extra: string, searchIntent: SearchIntent, national = false): string {
+export function buildSystemPrompt(searchIntent: SearchIntent, national = false): string {
   // A writer who knows SEO, not an SEO expert who writes. The persona this
   // replaced — "Google Certified Partner", "RankMath 100/100" — wrote the way it
   // was described: for the score, with the strategy showing through the text.
   return `Tu es un redacteur web francophone experimente, qui ecrit pour les clients de l'entreprise avec la precision d'un professionnel du metier.
 Tu maitrises le referencement (SEO, GEO, E-E-A-T, schema.org, maillage interne et externe) : il organise la page, il ne se lit jamais dans le texte.
 
-TYPE DE PAGE: ${pageType.toUpperCase()}
-${extra}
+${PAGE_FORM_RULES}
 ${national ? `\n${NATIONAL_SCOPE_RULES}\n` : ''}
 ${INTENT_DIRECTIVES[searchIntent].trim()}
 
@@ -628,7 +492,6 @@ ${FACTUAL_INTEGRITY_RULES}
 }
 
 export function buildUserPrompt(opts: {
-  pageType: PageType
   city: string
   department: string
   businessType: string
@@ -638,12 +501,9 @@ export function buildUserPrompt(opts: {
   adjustedLength: number
   enableExternalLinks: boolean
   externalLinkCount: number
-  minFaq: number
-  requiredSections: string[]
+  /** The parent page this page belongs to, linked from the text when given (TYP-6). */
   pillarSlug?: string
   pillarTitle?: string
-  competitorNames: string[]
-  alternativeNames: string[]
   /** Already rendered by lib/existing/prompt-block.ts. Inserted verbatim. */
   existingAwareness: string
   planBrief?: PlanItemBrief
@@ -659,9 +519,7 @@ export function buildUserPrompt(opts: {
   offer?: OfferProfileFields | null
 }): string {
   const mainKeyword = opts.planBrief?.target_keyword || `${opts.businessType} ${opts.city}`.trim()
-  const year = new Date().getFullYear()
   const isoDate = opts.today ?? todayIso()
-  const lengthPlan = buildLengthPlan(opts.adjustedLength, opts.requiredSections)
   // The threshold the check before publication applies, said as it is.
   const minimumWords = Math.round(opts.adjustedLength * MIN_LENGTH_RATIO)
   // Upper bound stated to the model, kept below the gate's 150% warning so a
@@ -670,22 +528,12 @@ export function buildUserPrompt(opts: {
   // under-wrote — and a model that obeys a floor writes past it indefinitely.
   const maximumWords = Math.round(opts.adjustedLength * 1.25)
 
-  let contextBlock = ''
-  if (opts.pageType === 'child' && opts.pillarSlug && opts.pillarTitle) {
-    contextBlock = `
-- Page generale du sujet : "${opts.pillarTitle}" (slug: /${opts.pillarSlug})
+  const parentBlock =
+    opts.pillarSlug && opts.pillarTitle
+      ? `
+- Page mere du sujet : "${opts.pillarTitle}" (slug: /${opts.pillarSlug})
 - La lier dans le texte, sur des mots qui disent ce que le lecteur y trouvera.`
-  }
-  if (opts.pageType === 'alternative' && opts.alternativeNames.length > 0) {
-    contextBlock = `
-- Alternatives a comparer : ${opts.alternativeNames.join(', ')}
-- Notre solution : ${opts.businessName}`
-  }
-  if (opts.pageType === 'comparative' && opts.competitorNames.length > 0) {
-    contextBlock = `
-- Elements a comparer : ${opts.competitorNames.join(', ')}
-- Inclure notre solution : ${opts.businessName}`
-  }
+      : ''
 
   const externalLinksBlock = opts.enableExternalLinks
     ? `
@@ -697,31 +545,34 @@ export function buildUserPrompt(opts: {
 
   const briefBlock = opts.planBrief
     ? `
-BRIEF DU PLAN A RESPECTER STRICTEMENT:
+BRIEF DU PLAN:
 - Titre cible: ${opts.planBrief.proposed_title}
 - Slug cible: ${opts.planBrief.proposed_slug}
 - Mot-cle focus cible: ${opts.planBrief.target_keyword}
 - Intention declaree (usage interne): ${opts.planBrief.search_intent}
 - Objectif: ${opts.planBrief.page_goal}
-- Trame obligatoire: ${opts.planBrief.outline.join(' | ')}
+- Trame proposee: ${opts.planBrief.outline.join(' | ')}
 - Regles SEO (a appliquer, jamais a ecrire dans la page): ${opts.planBrief.seo_rules.join(' | ')}
 - Entites requises: ${opts.planBrief.required_entities.join(', ')}
 - Maillage interne suggere: ${opts.planBrief.internal_link_targets.join(', ')}
 - Insights concurrents a exploiter sans copier: ${opts.planBrief.competitor_insights.join(' | ') || 'aucun'}
 
-La trame donne les sujets a couvrir, dans l'ordre : chaque point devient un titre ecrit pour le lecteur. Un point
-qui decrit une tache de referencement (maillage, liens, ancres, pages a creer, mots-cles) n'est pas une section :
-applique-le par des liens dans le texte, sans en parler.
+La trame donne les sujets a couvrir : chaque point retenu devient un titre ecrit pour le lecteur, et ce que les
+gens cherchent l'emporte sur elle. Un point qui decrit une tache de referencement (maillage, liens, ancres, pages a
+creer, mots-cles) n'est pas une section : applique-le par des liens dans le texte, sans en parler.
 Tu dois conserver le slug cible et le mot-cle focus cible dans la reponse JSON.`
     : ''
 
   const researchBlock = buildSearchResearchBlock(opts.searchResearch)
   const askedQuestions = opts.searchResearch?.questions.length ?? 0
 
-  let googleBlock = ''
-  if (opts.googleContext?.gbp) {
-    const g = opts.googleContext.gbp
-    googleBlock += `
+  // The site's Search Console queries are no longer handed over (TYP-2): they
+  // are the whole site's, not this subject's, and the model wrote about them —
+  // another town, another service. The subject's own questions come from the
+  // research above, read on its own query.
+  const g = opts.googleContext?.gbp
+  const googleBlock = g
+    ? `
 DONNEES GOOGLE BUSINESS PROFILE (REELLES — utiliser comme preuve sociale et coherence NAP):
 - Nom officiel: ${g.businessName}
 - Adresse: ${g.address}
@@ -732,25 +583,11 @@ DONNEES GOOGLE BUSINESS PROFILE (REELLES — utiliser comme preuve sociale et co
 - Services/categories: ${g.services.join(', ') || 'non renseigne'}
 IMPORTANT: Utiliser les VRAIES informations ci-dessus (tel, adresse, horaires) dans le contenu. Ne pas inventer.
 `
-  } else {
-    googleBlock += `
+    : `
 DONNEES GOOGLE BUSINESS PROFILE: AUCUNE.
 => Aucune adresse, aucun telephone, aucun horaire, aucune note et aucun avis client ne doivent
    apparaitre dans la page ni dans les schemas. Ecris les sections concernees sans ces elements.
 `
-  }
-  if (opts.googleContext?.gsc) {
-    const s = opts.googleContext.gsc
-    googleBlock += `
-REQUETES SEARCH CONSOLE DU SITE (donnees internes : elles disent ce que cherchent les visiteurs, elles ne s'ecrivent JAMAIS dans la page):
-- Top requetes: ${s.topQueries.slice(0, 8).map((q) => `"${q.query}" (pos ${q.position})`).join(', ')}
-- Position moyenne: ${s.averagePosition}
-Usage : garde seulement les requetes qui portent sur le sujet de CETTE page et sur sa ville, ignore les autres
-(une requete sur une autre ville ou un autre service n'a rien a faire ici). Une requete retenue est un besoin a
-traiter, reformule en francais correct : jamais recopiee telle quelle, jamais enumeree, jamais attribuee a la
-Search Console, a des positions ou a des "signaux".
-`
-  }
 
   // Full RAG Context Block (using ALL sources: Taxonomy, Competitor, Google, RAG examples)
   let ragBlock = ''
@@ -760,23 +597,20 @@ Search Console, a des positions ou a des "signaux".
   }
 
   return `
-Genere une page SEO de type "${opts.pageType}" complete et optimisee pour :
+Redige la page de ce sujet :
 
-- Type d'activite : ${opts.businessType}
-- Business : ${opts.businessName}
+- Activite : ${opts.businessType}
+- Entreprise : ${opts.businessName}
 ${opts.city
   ? `- Ville cible : ${opts.city}${opts.department ? ` (${opts.department})` : ''}`
   : '- Zone : toute la France (activite nationale), aucune ville ni region a viser'}
 - Site web : ${opts.siteUrl}
-- Mots-cles (des sujets, a ecrire en francais correct) : ${opts.keywords.join(', ')}
-- Mot-cle focus : "${mainKeyword}"
+- Mot-cle principal : "${mainKeyword}" (le sujet de la page ; ses MOTS s'ecrivent en francais correct)
+- Mots-cles de la campagne (contexte seulement, la page ne traite que le mot-cle principal) : ${opts.keywords.join(', ')}
 - Intention de recherche qualifiee : ${opts.searchIntent} (usage interne : elle regle le ton et le format, ne la nomme jamais)
 - Longueur cible : ${opts.adjustedLength} a ${maximumWords} mots (mesuree sur les pages qui se positionnent deja)
-- Annee : ${year}
 - Date de publication : ${isoDate}
-- Minimum FAQ : ${opts.minFaq} questions
-- Sections requises : ${opts.requiredSections.join(', ')}
-${contextBlock}${buildOfferWriterBlock(opts.offer ?? null)}
+${parentBlock}${buildOfferWriterBlock(opts.offer ?? null)}
 ${briefBlock}
 ${researchBlock}
 ${googleBlock}${ragBlock}
@@ -785,13 +619,11 @@ ${DIRECT_ANSWER_RULES}
 
 ${buildAuthorityRules(opts.businessName, isoDate)}
 
-BUDGET DE LONGUEUR PAR SECTION (a respecter section par section, c'est ainsi qu'on atteint la cible):
-${formatLengthPlan(lengthPlan)}
-  - bloc de reponse directe : 40 a 60 mots
-Total attendu : ${opts.adjustedLength} a ${maximumWords} mots de texte reel (hors balises HTML).
+LONGUEUR:
+Total attendu : ${opts.adjustedLength} a ${maximumWords} mots de texte reel (hors balises HTML), reponse directe comprise.
 Cette fourchette vient de la longueur MEDIANE des pages qui se positionnent sur la requete cible.
 La depasser ne fait pas mieux classer : cela dilue la reponse et enterre l'intention de l'utilisateur.
-Couvrir le sujet dans la fourchette, puis s'arreter.
+Chaque section prend la place que son sujet demande : couvrir le sujet dans la fourchette, puis s'arreter.
 
 MAILLAGE EXTERNE:
 ${externalLinksBlock}
@@ -799,25 +631,25 @@ ${externalLinksBlock}
 REPONDS EN JSON avec cette structure :
 {
   "title": "string (max 65 chars, intention specifique, mot-cle focus inclus ; une question seulement si elle est bien formee, jamais un '?' ajoute a un groupe nominal)",
-  "metaDescription": "string (max 155 chars, mot-cle focus + benefice + CTA + localisation)",
+  "metaDescription": "string (max 155 chars, mot-cle focus + benefice + CTA${opts.city ? ' + localisation' : ''})",
   "slug": "recopie exactement le slug reserve annonce plus bas, sans rien y ajouter",
   "focusKeyword": "${mainKeyword}",
-  "secondaryKeywords": ["MINIMUM 8 mots-cles: ${opts.city ? "2 variations geo (quartiers/communes voisines), 2 questions longue-traine, 2 'pres de moi/a proximite', 2 variantes service specifique" : '4 questions longue-traine, 4 variantes service specifique, sans aucun lieu'} — metadonnees, pas a placer telles quelles dans le texte"],
+  "secondaryKeywords": ["8 variantes reelles du sujet : formulations voisines, questions longue-traine, services precis — metadonnees, pas a placer telles quelles dans le texte"],
   "searchIntent": "${opts.searchIntent}",
   "ogTitle": "string",
   "ogDescription": "string",
   "twitterTitle": "string",
   "twitterDescription": "string",
   "directAnswer": "40 a 60 mots, copie exacte du <p class='reponse-directe'> place juste apres le H1",
-  "htmlContent": "HTML complet: H1, reponse directe, toutes les sections requises, bloc auteur, CTA",
-  "schemaLocalBusiness": "JSON-LD string. @type OBLIGATOIREMENT un sous-type de LocalBusiness, jamais un Service. Sous-types valides: LocalBusiness, ProfessionalService, AutomotiveBusiness, HomeAndConstructionBusiness, MedicalBusiness, HealthAndBeautyBusiness, FoodEstablishment, Store, LegalService, RealEstateAgent, TravelAgency, LodgingBusiness, EmergencyService, ChildCare, Dentist, Physician, EntertainmentBusiness, SportsActivityLocation, FinancialService, DryCleaningOrLaundry, SelfStorage. Si aucun ne correspond exactement a l'activite, utiliser LocalBusiness. INTERDIT: TaxiService, Service, Product, Organization seule (TaxiService est un Service dans schema.org, pas un LocalBusiness: Google n'en tire aucun resultat enrichi local).",
+  "htmlContent": "HTML complet: H1, reponse directe, sections, FAQ, bloc auteur, CTA",
+  "schemaLocalBusiness": "JSON-LD string. @type OBLIGATOIREMENT un sous-type de LocalBusiness, jamais un Service. Sous-types valides: LocalBusiness, ProfessionalService, AutomotiveBusiness, HomeAndConstructionBusiness, MedicalBusiness, HealthAndBeautyBusiness, FoodEstablishment, Store, LegalService, RealEstateAgent, TravelAgency, LodgingBusiness, EmergencyService, ChildCare, Dentist, Physician, EntertainmentBusiness, SportsActivityLocation, FinancialService, DryCleaningOrLaundry, SelfStorage. Si aucun ne correspond exactement a l'activite, utiliser LocalBusiness. INTERDIT: TaxiService, Service, Product, Organization seule (TaxiService est un Service dans schema.org, pas un LocalBusiness: Google n'en tire aucun resultat enrichi local). Complet et valide, sans aucune propriete inventee.",
   "schemaFaqPage": "JSON-LD string",
   "schemaBreadcrumb": "JSON-LD string",
   "schemaArticle": "JSON-LD string (author Organization, publisher, datePublished, dateModified, inLanguage)",
   "author": "${opts.businessName}",
   "datePublished": "${isoDate}",
   "dateModified": "${isoDate}",
-  "internalLinks": [{"anchor": "string", "suggestion": "slug de la page cible"}],
+  "internalLinks": [{"anchor": "string", "suggestion": "slug d'une page coherente avec le sujet"}],
   "internalLinksHtml": ["<a href='/url'>ancre</a>"],
   "faqItems": [{"q": "string", "a": "string"}],
   "externalLinks": [{"url": "string", "anchor": "string", "domain": "string", "relevance": "string"}],
@@ -831,34 +663,10 @@ REPONDS EN JSON avec cette structure :
 
 ${opts.existingAwareness}
 
-STRATEGIE LONG-TAIL (OBLIGATOIRE):
-- Le TITLE cible une intention longue-traine precise, en 60 caracteres maximum (ex: "Fuite urgente à Troyes : quel plombier appeler ?")
-- OBLIGATOIRE dans le contenu:
-  * Le sujet du mot-cle focus est decline avec le vocabulaire du metier (synonymes, formulations voisines) plutot que repete a l'identique
-  * Au moins 3 sous-titres H2 formules comme les vraies questions des lecteurs
-  * Chaque H2-question commence par y repondre directement, en une ou deux phrases, SANS etiquette ("Réponse courte :" est interdit)
-  * ${opts.city
-      ? `L'ancrage dans ${opts.city} passe par des situations et des contraintes reelles, pas par une liste de quartiers, de rues ou de codes postaux`
-      : "La page s'adresse a toute la France : aucun ancrage local, aucune ville citee pour paraitre proche"}
-- secondaryKeywords DOIT contenir au minimum 8 mots-cles diversifies (metadonnees : ils ne se placent pas tels quels dans le texte)
-
-Contraintes critiques :
-1. Le mot-cle focus "${mainKeyword}" apparait dans title, metaDescription, H1, reponse directe, un H2, et le slug —
-   partout sauf dans le slug, ce sont ses MOTS qui comptent, ecrits en francais correct (accents, articles,
-   majuscules), jamais sa forme brute de requete.
-2. Minimum ${opts.minFaq} questions FAQ, coherentes avec faqItems et schemaFaqPage.
-3. Le contenu tient dans la fourchette ${opts.adjustedLength} a ${maximumWords} mots.
-4. Les liens externes pointent vers des sources REELLES et fiables (pas de liens inventes).
-5. Le maillage interne (champ internalLinks) suggere des pages coherentes avec le sujet. Dans le texte, un lien est une ancre descriptive, jamais un commentaire sur le maillage.
-6. Schema.org complet et valide, sans aucune propriete inventee.
-7. Le slug est celui qui t'est donne. Il est deja reserve : toute autre valeur sera ignoree.
-8. Si une page listee ci-dessus traite deja le sujet, VARIER l'angle (sous-intention, geo-specifique, question differente).
-
 ${buildAuditChecklist({
     mainKeyword,
     city: opts.city,
     businessName: opts.businessName,
-    minFaq: opts.minFaq,
     enableExternalLinks: opts.enableExternalLinks,
     requiredEntities: opts.planBrief?.required_entities ?? [],
   })}
@@ -866,9 +674,9 @@ ${buildAuditChecklist({
 RAPPEL FINAL — LES QUATRE POINTS QUI DECIDENT DE LA VALIDATION DE CETTE PAGE :
 1. LONGUEUR : le texte reel de htmlContent (hors balises) doit tenir entre ${opts.adjustedLength} et
    ${maximumWords} mots. En dessous de ${minimumWords} mots la page est REJETEE automatiquement.
-   Au-dessus de ${maximumWords} elle est signalee comme diluee. Avant de repondre, verifie chaque
-   section contre son budget ci-dessus : developpe celles qui sont courtes avec du contenu utile,
-   RESSERRE celles qui debordent — jamais de repetition, de paraphrase ni de remplissage.
+   Au-dessus de ${maximumWords} elle est signalee comme diluee. Avant de repondre, developpe ce qui
+   est trop court avec du contenu utile, RESSERRE ce qui deborde — jamais de repetition, de
+   paraphrase ni de remplissage.
 2. REPONSE DIRECTE : 40 a 60 mots juste apres le H1, autosuffisante, sans renvoi a la suite,
    recopiee a l'identique dans "directAnswer".
 3. AUCUN FAIT INVENTE : pas de chiffre, de prix, de note, d'avis, de source ou de citation qui ne
@@ -893,12 +701,13 @@ export function buildAuditChecklist(opts: {
   mainKeyword: string
   city: string
   businessName: string
-  minFaq: number
   enableExternalLinks: boolean
   requiredEntities: readonly string[]
 }): string {
   const T = AUDIT_THRESHOLDS
   const entities = opts.requiredEntities.filter(Boolean)
+  // The town is required only when the keyword names it (TYP-5), like the gate.
+  const city = requiredCity(opts.mainKeyword, opts.city)
 
   const lines = [
     `- title : entre ${T.titleMin} et ${T.titleComfortMax} caracteres (jamais plus de ${T.titleMax}), avec les mots du mot-cle focus "${opts.mainKeyword}". Une question longue-traine n'est acceptee que si elle tient dans cette longueur.`,
@@ -908,12 +717,12 @@ export function buildAuditChecklist(opts: {
     `- Les mots du mot-cle focus apparaissent dans les ${T.introWords} premiers mots apres le H1. L'expression exacte ne depasse jamais ${Math.round(T.keywordDensityMax * 100)} % des mots, et n'apparait pas dans plus de la moitie des H2.`,
     `- Le premier <p> apres le H1 est la reponse directe : entre ${T.directAnswerMin} et ${T.directAnswerMax} mots, avant tout autre titre.`,
     `- Au moins une liste <ul> ou <ol>, ou un tableau <table>, dans le contenu.`,
-    opts.city ? `- "${opts.city}" est nomme au moins ${T.cityMentionsMin} fois dans le texte.` : '',
+    city ? `- "${city}" est nomme au moins ${T.cityMentionsMin} fois dans le texte.` : '',
     `- "${opts.businessName}" est nomme au moins une fois dans le texte.`,
     entities.length >= T.requiredEntitiesMinListed
       ? `- Citer ces entites dans le texte : ${entities.join(', ')}. Chacune dans une phrase qui dit quelque chose d'elle, jamais en enumeration.`
       : '',
-    `- Au moins ${opts.minFaq} questions FAQ, avec EXACTEMENT les memes questions dans faqItems et dans schemaFaqPage.`,
+    `- Au moins ${T.faqMin} questions FAQ, avec EXACTEMENT les memes questions dans faqItems et dans schemaFaqPage.`,
     opts.enableExternalLinks ? `- Au moins un lien externe https vers une source reelle et fiable.` : '',
     `- Chaque <img> a un alt non vide ; aucun lien vide ; aucun paragraphe repete ; aucun texte a completer ([VOTRE ...], TODO, lorem ipsum).`,
     `- Paragraphes de ${T.paragraphMaxWords} mots au plus, phrases courtes.`,
@@ -1057,7 +866,7 @@ export function normalizeResponse(
 ): GeneratedSeoPage {
   const p = (parsed ?? {}) as Partial<GeneratedSeoPage>
   const anomalies: PageAnomaly[] = []
-  const context = `page ${opts.pageType} ${opts.city}`
+  const context = `page ${opts.city || 'nationale'}`
 
   const htmlContent = firstNonEmpty(p.htmlContent)
   if (!htmlContent) {
@@ -1136,12 +945,12 @@ export function normalizeResponse(
   }
 
   const faqItems = Array.isArray(p.faqItems) ? p.faqItems : []
-  const minFaq = PAGE_TYPE_CONFIG[opts.pageType].minFaq
-  if (faqItems.length < minFaq) {
+  // One minimum for every page, the gate's own (TYP-5).
+  if (faqItems.length < AUDIT_THRESHOLDS.faqMin) {
     anomalies.push({
       field: 'faqItems',
       severity: 'warning',
-      reason: `${faqItems.length} question(s) FAQ pour un minimum de ${minFaq}.`,
+      reason: `${faqItems.length} question(s) FAQ pour un minimum de ${AUDIT_THRESHOLDS.faqMin}.`,
     })
   }
 

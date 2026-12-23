@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createCampaign, createCyclePlan, getAnalysisRunById, getCampaignByIdSafe, getLatestCyclePlan, updateCampaign, updateCyclePlan } from '@/lib/db'
 import { normalizeCommunes } from '@/lib/geo/locations'
-import { isNationalRequest, plannablePageTypes, targetCommunes } from '@/lib/geo/scope'
-import type { Campaign, CreateCampaignPayload, PageType } from '@/lib/types'
+import { isNationalRequest, targetCommunes } from '@/lib/geo/scope'
+import type { Campaign, CreateCampaignPayload } from '@/lib/types'
 import { generateBriefPlan } from '@/lib/planning/brief-plan'
 import { DEFAULT_GENERATION_MODEL } from '@/lib/ai/provider'
 
@@ -141,7 +141,7 @@ function campaignFromAnalysis(body: Record<string, unknown>, analysisRun: Awaite
   const siteId = String(body.site_id || analysisRun.site_id || '')
   if (!siteId) throw new Error('site_id requis pour creer la campagne')
 
-  // National: no commune, no department, no local pack (lib/geo/scope.ts).
+  // National: no commune, no department (lib/geo/scope.ts).
   const listed = splitList(body.communes).length ? splitList(body.communes) : analysisRun.input.targetCities ?? []
   const national = isNationalRequest(body.scope, listed)
   // Blank is valid: each commune's department is resolved on its own
@@ -168,10 +168,6 @@ function campaignFromAnalysis(body: Record<string, unknown>, analysisRun: Awaite
     schedule_days: Array.isArray(body.schedule_days) ? body.schedule_days as number[] : [],
     schedule_time: String(body.schedule_time || '09:00'),
     ai_model: String(body.ai_model || DEFAULT_GENERATION_MODEL),
-    page_types: plannablePageTypes({
-      communes,
-      page_types: Array.isArray(body.page_types) ? body.page_types as PageType[] : ['pillar', 'child', 'local_pack'],
-    }),
     publish_status: (body.publish_status as 'publish' | 'draft' | 'pending') || 'draft',
     auto_publish: Boolean(body.auto_publish),
     target_length: Number(body.target_length) || 800,
