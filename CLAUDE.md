@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 285 tests (189 fichiers), tous verts
+npm test             # Vitest          — 2 532 tests (216 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -114,7 +114,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `039`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `044`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`). Une
@@ -325,6 +325,38 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   interrupteur. Aucun e-mail reel sans validation dans la file : celle de
   l'operateur, ou celle d'un segment qu'il a passe en automatique.
 - Conformite : `docs/leads-rgpd.md` (registre, interet legitime, mentions).
+
+---
+
+## Recherche de mots-cles
+
+Une page part d'un sujet que des gens cherchent, jamais d'un mot-cle devine. La
+chaine (M3, M4) vit dans `lib/keywords/` et `src/core/domain/keywords/` ; les
+reglages du planificateur Google Ads sont au § 8.6 de `docs/deploiement.md`.
+
+- **Une recherche** (`campaign-research.ts`) se demande depuis
+  `/strategy/<id>/mots-cles` et exige une fiche offre validee. Ses passages
+  attendent dans `keyword_research_runs` (trois par jour pour TOUT l'outil : le
+  passage est la ressource rare, une graine deja demandee depuis moins de 30
+  jours est relue) ; toutes les 5 min, la tache `keywordSubjects` range en
+  sujets celles dont tous les passages ont repondu.
+- **Le modele juge, le code tient la forme** : il recoit des recherches
+  numerotees et repond par numeros (`grouping.ts`) ; villes, fusions, mot-cle
+  principal, couverture et score sont du code pur, teste (`subjects.ts`).
+- **Un volume inconnu n'est pas zero**, et les impressions Search Console sont
+  un plancher : elles prouvent une demande, jamais son absence.
+- **Les decisions passent par les fonctions SQL** de la migration 044
+  (`keyword_decide_subjects`, `keyword_merge_subjects`,
+  `keyword_store_research`) : ce sont elles qui gardent les choix de
+  l'operateur d'une recherche a l'autre et qui tiennent « un mot-cle, une
+  campagne par site ». Aucun `update` direct sur ces tables. Un sujet valide,
+  ecarte ou fusionne (`merged`) garde tous ses mots-cles ; pendant un
+  rangement, elles refusent (55006) : une decision prise a ce moment-la serait
+  ecrasee.
+- **Le rangement tourne dans le processus qui sert les pages** : ce qui compare
+  des mots-cles par milliers lit chaque texte une fois (`keywordMatcher`,
+  `titleClaims`, `coverageReader`), jamais `keywordsAreEquivalent` dans une
+  boucle.
 
 ---
 

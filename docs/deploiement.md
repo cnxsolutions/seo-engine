@@ -386,7 +386,10 @@ campagnes.
   Google Ads a garde une autre zone, la recherche echoue avec ce motif : la
   remettre a « France » une fois, a la main, dans le planificateur (§ 8.2 pour
   ouvrir le Chrome du serveur).
-- **Demander une recherche**, en attendant l'ecran (M4) :
+- **Demander une recherche** : l'ecran « Mots-cles » de la campagne
+  (`/strategy/<id>/mots-cles`), qui choisit les graines, attend les passages
+  puis range les mots-cles en sujets, au plus tard cinq minutes apres le
+  dernier. Pour lire de simples volumes, sans campagne :
 
   ```bash
   curl -s https://seo.cnx-solutions.fr/api/keyword-research \
@@ -398,6 +401,8 @@ campagnes.
 - **Verifier** : `docker logs seo-engine 2>&1 | grep mots-cles`, et
   `ls -t indexer/screens | grep planner` pour les captures d'une recherche
   qui n'a pas abouti.
+- **Rangement echoue** : l'ecran le dit. Relancer ne coute aucun passage : les
+  volumes deja lus servent pendant 30 jours.
 
 Une recherche coupee par un redemarrage (un deploiement relance Chrome) passe
 en echec au passage suivant : elle n'est jamais rejouee seule, il faut la

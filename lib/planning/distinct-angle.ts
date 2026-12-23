@@ -143,23 +143,29 @@ export const KEYWORD_EQUIVALENCE_THRESHOLD = 0.8
  * troyes » sur le site d'un plombier troyen.
  */
 export function keywordsAreEquivalent(a: string, b: string, cityNames: readonly string[] = []): boolean {
-  const left = normalizeForMatch(a)
-  const right = normalizeForMatch(b)
-  if (!left || !right) return false
-  if (left === right) return true
+  return keywordMatcher(cityNames)(a, b)
+}
 
-  const phrases = cityPhrases(cityNames)
-  const citiesLeft = citiesNamedIn(left, phrases)
-  const citiesRight = citiesNamedIn(right, phrases)
-  if (citiesLeft.length > 0 && citiesRight.length > 0 && !citiesLeft.some(city => citiesRight.includes(city))) {
-    return false
+/**
+ * keywordsAreEquivalent pour qui compare des milliers de couples.
+ *
+ * Chaque texte n'est lu qu'une fois. Relire les communes et les mots a chaque
+ * couple bloquait le processus — celui qui sert les pages — plus de vingt
+ * secondes sur une recherche de mots-cles un peu large (M4).
+ */
+export function keywordMatcher(cityNames: readonly string[]): (a: string, b: string) => boolean {
+  const read = keywordReader(cityNames)
+  return (a, b) => {
+    const left = read(a)
+    const right = read(b)
+    if (!left.normalized || !right.normalized) return false
+    if (left.normalized === right.normalized) return true
+    if (left.cities.length > 0 && right.cities.length > 0 && !left.cities.some(city => right.cities.includes(city))) {
+      return false
+    }
+    if (left.tokens.size === 0 || right.tokens.size === 0) return left.tokens.size === right.tokens.size
+    return jaccardIndex(left.tokens, right.tokens) >= KEYWORD_EQUIVALENCE_THRESHOLD
   }
-
-  const tokensLeft = topicalTokens(left, phrases)
-  const tokensRight = topicalTokens(right, phrases)
-  if (tokensLeft.size === 0 || tokensRight.size === 0) return tokensLeft.size === tokensRight.size
-
-  return jaccardIndex(tokensLeft, tokensRight) >= KEYWORD_EQUIVALENCE_THRESHOLD
 }
 
 /**
@@ -294,29 +300,36 @@ export function pageClaimingKeyword(input: {
   cityNames: readonly string[]
   brand?: string
 }): InventoryEntry | null {
-  const phrases = cityPhrases(input.cityNames)
-  const normalizedKeyword = normalizeForMatch(input.keyword)
-  const subject = topicalTokens(normalizedKeyword, phrases)
-  if (subject.size === 0) return null
+  return titleClaims(input)(input.keyword)
+}
 
-  const keywordCities = citiesNamedIn(normalizedKeyword, phrases)
-  const brand = topicalTokens(normalizeForMatch(input.brand ?? ''), phrases)
-  let best: { entry: InventoryEntry; share: number } | null = null
+/** pageClaimingKeyword pour qui pose la question de centaines de mots-cles : les titres ne sont lus qu'une fois. */
+export function titleClaims(input: {
+  inventory: SiteInventory
+  cityNames: readonly string[]
+  brand?: string
+}): (keyword: string, accepts?: (entry: InventoryEntry) => boolean) => InventoryEntry | null {
+  const read = keywordReader(input.cityNames)
+  const brand = read(input.brand ?? '').tokens
+  const claims = input.inventory.entries
+    .filter(entry => entry.coversTopic && servesItsOwnUrl(entry) && normalizeInventoryPath(entry.path) !== '/')
+    .map(entry => {
+      const { cities, tokens } = read((entry.title ?? '').trim() || entry.path)
+      return { entry, cities, promised: new Set([...tokens].filter(token => !brand.has(token))) }
+    })
 
-  for (const entry of input.inventory.entries) {
-    if (!entry.coversTopic || !servesItsOwnUrl(entry) || normalizeInventoryPath(entry.path) === '/') continue
+  return (keyword, accepts = () => true) => {
+    const { cities, tokens: subject } = read(keyword)
+    if (subject.size === 0) return null
 
-    const claim = normalizeForMatch((entry.title ?? '').trim() || entry.path)
-    if (!sameCommunes(keywordCities, citiesNamedIn(claim, phrases))) continue
-
-    const promised = new Set([...topicalTokens(claim, phrases)].filter(token => !brand.has(token)))
-    if (![...subject].every(token => promised.has(token))) continue
-
-    const share = subject.size / promised.size
-    if (share >= TITLE_CLAIM_MIN_SHARE && (!best || share > best.share)) best = { entry, share }
+    let best: { entry: InventoryEntry; share: number } | null = null
+    for (const { entry, cities: pageCities, promised } of claims) {
+      if (!sameCommunes(cities, pageCities) || ![...subject].every(token => promised.has(token))) continue
+      const share = subject.size / promised.size
+      if (share >= TITLE_CLAIM_MIN_SHARE && (!best || share > best.share) && accepts(entry)) best = { entry, share }
+    }
+    return best?.entry ?? null
   }
-
-  return best?.entry ?? null
 }
 
 export function claimedByPageReason(keyword: string, page: InventoryEntry): string {
@@ -405,6 +418,29 @@ function guardReason(keyword: string, guard: KeywordGuard): string {
 }
 
 // ─── Interne ────────────────────────────────────────────────────────────────
+
+interface KeywordReading {
+  normalized: string
+  /** Les communes qu'il nomme. */
+  cities: readonly string[]
+  /** Ses mots thematiques, communes retirees, au singulier. */
+  tokens: ReadonlySet<string>
+}
+
+/** Ce qu'un texte dit, garde en memoire le temps d'une comparaison d'ensemble. */
+function keywordReader(cityNames: readonly string[]): (text: string) => KeywordReading {
+  const phrases = cityPhrases(cityNames)
+  const known = new Map<string, KeywordReading>()
+  return text => {
+    let reading = known.get(text)
+    if (!reading) {
+      const normalized = normalizeForMatch(text)
+      reading = { normalized, cities: citiesNamedIn(normalized, phrases), tokens: topicalTokens(normalized, phrases) }
+      known.set(text, reading)
+    }
+    return reading
+  }
+}
 
 /** Les noms de communes normalises, du plus long au plus court. */
 function cityPhrases(cityNames: readonly string[]): string[] {
