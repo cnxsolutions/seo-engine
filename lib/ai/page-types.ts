@@ -22,6 +22,7 @@ import { MIN_LENGTH_RATIO, boundTargetLength } from '@/lib/pipeline/word-count'
 import type { EditorialAction } from '@/src/core/domain/existing/action'
 import { COVERAGE_RULES, readDeclaredCoverage } from '@/src/core/domain/serp/coverage'
 import { hasResearchToShare, serpWasRead, type SearchResearch } from '@/src/core/domain/serp/research'
+import { formOfResearch, type SerpForm, type SerpFormReading } from '@/src/core/domain/serp/form'
 import type { InventoryEntry, InventoryFreshness } from '@/src/core/domain/existing/inventory'
 import type { OfferProfileFields } from '@/src/core/domain/offer/profile'
 import { buildPageSchemas } from '@/src/core/domain/page/json-ld'
@@ -886,16 +887,30 @@ Toutes les autres consignes ci-dessus restent valables.`
  * search phrasing, so the model is told to rewrite them, never to copy them:
  * the check before publication refuses a query copied as typed.
  *
+ * The form comes first (TYP-3): the format Google rewards on this query, read
+ * from its top 10, and the sections several ranking pages share. Without a
+ * readable SERP there is none, and the page follows its intent alone.
+ *
  * Empty when the sheet has nothing to say: the page is then written as before.
  */
 export function buildSearchResearchBlock(research: SearchResearch | undefined): string {
-  if (!research || !hasResearchToShare(research)) return ''
+  if (!research) return ''
+  const form = formOfResearch(research)
+  const sections = research.commonSections ?? []
+  if (!hasResearchToShare(research) && !form?.dominant && sections.length === 0) return ''
 
   const engines = [research.google && 'Google', research.bing && 'Bing'].filter(Boolean).join(' et ')
   const source = serpWasRead(research)
     ? `lu sur ${engines} pour « ${research.query} »`
     : `suggestions de saisie de Google et Bing pour « ${research.query} » (pages de resultats illisibles)`
   const lines: string[] = [`CE QUE LES GENS CHERCHENT — ${source} :`]
+
+  if (form?.dominant) lines.push(formLine(form, form.dominant))
+  if (sections.length > 0) {
+    lines.push(
+      `Sous-titres que plusieurs pages deja classees partagent (le terrain attendu : a couvrir quand ils concernent cette page, sous tes propres titres, jamais recopies) : ${sections.join(' | ')}`
+    )
+  }
 
   if (research.questions.length > 0) {
     lines.push(
@@ -921,6 +936,46 @@ export function buildSearchResearchBlock(research: SearchResearch | undefined): 
   }
 
   return `\n${lines.join('\n')}\n`
+}
+
+/**
+ * What each dominant format asks of the page. A reading, not a template: it
+ * says what the reader came for, never which sections to write.
+ */
+const FORM_GUIDANCE: Readonly<Record<SerpForm, { label: string; guidance: string }>> = {
+  service: {
+    label: "des pages de service d'entreprises",
+    guidance:
+      "Le lecteur cherche un prestataire : la page presente ce que l'entreprise fait sur ce sujet (la prestation, pour qui, comment, ou), puis repond a ses questions. Pas de dissertation.",
+  },
+  guide: {
+    label: 'des guides et des articles',
+    guidance:
+      "Le lecteur cherche a comprendre : la page explique et repond d'abord ; l'offre de l'entreprise vient en appui, la ou elle aide, jamais en tete de page.",
+  },
+  liste: {
+    label: 'des listes et des comparatifs',
+    guidance:
+      "Le lecteur compare : la page s'organise en options, criteres ou etapes clairement separes, un sous-titre chacun. Jamais de classement d'entreprises nommees, jamais de note ni de chiffre invente.",
+  },
+  produit: {
+    label: 'des fiches produit de boutiques',
+    guidance:
+      "Le lecteur veut acheter un objet : la page ne pretend pas le vendre si l'offre de l'entreprise ne le dit pas ; elle aide a choisir et presente le service reel de l'entreprise.",
+  },
+  annuaire: {
+    label: "des annuaires d'entreprises",
+    guidance:
+      "Le lecteur compare des prestataires : la page lui donne de quoi choisir (ce qui est fait, ou, comment, les preuves de l'offre), sans nommer ni denigrer aucun concurrent.",
+  },
+}
+
+function formLine(form: SerpFormReading, dominant: SerpForm): string {
+  const { label, guidance } = FORM_GUIDANCE[dominant]
+  return (
+    `Forme que Google recompense sur cette requete : ${label} (${form.counts[dominant]} des ${form.classified} premiers resultats). ` +
+    `${guidance} Si la trame proposee du brief contredit cette forme, suis la forme.`
+  )
 }
 
 // ─── Normalization ─────────────────────────────────────────────────────────

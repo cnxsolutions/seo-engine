@@ -24,13 +24,17 @@ exports[`generateBriefPlanWithSignals — le plan entier > lit l existant une fo
     "priority": "high",
     "proposed_slug": "plombier-urgence-nuit-troyes",
     "proposed_title": "Plombier a Troyes la nuit : intervention d urgence",
-    "rationale": "Page planifiee pour renforcer la couverture longue traine. Angle distinct de https://exemple.fr/plombier-troyes, qui couvre déjà « plombier troyes ».",
+    "rationale": "Page planifiee pour renforcer la couverture longue traine. Mot-clé avéré : suggestion de Google ou Bing « plombier troyes urgence nuit ». Angle distinct de https://exemple.fr/plombier-troyes, qui couvre déjà « plombier troyes ».",
     "required_entities": [
       "Troyes",
       "Aube",
     ],
     "scheduled_date": "2026-11-27",
     "search_intent": "transactionnelle",
+    "search_suggestions": [
+      "plombier troyes urgence nuit",
+      "plombier troyes",
+    ],
     "secondary_keywords": [
       "plombier troyes urgence nuit pres de moi",
       "plombier troyes urgence nuit avis",
@@ -69,7 +73,7 @@ exports[`generateBriefPlanWithSignals — le plan entier > lit l existant une fo
     "priority": "high",
     "proposed_slug": "debouchage-canalisation-sainte-savine",
     "proposed_title": "Debouchage de canalisation a Sainte-Savine",
-    "rationale": "Page planifiee pour renforcer la couverture longue traine.",
+    "rationale": "Page planifiee pour renforcer la couverture longue traine. Mot-clé avéré : suggestion de Google ou Bing « debouchage canalisation sainte savine ».",
     "required_entities": [
       "Sainte-Savine",
       "Aube",
@@ -78,6 +82,7 @@ exports[`generateBriefPlanWithSignals — le plan entier > lit l existant une fo
     "search_intent": "informationnelle",
     "search_suggestions": [
       "debouchage canalisation troyes prix",
+      "debouchage canalisation sainte savine",
     ],
     "secondary_keywords": [
       "debouchage canalisation sainte-savine pres de moi",
@@ -215,16 +220,16 @@ Requete "plombier troyes" (SERP lue le 2026-11-25) :
 - Sections presentes chez plusieurs concurrents (a couvrir dans outline) : Nos tarifs
 - 100% des pages qui rankent ont une FAQ : en prevoir une.
 - Questions posees par Google (reprendre en H2) : Combien coute un debouchage de canalisation ?
-- Recherches associees (pistes de mots-cles secondaires) : plombier troyes pas cher
+- Recherches associees (recherches reelles : target_keyword ou mots-cles secondaires, regle 11) : plombier troyes pas cher
 
 Regle : quand une mesure ci-dessus contredit ton intuition, suis la mesure. Ne propose pas une page
 de 800 mots sur une requete ou la mediane observee est 2000, ni l'inverse.
 
 
 Ce que Google et Bing proposent quand on tape ces requetes (autocompletion reelle, lue le 2026-11-25) :
-- "debouchage canalisation troyes" -> Google : debouchage canalisation troyes prix
-Ces formulations sont celles des internautes : elles priment sur une phrase redigee pour target_keyword et
-secondary_keywords (regle 11). Elles ne disent rien du volume : une suggestion est tapee, pas forcement souvent.
+- "debouchage canalisation troyes" -> Google : debouchage canalisation troyes prix | plombier troyes urgence nuit | plombier troyes ; Bing : debouchage canalisation sainte savine
+Ces formulations sont celles des internautes : target_keyword en reprend une, et secondary_keywords les
+privilegie (regle 11). Elles ne disent rien du volume : une suggestion est tapee, pas forcement souvent.
 
 Slots a transformer en briefs (les sujets bloques par Search Console ont deja ete retires avant cet appel) :
 [
@@ -287,9 +292,11 @@ Regles:
 10. required_entities : 3 a 5 entites au plus, celles dont la page a besoin pour etre utile (une commune, un
     organisme, un repere qui compte pour le sujet). Chacune devra etre citee dans le texte : une liste de
     quartiers ou de rues pour faire local deviendrait une enumeration plaquee dans la page.
-11. Quand une suggestion Google/Bing ou une requete de la section E correspond au sujet d'un creneau, prends
-    SA formulation pour target_keyword et secondary_keywords : c'est ce que les gens tapent vraiment. Jamais
-    une suggestion qui contient le nom d'une entreprise, ni une ville hors de la zone de la campagne.
+11. target_keyword reprend une recherche REELLE : une suggestion Google/Bing ou une recherche associee listees
+    ci-dessus, ou une requete de la section E — sa formulation, la ville du creneau pouvant etre ajoutee ou
+    retiree. Un brief dont le target_keyword n'est aucune d'elles est ecarte : aucune page ne s'ecrit sur un
+    mot-cle devine. secondary_keywords privilegie aussi ces formulations. Jamais une suggestion qui contient le
+    nom d'une entreprise, ni une ville hors de la zone de la campagne.
 
 Reponds avec ce JSON:
 {

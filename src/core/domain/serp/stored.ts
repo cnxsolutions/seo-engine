@@ -42,6 +42,8 @@ export function parseStoredResearch(raw: unknown): SearchResearch | null {
     relatedSearches: texts(value.relatedSearches),
     suggestions: texts(value.suggestions),
     vocabulary: texts(value.vocabulary),
+    // Absentes d'une fiche lue avant M2c : relue telle quelle, sans liste vide inventée.
+    ...(Array.isArray(value.commonSections) ? { commonSections: texts(value.commonSections) } : {}),
     failures: list(value.failures, failure),
   }
 }

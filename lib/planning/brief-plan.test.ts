@@ -28,6 +28,7 @@ import {
   type PlannedSubject,
 } from './brief-plan'
 import { relevantSuggestions } from '@/lib/serp/suggest'
+import type { RealQuery } from './keyword-source'
 
 // ─── Fixtures ───────────────────────────────────────────────────────────────
 
@@ -106,12 +107,23 @@ function decide(target: PlanSlot, site: SiteInventory, signals: GscPlanningSigna
   return decideForSlot(target, { campaign, inventory: site, signals, cityTokens: CITY_TOKENS })
 }
 
+/**
+ * Chaque mot-cle du test tenu pour une suggestion lue : ces tests portent sur
+ * les autres gardes. La provenance (TYP-7) a les siens, qui passent leurs
+ * recherches reelles.
+ */
+function everyKeywordSourced(subjects: PlannedSubject[], rawItems: Array<Partial<PlanItemBrief>>): RealQuery[] {
+  return [...subjects.map(subject => subject.seedKeyword), ...rawItems.map(item => item.target_keyword ?? '')]
+    .filter(Boolean)
+    .map(query => ({ query, source: 'suggestion' as const }))
+}
+
 /** Ce que normalizeBriefs recoit dans generateBriefPlanWithSignals, sans le modele. */
 function normalize(
   subjects: PlannedSubject[],
   rawItems: Array<Partial<PlanItemBrief>>,
   site: SiteInventory,
-  options: { existingKeywords?: string[]; signals?: GscPlanningSignals | null } = {}
+  options: { existingKeywords?: string[]; signals?: GscPlanningSignals | null; realQueries?: RealQuery[] } = {}
 ): PlanItemBrief[] {
   return normalizeBriefs({
     subjects,
@@ -122,6 +134,7 @@ function normalize(
     signals: options.signals ?? null,
     existingKeywords:
       options.existingKeywords ?? site.entries.map(item => (item.focusKeyword ?? '').toLowerCase()).filter(Boolean),
+    realQueries: options.realQueries ?? everyKeywordSourced(subjects, rawItems),
   })
 }
 
@@ -425,6 +438,7 @@ describe('campagne nationale — aucune ville dans le plan', () => {
       inventory: site,
       signals: null,
       existingKeywords: [],
+      realQueries: [{ query: 'application de reservation pour barber', source: 'suggestion' }],
     })
 
     expect(brief.page_type).toBe('child')
@@ -476,7 +490,8 @@ describe('suggestions Google/Bing et demande decouverte', () => {
 
     expect(text).toContain('Ce que Google et Bing proposent quand on tape ces requetes (autocompletion reelle, lue le 2026-11-08)')
     expect(text).toContain('- "plombier Troyes" -> Google : plombier troyes urgence | plombier troyes pas cher | chauffagiste troyes ; Bing : plombier troyes avis')
-    expect(text).toContain('11. Quand une suggestion Google/Bing')
+    expect(text).toContain('11. target_keyword reprend une recherche REELLE')
+    expect(text).toContain("Un brief dont le target_keyword n'est aucune d'elles est ecarte")
   })
 
   it('omet la section quand aucune barre de recherche n’a repondu', () => {
@@ -602,6 +617,7 @@ describe('departement de chaque commune (lib/geo/departments.ts)', () => {
       signals: null,
       existingKeywords: [],
       departments,
+      realQueries: [{ query: 'plombier reims', source: 'suggestion' }],
     })
     expect(brief.required_entities).toContain('Marne')
     expect(brief.required_entities).not.toContain('Aube')

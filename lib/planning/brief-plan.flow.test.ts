@@ -108,10 +108,12 @@ const serpEvidence: SerpEvidence[] = [{
   faqShare: 1,
 }]
 
+// What people really type (TYP-7): each keyword the model answers below is one
+// of them, so the plan keeps them; a keyword absent from every list is dropped.
 const suggestions: QuerySuggestions[] = [{
   query: 'debouchage canalisation troyes',
-  google: ['debouchage canalisation troyes prix'],
-  bing: [],
+  google: ['debouchage canalisation troyes prix', 'plombier troyes urgence nuit', 'plombier troyes'],
+  bing: ['debouchage canalisation sainte savine'],
   fetchedAt: '2026-11-25T08:00:00.000Z',
 }]
 
@@ -281,6 +283,39 @@ describe('generateBriefPlanWithSignals — le plan entier', () => {
     expect(request.userPrompt).toContain('"demande_client": true')
     expect(request.userPrompt).toContain('"target_keyword_seed": "adoucisseur d eau"')
     expect(request.userPrompt).toContain('Creneaux marques "demande_client"')
+  })
+
+  it('ecarte un mot-cle que personne ne tape, et dit d ou vient chaque mot-cle retenu (TYP-7)', async () => {
+    vi.mocked(generateJson).mockResolvedValue(JSON.stringify({
+      items: [
+        { ...answer.items[0] },
+        { ...answer.items[1], target_keyword: 'canalisation bouchee sainte-savine solutions', proposed_slug: 'canalisation-bouchee-solutions' },
+      ],
+    }))
+
+    const result = await generateBriefPlanWithSignals({ campaign, cycleDays: 8, gscSignals: signals, serpEvidence, searchSuggestions: suggestions })
+    const kept = result.items.find((item) => item.target_keyword === 'plombier troyes urgence nuit')
+    const invented = result.items.find((item) => item.rationale.includes('canalisation bouchee'))
+
+    expect(kept?.action?.kind).toBe('create')
+    expect(kept?.rationale).toContain('Mot-clé avéré : suggestion de Google ou Bing « plombier troyes urgence nuit ».')
+    expect(invented).toMatchObject({ action: { kind: 'skip' }, proposed_slug: '' })
+    expect(invented?.rationale).toContain('Aucune recherche réelle ne porte « canalisation bouchee sainte-savine solutions »')
+  })
+
+  it('sans aucune recherche reelle lue, aucun creneau du calendrier n est paye ni retenu', async () => {
+    const result = await generateBriefPlanWithSignals({
+      campaign,
+      cycleDays: 8,
+      gscSignals: null,
+      serpEvidence: [],
+      searchSuggestions: [],
+    })
+
+    expect(generateJson).not.toHaveBeenCalled()
+    expect(result.items.length).toBeGreaterThan(0)
+    expect(result.items.every((item) => item.action?.kind === 'skip')).toBe(true)
+    expect(result.items[0].rationale).toContain("Aucune recherche réelle n'a pu être lue pour ce plan")
   })
 
   it('une file illisible n empeche pas le plan : il s ecrit sans elle', async () => {

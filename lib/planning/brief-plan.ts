@@ -11,6 +11,14 @@ import { queryTokens } from '@/lib/google/query-match'
 import { buildSerpEvidence, type SerpEvidence } from '@/lib/serp'
 import { boundTargetLength } from '@/lib/pipeline/word-count'
 import { fetchSuggestionsFor, relevantSuggestions, type QuerySuggestions } from '@/lib/serp/suggest'
+import {
+  keywordSourceNote,
+  keywordSourceOf,
+  NO_REAL_QUERY_REASON,
+  realQueriesOf,
+  unsourcedKeywordReason,
+  type RealQuery,
+} from './keyword-source'
 import { loadSiteInventory } from '@/lib/existing/inventory'
 import { generateEditorialCalendar } from '@/lib/scheduler/editorial'
 import { campaignDepartment, isNationalCampaign, resolveTargetCity, targetCommunes } from '@/lib/geo/scope'
@@ -351,9 +359,17 @@ export function withCycleBriefs(knowledge: PlanningKnowledge, items: readonly Pl
  */
 export async function writePlanBriefs(
   knowledge: PlanningKnowledge,
-  subjects: readonly PlannedSubject[],
+  plannedSubjects: readonly PlannedSubject[],
 ): Promise<PlanItemBrief[]> {
   const { campaign, inventory, signals, serpEvidence, suggestions, existingKeywords, departments, offer } = knowledge
+
+  // TYP-7 : sans aucune recherche reelle lue, un sujet du calendrier n'a pas de
+  // mot-cle avere. Il est ecarte ICI, avant d'etre paye, et non apres.
+  const realQueries = realQueriesOf({ suggestions, serpEvidence, signals })
+  if (realQueries.length === 0 && plannedSubjects.some(isUnsourcedRotation)) {
+    console.warn('[plan] aucune recherche reelle lue : seuls les creneaux des demandes du client peuvent etre retenus')
+  }
+  const subjects = (realQueries.length > 0 ? plannedSubjects : plannedSubjects.map(withoutRealQuery))
 
   const toWrite = subjects.filter(subject => subject.action.kind === 'create')
   const distinctCount = toWrite.filter(subject => subject.avoid !== null).length
@@ -383,7 +399,17 @@ export async function writePlanBriefs(
 
   const items = alignWordCountsWithSerp(
     attachSearchEvidence(
-      normalizeBriefs({ subjects, rawItems, campaign, takenPaths: knowledge.takenPaths, inventory, signals, existingKeywords, departments }),
+      normalizeBriefs({
+        subjects,
+        rawItems,
+        campaign,
+        takenPaths: knowledge.takenPaths,
+        inventory,
+        signals,
+        existingKeywords,
+        departments,
+        realQueries,
+      }),
       { suggestions, serpEvidence, cityTokens: knowledge.cityTokens }
     ),
     { serpEvidence, cityTokens: knowledge.cityTokens }
@@ -397,11 +423,20 @@ export async function writePlanBriefs(
   if (lateSkips > 0) {
     console.log(
       `[plan] apres redaction : ${kept} page(s) retenue(s), ${lateSkips} creneau(x) ecarte(s) ` +
-        `(angle non distinct, mot-cle deja porte ou adresse occupee)`
+        `(mot-cle sans recherche reelle, angle non distinct, mot-cle deja porte ou adresse occupee)`
     )
   }
 
   return items
+}
+
+/** Un sujet de la rotation du calendrier : ni demande du client, ni graine reelle. */
+function isUnsourcedRotation(subject: PlannedSubject): boolean {
+  return subject.action.kind === 'create' && !subject.requestId && !subject.realSeed
+}
+
+function withoutRealQuery(subject: PlannedSubject): PlannedSubject {
+  return isUnsourcedRotation(subject) ? { ...subject, action: { kind: 'skip', reasons: [NO_REAL_QUERY_REASON] } } : subject
 }
 
 /**
@@ -538,6 +573,12 @@ export interface PlannedSubject {
   avoid: AvoidedPage | null
   /** La demande du client que ce creneau porte (§ 3.5) ; absente d'un sujet de la rotation. */
   requestId?: string
+  /**
+   * La graine a deja ete prise dans une recherche reelle (le sujet de
+   * remplacement, L13) : elle compte comme source du mot-cle (TYP-7). Absent
+   * d'une graine du calendrier, tiree des mots-cles de la campagne.
+   */
+  realSeed?: boolean
 }
 
 /**
@@ -955,9 +996,11 @@ Regles:
 10. required_entities : 3 a 5 entites au plus, celles dont la page a besoin pour etre utile (une commune, un
     organisme, un repere qui compte pour le sujet). Chacune devra etre citee dans le texte : une liste de
     quartiers ou de rues pour faire local deviendrait une enumeration plaquee dans la page.
-11. Quand une suggestion Google/Bing ou une requete de la section E correspond au sujet d'un creneau, prends
-    SA formulation pour target_keyword et secondary_keywords : c'est ce que les gens tapent vraiment. Jamais
-    une suggestion qui contient le nom d'une entreprise, ni une ville hors de la zone de la campagne.
+11. target_keyword reprend une recherche REELLE : une suggestion Google/Bing ou une recherche associee listees
+    ci-dessus, ou une requete de la section E — sa formulation, la ville du creneau pouvant etre ajoutee ou
+    retiree. Un brief dont le target_keyword n'est aucune d'elles est ecarte : aucune page ne s'ecrit sur un
+    mot-cle devine. secondary_keywords privilegie aussi ces formulations. Jamais une suggestion qui contient le
+    nom d'une entreprise, ni une ville hors de la zone de la campagne.
 
 Reponds avec ce JSON:
 {
@@ -1071,7 +1114,7 @@ function buildSerpSection(evidence: SerpEvidence[]): string {
     }
 
     if (e.relatedSearches.length) {
-      lines.push(`- Recherches associees (pistes de mots-cles secondaires) : ${e.relatedSearches.slice(0, 8).join(', ')}`)
+      lines.push(`- Recherches associees (recherches reelles : target_keyword ou mots-cles secondaires, regle 11) : ${e.relatedSearches.slice(0, 8).join(', ')}`)
     }
 
     return lines.join('\n')
@@ -1107,8 +1150,8 @@ function buildSuggestionSection(suggestions: readonly QuerySuggestions[]): strin
   return `
 Ce que Google et Bing proposent quand on tape ces requetes (autocompletion reelle, lue le ${usable[0].fetchedAt.slice(0, 10)}) :
 ${lines.join('\n')}
-Ces formulations sont celles des internautes : elles priment sur une phrase redigee pour target_keyword et
-secondary_keywords (regle 11). Elles ne disent rien du volume : une suggestion est tapee, pas forcement souvent.
+Ces formulations sont celles des internautes : target_keyword en reprend une, et secondary_keywords les
+privilegie (regle 11). Elles ne disent rien du volume : une suggestion est tapee, pas forcement souvent.
 `
 }
 
@@ -1290,6 +1333,8 @@ export function normalizeBriefs(input: {
   /** Les mots-cles deja cibles par le site — les memes que ceux montres au modele. */
   existingKeywords: readonly string[]
   departments?: CommuneDepartments
+  /** Les recherches reelles lues pour le plan (realQueriesOf) : la provenance exigee (TYP-7). */
+  realQueries: readonly RealQuery[]
 }): PlanItemBrief[] {
   const { subjects, rawItems, campaign, takenPaths, inventory, signals, departments = NO_RESOLUTION } = input
   const briefs: PlanItemBrief[] = []
@@ -1318,6 +1363,23 @@ export function normalizeBriefs(input: {
     // deja retenus.
     const names = dedupe([...cityNames, fields.city])
     const keyword = keywordInContext(fields.targetKeyword, fields.city, names)
+
+    // TYP-7 : un mot-cle que personne ne tape ne fait pas de page.
+    const source = keywordSourceOf({
+      keyword,
+      fromClientRequest: Boolean(subject.requestId),
+      realSeed: subject.realSeed ? subject.seedKeyword : null,
+      queries: input.realQueries,
+      cityNames: names,
+    })
+    if (!source) {
+      console.warn(
+        `[plan] creneau du ${item.scheduled_date || subject.slot.scheduled_date} ecarte : aucune recherche reelle ne porte "${fields.targetKeyword}"`
+      )
+      briefs.push(skipBrief(subject, [unsourcedKeywordReason(fields.targetKeyword)], campaign, departments, index))
+      return
+    }
+
     const conflict = cannibalizationReasons({
       keyword,
       avoid,
@@ -1423,6 +1485,7 @@ export function normalizeBriefs(input: {
         // voir pourquoi ce sujet-la, et pas celui que le calendrier avait seme.
         rationale:
           (item.rationale || DEFAULT_RATIONALE) +
+          ` ${keywordSourceNote(source)}` +
           (avoid ? ` ${distinctAngleNote(avoid)}` : '') +
           degradationSuffix(inventory, signals),
         extraRules: avoid ? [distinctAngleRule(avoid)] : [],

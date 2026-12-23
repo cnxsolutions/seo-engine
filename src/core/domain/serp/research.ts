@@ -22,6 +22,7 @@ export const RESEARCH_LIMITS = {
   relatedSearches: 8,
   vocabulary: 15,
   suggestions: 8,
+  commonSections: 8,
 } as const
 
 /** Une page de résultats lue, telle que le moteur l'a montrée. */
@@ -73,6 +74,12 @@ export interface SearchResearch {
   relatedSearches: string[]
   suggestions: string[]
   vocabulary: string[]
+  /**
+   * Les sous-titres (H2) que plusieurs concurrents mesurés partagent : ce que
+   * la SERP attend d'une page sur ce sujet (TYP-3). Absent d'une fiche lue
+   * avant M2c.
+   */
+  commonSections?: string[]
   failures: ResearchFailure[]
 }
 

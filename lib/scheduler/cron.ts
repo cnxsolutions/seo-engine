@@ -76,6 +76,7 @@ import type { GeneratedPage } from '@/lib/ai/openai'
 import { resolveTargetCity, targetCommunes } from '@/lib/geo/scope'
 import { readSearchResearch } from '@/lib/serp/research'
 import type { SearchResearch } from '@/src/core/domain/serp/research'
+import { formOfResearch } from '@/src/core/domain/serp/form'
 import { resolveCityDepartment } from '@/lib/geo/departments'
 
 // ─── Scheduler State ───────────────────────────────────────────────────────────────
@@ -1800,6 +1801,8 @@ function logSearchResearch(research: SearchResearch, context: Record<string, unk
     relatedSearches: research.relatedSearches.length,
     suggestions: research.suggestions.length,
     vocabulary: research.vocabulary.length,
+    form: formOfResearch(research)?.dominant ?? null,
+    commonSections: research.commonSections?.length ?? 0,
     competitors: research.competitors.length,
     medianWordCount: research.medianWordCount,
     failures: research.failures.map((failure) => `${failure.source}: ${failure.cause}`),
