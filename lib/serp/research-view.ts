@@ -14,7 +14,7 @@
 import { parseStoredCoverage, parseStoredResearch } from '@/src/core/domain/serp/stored'
 import type { SearchResearch } from '@/src/core/domain/serp/research'
 import type { FeedCoverage, FeedResearch } from '@/app/api/generate/feed-types'
-import type { ResearchResponse, ResearchSheetView } from '@/app/api/generations/[id]/research/types'
+import type { ResearchEngineView, ResearchResponse, ResearchSheetView } from '@/app/api/generations/[id]/research/types'
 
 /** Les alias que le flux ajoute à sa projection, tels que PostgREST les rend. */
 export interface StoredResearchColumns {
@@ -64,12 +64,15 @@ export function toResearchSheetView(research: SearchResearch): ResearchSheetView
   return {
     query: research.query,
     readAt: research.readAt,
-    engines: ([['google', research.google], ['bing', research.bing]] as const).map(([engine, reading]) =>
-      reading
-        ? { engine, fetchedAt: reading.fetchedAt || research.readAt, cause: null }
-        : { engine, fetchedAt: null, cause: causeOf(engine) ?? 'Lecture impossible.' }
-    ),
+    engines: ([['google', research.google], ['bing', research.bing]] as const).flatMap(([engine, reading]): ResearchEngineView[] => {
+      if (reading) return [{ engine, fetchedAt: reading.fetchedAt || research.readAt, cause: null }]
+      const cause = causeOf(engine)
+      // Bing n'est demandé que si Google n'a pas répondu : sans lecture ni cause, il n'y a rien à dire de lui.
+      if (engine === 'bing' && !cause) return []
+      return [{ engine, fetchedAt: null, cause: cause ?? 'Lecture impossible.' }]
+    }),
     questions: research.questions,
+    setAside: research.setAside ?? [],
     relatedSearches: research.relatedSearches,
     suggestions: research.suggestions,
     vocabulary: research.vocabulary,

@@ -9,8 +9,10 @@ import type { SerpSnapshot } from './types'
 const readSerpSnapshot = vi.hoisted(() => vi.fn())
 const crawlRankingPages = vi.hoisted(() => vi.fn())
 const fetchSuggestions = vi.hoisted(() => vi.fn())
+const sortQuestions = vi.hoisted(() => vi.fn())
 
 vi.mock('./cache', () => ({ readSerpSnapshot }))
+vi.mock('./question-filter', () => ({ sortQuestions }))
 vi.mock('./evidence', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./evidence')>()),
   crawlRankingPages,
@@ -29,6 +31,8 @@ const input = {
   department: 'Aube',
   siteUrl: 'https://www.plomberie-dupont.fr',
   businessName: 'Plomberie Dupont',
+  businessType: 'plombier',
+  offer: null,
 }
 
 function snapshot(engine: 'google' | 'bing', overrides: Partial<SerpSnapshot> = {}): SerpReading {
@@ -63,20 +67,17 @@ beforeEach(() => {
   crawlRankingPages.mockReset()
   fetchSuggestions.mockReset()
   fetchSuggestions.mockResolvedValue({ query: '', google: [], bing: [], fetchedAt: '' })
+  sortQuestions.mockReset()
+  sortQuestions.mockImplementation(async (questions: unknown[]) => ({ kept: questions, setAside: [] }))
 })
 
 describe('readSearchResearch', () => {
-  it('lit Google et Bing sur le mot-clé de la page dans sa ville, et garde ce qui concerne la page', async () => {
-    readSerpSnapshot.mockImplementation(async (_query: string, opts: { engine: 'google' | 'bing' }) =>
-      opts.engine === 'google'
-        ? snapshot('google', {
-            peopleAlsoAsk: ['Combien coûte un plombier en urgence ?', 'Quel plombier à Sainte-Savine ?'],
-            relatedSearches: ['plombier urgence troyes dimanche'],
-          })
-        : snapshot('bing', {
-            peopleAlsoAsk: ['combien coûte un plombier en URGENCE ?', 'Un plombier vient-il la nuit ?'],
-            relatedSearches: ['plombier urgence troyes dimanche', 'débouchage urgent troyes'],
-          })
+  it('lit Google sur le mot-clé de la page dans sa ville, et garde ce qui concerne la page', async () => {
+    readSerpSnapshot.mockResolvedValue(
+      snapshot('google', {
+        peopleAlsoAsk: ['Combien coûte un plombier en urgence ?', 'Quel plombier à Sainte-Savine ?', 'Un plombier vient-il la nuit ?'],
+        relatedSearches: ['plombier urgence troyes dimanche', 'débouchage urgent troyes'],
+      })
     )
     crawlRankingPages.mockResolvedValue([crawled('https://google-un.example/', 900), crawled('https://google-deux.example/', 1300)])
     fetchSuggestions.mockResolvedValue({
@@ -88,19 +89,20 @@ describe('readSearchResearch', () => {
 
     const research = await readSearchResearch(input)
 
+    // Bing coûterait une recherche SerpApi de plus pour rien : Google a répondu (décision 10).
+    expect(readSerpSnapshot).toHaveBeenCalledTimes(1)
     expect(readSerpSnapshot).toHaveBeenCalledWith('plombier urgence Troyes', expect.objectContaining({ engine: 'google' }))
-    expect(readSerpSnapshot).toHaveBeenCalledWith('plombier urgence Troyes', expect.objectContaining({ engine: 'bing' }))
     expect(research.query).toBe('plombier urgence Troyes')
-    // Google d'abord, doublon de Bing retiré, autre commune de la campagne retirée.
+    // L'autre commune de la campagne est retirée : la question revient à sa page.
     expect(research.questions).toEqual([
       { text: 'Combien coûte un plombier en urgence ?', engine: 'google' },
-      { text: 'Un plombier vient-il la nuit ?', engine: 'bing' },
+      { text: 'Un plombier vient-il la nuit ?', engine: 'google' },
     ])
     expect(research.relatedSearches).toEqual(['plombier urgence troyes dimanche', 'débouchage urgent troyes'])
     // Bing répond large : une suggestion sans rapport avec la requête est écartée.
     expect(research.suggestions).toEqual(['plombier urgence troyes pas cher'])
     expect(research.google?.topResults).toHaveLength(2)
-    expect(research.bing?.questions).toHaveLength(2)
+    expect(research.bing).toBeNull()
     // Les concurrents viennent de Google, sans le site du client, texte gardé pour le vocabulaire.
     expect(crawlRankingPages).toHaveBeenCalledWith(
       snapshot('google').snapshot?.organic,
@@ -112,6 +114,26 @@ describe('readSearchResearch', () => {
     ])
     expect(research.medianWordCount).toBe(1100)
     expect(research.failures).toEqual([])
+  })
+
+  it('trie les questions contre la page et l’offre : une écartée laisse sa place, et reste sur la fiche', async () => {
+    const texts = Array.from({ length: 8 }, (_, index) => `Question ${index + 1} ?`)
+    readSerpSnapshot.mockResolvedValue(snapshot('google', { peopleAlsoAsk: texts }))
+    crawlRankingPages.mockResolvedValue([])
+    sortQuestions.mockImplementation(async (questions: Array<{ text: string }>) => ({
+      kept: questions.slice(1),
+      setAside: [{ ...questions[0], reason: 'hors-sujet' }],
+    }))
+    const offer = { services: [], exclusions: [] }
+
+    const research = await readSearchResearch({ ...input, offer })
+
+    expect(sortQuestions.mock.calls[0][0]).toHaveLength(8)
+    expect(sortQuestions.mock.calls[0][1]).toEqual({
+      query: 'plombier urgence Troyes', places: ['Troyes', 'Sainte-Savine', 'Aube', 'Troyes'], businessName: 'Plomberie Dupont', businessType: 'plombier', offer,
+    })
+    expect(research.questions.map((question) => question.text)).toEqual(texts.slice(1, 7))
+    expect(research.setAside).toEqual([{ text: 'Question 1 ?', engine: 'google', reason: 'hors-sujet' }])
   })
 
   it('sans clé SerpApi : aucune page de résultats, la cause est gardée, les suggestions restent', async () => {

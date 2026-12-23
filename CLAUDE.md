@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 532 tests (216 fichiers), tous verts
+npm test             # Vitest          — 2 544 tests (217 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -353,6 +353,11 @@ reglages du planificateur Google Ads sont au § 8.6 de `docs/deploiement.md`.
   ecarte ou fusionne (`merged`) garde tous ses mots-cles ; pendant un
   rangement, elles refusent (55006) : une decision prise a ce moment-la serait
   ecrasee.
+- **Les questions de Google sont triees avant la redaction**
+  (`lib/serp/question-filter.ts`, M5) : un appel court ecarte celles qui ne
+  concernent ni la page ni l'offre ; sans reponse du modele, toutes restent. La
+  page de resultats de Bing n'est lue que si Google n'a pas repondu : elle
+  coutait la moitie du quota SerpApi pour rien.
 - **Le rangement tourne dans le processus qui sert les pages** : ce qui compare
   des mots-cles par milliers lit chaque texte une fois (`keywordMatcher`,
   `titleClaims`, `coverageReader`), jamais `keywordsAreEquivalent` dans une

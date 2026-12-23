@@ -87,8 +87,16 @@ describe('toResearchSheetView', () => {
     expect(JSON.stringify(view)).not.toContain('concurrent.test')
   })
 
-  it('un moteur non lu sans cause rangée le dit quand même', () => {
-    expect(toResearchSheetView({ ...RESEARCH, failures: [] }).engines[1]).toEqual({ engine: 'bing', fetchedAt: null, cause: 'Lecture impossible.' })
+  it('Google non lu le dit même sans cause ; Bing, qui n’est lu qu’à sa place, se tait', () => {
+    expect(toResearchSheetView({ ...RESEARCH, google: null, failures: [] }).engines).toEqual([
+      { engine: 'google', fetchedAt: null, cause: 'Lecture impossible.' },
+    ])
+  })
+
+  it('les questions écartées avant la rédaction, vides sur une ancienne fiche', () => {
+    expect(view.setAside).toEqual([])
+    const setAside = [{ text: 'Quel salaire pour un plombier ?', engine: 'google' as const, reason: 'hors-offre' as const }]
+    expect(toResearchSheetView({ ...RESEARCH, setAside }).setAside).toEqual(setAside)
   })
 })
 
