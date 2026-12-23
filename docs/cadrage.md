@@ -292,9 +292,9 @@ pour le suivant (`deferred`) :
    pas lui-même issu d'une demande ;
 3. le **quota** du cycle n'est pas atteint : au plus **un tiers** des créneaux du cycle (au moins un) viennent de
    demandes client (décision 4) ;
-4. le brief rédigé pour la demande passe les mêmes gardes que tout brief (`normalizeBriefs` : adresse libre,
-   mot-clé non porté, angle distinct). Un brief écarté après rédaction fait passer la demande en `covered` avec le
-   motif.
+4. la demande est jugée comme tout sujet, avant de payer un brief (`decideRequest`, depuis M5b) : aucune page du
+   site ni du cycle ne répond déjà à cette recherche, et son adresse est libre. Sinon elle passe en `covered` avec
+   le motif.
 
 Choix du créneau remplacé : avec une date souhaitée, le dernier créneau remplaçable **avant** cette date ; sinon,
 le créneau de **plus basse priorité**, le plus tôt à priorité égale. On **remplace**, on n'ajoute pas
@@ -356,7 +356,8 @@ pour accepter un seul sujet (`writeBriefForSubject`), sans copie de prompt.
 Console, SERP et suggestions, lus une fois) et de `writePlanBriefs` (le modèle pour les sujets à écrire, puis les
 gardes de `normalizeBriefs`). Un brief seul s'écrira `writePlanBriefs(knowledge, [sujet])`. Comportement inchangé,
 verrouillé par `lib/planning/brief-plan.flow.test.ts` : le plan entier, modèle et inventaire simulés, prompt et
-briefs figés avant l'extraction.
+briefs figés avant l'extraction. **Depuis M5b** (« mot-clé d'abord ») le plan part des sujets validés de la
+campagne : `planPages` donne les jours, `decideRequest` juge une demande, `writePlanBriefs` écrit les briefs.
 
 **Fait au L4c** : `swap_plan_item(plan, créneau, ancien item, nouvel item, demande, motifs)` prend aussi **la
 demande**, verrouillée en premier (l'ordre du retrait de la 025 : demande, puis le reste) et passée « prévue »
@@ -367,8 +368,8 @@ prévue » désigne (règle 3) : cette demande le perdrait de vue. Le brief est 
 
 ### 3.5 Consommer les demandes au cycle suivant
 
-`generateBriefPlanWithSignals` reçoit les demandes en attente (`clientRequests`) : les premiers créneaux du
-calendrier prennent leurs mots-clés **avant** la rotation de `campaign.keywords`, et chaque brief porte
+`generateBriefPlan` lit les demandes en attente : les premiers jours du calendrier prennent leurs mots-clés
+**avant** les sujets validés de la campagne (la rotation de `campaign.keywords` jusqu'à M5b), et chaque brief porte
 `client_request_id`. Les **deux** chemins passent par cette fonction — plan manuel (`POST /api/campaigns/[id]/plan`)
 et renouvellement automatique (`endCycleAndStartNew`) — donc aucun ne peut oublier les demandes.
 
@@ -435,8 +436,7 @@ Les valeurs sont des constantes nommées du domaine, modifiables en une ligne.
   mot-clé ne la contient pas. Même règle que `rootQueries`, mais avec la ville de la page et non la première commune.
 - **Ce qui est lu** : une recherche Google (SerpApi, payante), et une recherche Bing **seulement si Google n'a pas
   répondu** (depuis le 23/12 : Bing ne rendait ni question ni recherche associée) ; les suggestions de Google et
-  Bing (gratuites) ; les 5 premiers résultats Google hors site du client, explorés comme aujourd'hui
-  (`buildSerpEvidence`). Cache de 7 jours par requête, langue et moteur.
+  Bing (gratuites) ; les 5 premiers résultats Google hors site du client, explorés. Cache de 7 jours par requête, langue et moteur.
 - **Ce qui entre dans la consigne**, plafonné par des constantes nommées : jusqu'à **6 questions** (Google d'abord,
   puis Bing, dédoublonnées sans casse ni accents), **8 recherches associées**, **15 termes** de vocabulaire,
   **8 suggestions**. Une question qui nomme une autre commune de la campagne est retirée avant la consigne ; depuis le
