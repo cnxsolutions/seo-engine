@@ -10,24 +10,20 @@ const OBSERVATION: SiteObservation = {
   https: true,
   responseMs: 500,
   title: 'Plombier à Troyes — Plomberie du Lac',
+  titleSaysMore: true,
   metaDescription: '',
-  h1: 'Plombier à Troyes',
   wordCount: 420,
   internalPages: 6,
   sitemapPages: null,
   hasViewport: true,
   robotsNoindex: false,
-  hasLocalBusiness: false,
-  cityOnHome: true,
+  phoneTappable: null,
 }
 
 const lead = (n: number, siteUrl = `https://site-${n}.fr/`): LeadToAudit => ({
   leadId: `lead-${n}`,
   domain: `site-${n}.fr`,
   siteUrl,
-  name: `ENTREPRISE ${n}`,
-  city: 'TROYES',
-  activity: '43.22A',
 })
 
 function stub(overrides: Partial<AuditDeps> = {}) {
@@ -61,8 +57,8 @@ describe('buildAudits — l interrupteur', () => {
   })
 })
 
-describe('buildAudits — les audits de la nuit (AUD-1, AUD-2)', () => {
-  it('fige le rapport de chaque site lu, avec ses trois sujets et deux jetons distincts', async () => {
+describe('buildAudits — les audits de la nuit (AUD-1)', () => {
+  it('fige le rapport de chaque site lu, avec deux jetons distincts', async () => {
     const { deps, saved, asked } = stub()
     expect(await buildAudits(deps)).toEqual({ status: 'done', audited: 1, unreadable: 1 })
     expect(asked).toEqual([{ today: '2026-12-20', limit: expect.any(Number) }])
@@ -70,7 +66,7 @@ describe('buildAudits — les audits de la nuit (AUD-1, AUD-2)', () => {
     const [audit] = saved[0]
     expect(audit).toMatchObject({ leadId: 'lead-1', domain: 'site-1.fr', token: 'jeton-1', unsubscribeToken: 'jeton-2' })
     expect(audit.report).toMatchObject({ version: 1, siteUrl: 'https://site-1.fr/', readOn: '2026-12-20' })
-    expect(audit.report.subjects[0]).toBe('Plombier à Troyes : dépannage rapide et devis gratuit')
+    expect(audit.report.seen).toEqual({ title: 'Plombier à Troyes — Plomberie du Lac', description: '' })
     expect(audit.report.checks.find((check) => check.id === 'description')?.verdict).toBe('warn')
   })
 

@@ -27,7 +27,6 @@ import { emailFingerprint } from '@/lib/leads/suppressions'
 import { readEmailConfig } from '@/lib/email/config'
 import { buildReport, type SiteObservation } from '@/src/core/domain/leads/audit'
 import type { CreatedCompany } from '@/src/core/domain/leads/intake'
-import { pageSubjects } from '@/src/core/domain/leads/subjects'
 
 const TODAY = '2026-12-21'
 const STARTED = new Date().toISOString()
@@ -52,15 +51,14 @@ const OBSERVATION: SiteObservation = {
   https: false,
   responseMs: 800,
   title: 'Accueil',
+  titleSaysMore: false,
   metaDescription: '',
-  h1: '',
   wordCount: 150,
   internalPages: 2,
   sitemapPages: null,
   hasViewport: true,
   robotsNoindex: false,
-  hasLocalBusiness: false,
-  cityOnHome: true,
+  phoneTappable: null,
 }
 
 let db: Client
@@ -152,7 +150,7 @@ beforeAll(async () => {
         domain: D(`site-${entry.siren}`),
         token: newLeadToken(),
         unsubscribeToken: newLeadToken(),
-        report: buildReport({ ...OBSERVATION, siteUrl: `https://${D(`site-${entry.siren}`)}/` }, pageSubjects('43.21A', 'TROYES'), TODAY),
+        report: buildReport({ ...OBSERVATION, siteUrl: `https://${D(`site-${entry.siren}`)}/` }, TODAY),
       })),
   )
 })
@@ -224,9 +222,34 @@ describe('la preparation de la nuit (R6, R7)', () => {
     const ours = queue.items.filter((item) => SIRENS.some((siren) => item.leadId === leadIds.get(siren)))
     expect(ours).toHaveLength(2)
     expect(ours[0]).toMatchObject({ step: 1, status: 'ready', town: 'TROYES', previewError: null })
-    expect(ours[0].preview?.subject).toContain('à revoir sur votre site')
+    expect(ours[0].preview?.subject).toMatch(/^Votre site site-/)
     expect(ours[0].findings?.length).toBeGreaterThan(0)
     expect(queue.counts.ready).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('un audit refait rend l e-mail a l operateur (045)', () => {
+  const statusOf = async () => (await messagesOf(CASES.ready.siren))[0].status
+
+  it('valide sur un audit d avant P8, il ne part pas : la migration et la nuit le rendent', async () => {
+    const lead = leadIds.get(CASES.ready.siren)
+    const [message] = await messagesOf(CASES.ready.siren)
+    expect(await validateMessage(message.id, { companyLabel: null, subjectLabel: null })).toMatchObject({ kind: 'done' })
+    const { rows } = await db.query<{ report: unknown }>('select report from public.lead_audits where lead_id = $1', [lead])
+
+    await db.query("update public.lead_audits set report = report - 'seen' where lead_id = $1", [lead])
+    await db.query('select * from public.lead_prepare_messages($1)', [TODAY])
+    expect(await statusOf()).toBe('ready')
+    // Ni valide a la main, tant que l'audit n'est pas refait.
+    expect(await validateMessage(message.id, { companyLabel: null, subjectLabel: null })).toMatchObject({ kind: 'problem' })
+
+    await db.query('update public.lead_audits set report = $2 where lead_id = $1', [lead, JSON.stringify(rows[0].report)])
+    expect(await validateMessage(message.id, { companyLabel: null, subjectLabel: null })).toMatchObject({ kind: 'done' })
+    await db.query("update public.lead_audits set audited_at = now() + interval '1 minute' where lead_id = $1", [lead])
+    await db.query('select * from public.lead_prepare_messages($1)', [TODAY])
+    expect(await statusOf()).toBe('ready')
+
+    await db.query("update public.lead_audits set audited_at = now() - interval '1 minute' where lead_id = $1", [lead])
   })
 })
 

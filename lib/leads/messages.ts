@@ -64,7 +64,6 @@ export interface MessageRow {
   name: string
   city: string | null
   activity: string | null
-  created_on: string
   audit_token: string | null
   unsubscribe_token: string | null
   report: unknown
@@ -121,9 +120,11 @@ export function renderMessage(row: MessageRow, corrections: Corrections, origin:
   const report = readReport(row.report)
   if (!row.email) throw new Error('le prospect n’a plus d’adresse')
   if (!row.audit_token || !row.unsubscribe_token || !report || !row.domain) throw new Error('l’audit du site manque')
+  // Built on the rules before P8: the night builds it again, unless the site is not open yet.
+  if (!report.seen) throw new Error('l’audit de ce site doit être refait, la nuit prochaine si le site est ouvert')
   const input = {
     to: row.email,
-    company: { name: corrections.companyLabel ?? row.name, createdOn: row.created_on, town: row.city },
+    companyName: corrections.companyLabel ?? row.name,
     domain: row.domain,
     report,
     links: prospectLinks(origin, { token: row.audit_token, unsubscribeToken: row.unsubscribe_token }),
@@ -135,7 +136,7 @@ export function renderMessage(row: MessageRow, corrections: Corrections, origin:
 function findingsOf(row: MessageRow): QueueMessage['findings'] {
   const report = readReport(row.report)
   if (!report) return null
-  return headlineChecks(report).map((check) => checkText(check, { town: row.city }))
+  return headlineChecks(report).map(checkText)
 }
 
 function toQueueMessage(row: MessageRow, origin: string | null): QueueMessage {
@@ -254,7 +255,7 @@ interface EmbeddedMessage {
     email_page: string | null
     score: number
     contact_until: string
-    lead_companies: { name: string; city: string | null; activity: string | null; created_on: string }
+    lead_companies: { name: string; city: string | null; activity: string | null }
     lead_audits: AuditJoin | AuditJoin[] | null
   }
 }
@@ -272,7 +273,7 @@ async function readMessage(id: string): Promise<MessageRow | null> {
     .select(
       'id, step, status, outcome, company_label, subject_label, ' +
         'leads!inner(id, domain, match, site_class, email, email_page, score, contact_until, ' +
-        'lead_companies!inner(name, city, activity, created_on), lead_audits(token, unsubscribe_token, report))',
+        'lead_companies!inner(name, city, activity), lead_audits(token, unsubscribe_token, report))',
     )
     .eq('id', id)
     .maybeSingle()
@@ -305,7 +306,6 @@ async function readMessage(id: string): Promise<MessageRow | null> {
     name: row.leads.lead_companies.name,
     city: row.leads.lead_companies.city,
     activity: row.leads.lead_companies.activity,
-    created_on: row.leads.lead_companies.created_on,
     audit_token: audit?.token ?? null,
     unsubscribe_token: audit?.unsubscribe_token ?? null,
     report: audit?.report ?? null,

@@ -118,12 +118,6 @@ export function nameAppearsIn(text: string, name: string, town: string | null): 
   return townWords.length === 0 || haystack.includes(` ${townWords.join(' ')} `)
 }
 
-/** Whether a page names a town, as whole words; false without a town. */
-export function townAppearsIn(text: string, town: string | null): boolean {
-  const townWords = townNameWords(town)
-  return townWords.length > 0 && ` ${words(text).join(' ')} `.includes(` ${townWords.join(' ')} `)
-}
-
 export function candidateDomains(name: string, town: string | null): string[] {
   const nameWords = companyNameWords(name)
   const joined = nameWords.join('')

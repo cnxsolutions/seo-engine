@@ -286,6 +286,9 @@ const UNDER_CONSTRUCTION_TEXT = [
   'en construction',
   'en cours de construction',
   'site en preparation',
+  'arrive bientot',
+  'arrive tres bientot',
+  'lancement bientot',
   'ouverture prochaine',
   'en maintenance',
   'maintenance mode',
@@ -335,4 +338,39 @@ export function classifySite(facts: HomeFacts): SiteClass | null {
     return 'faible'
   }
   return 'correct'
+}
+
+// ─── What the audit looks at (P8) ────────────────────────────────────────────
+
+/**
+ * A site open to the public, the only kind an audit has anything to say to. One
+ * that hides from search engines and says little is being prepared behind its
+ * noindex: blaming it for that would be absurd.
+ */
+export function isOpenSite(facts: HomeFacts, robotsNoindex: boolean): boolean {
+  return hasSite(classifySite(facts)) && !(robotsNoindex && facts.wordCount < WEAK_SITE_WORDS)
+}
+
+/** Words of a title that say nothing about the business. */
+const TITLE_FILLER = new Set(['accueil', 'home', 'homepage', 'bienvenue', 'welcome', 'site', 'page', 'officiel', 'www', 'index', 'sarl', 'sas', 'sasu', 'eurl'])
+
+/** Whether a title says something besides the name of the site: « Accueil - Dulac » on dulac.fr does not. */
+export function titleSaysMore(title: string, hostname: string): boolean {
+  const host = siteHost(hostname)
+  // `atelier-dulac.fr` → `atelierdulac`: a word of the title found in it is the name.
+  const name = host.slice(0, host.lastIndexOf('.')).replace(/[^a-z0-9]/g, '')
+  const extension = host.slice(host.lastIndexOf('.') + 1)
+  return normalizeForMatch(title)
+    .split(' ')
+    .some((word) => word.length > 2 && word !== extension && !TITLE_FILLER.has(word) && !name.includes(word))
+}
+
+/** `01 23 45 67 89`, `01.23.45.67.89`, `+33 1 23 45 67 89` — never inside a longer number. */
+const FRENCH_PHONE = /(?<![\d.])(?:\+33[ .\u00a0\u202f-]?(?:\(0\)[ .\u00a0\u202f]?)?|0)[1-9](?:[ .\u00a0\u202f-]?\d{2}){4}(?!\d)/
+const PHONE_LINK = /href\s*=\s*["']?\s*tel:/i
+
+/** Whether a phone number shown on the page can be tapped to call; null when the page shows none. */
+export function phoneTappable(html: string): boolean | null {
+  if (PHONE_LINK.test(html)) return true
+  return FRENCH_PHONE.test(visibleText(html)) ? false : null
 }

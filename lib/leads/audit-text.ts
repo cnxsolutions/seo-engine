@@ -1,14 +1,17 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Prospecting — what a prospect reads: the audit, the e-mail, the unsubscribe
-// docs/cadrage-leads.md AUD-1 to AUD-3, MAIL-1 to MAIL-3, R8; docs/design.md § 9.7
+// docs/cadrage-leads.md AUD-1, AUD-3, MAIL-1 to MAIL-3, R8; docs/design.md § 9.7
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// Plain words for a business owner, never the engine's (no « SIREN », « lien »
-// rather than « token », « numéro d'entreprise »). No figure we cannot prove:
-// each one comes from the read of that day, and says so.
+// Plain words for a business owner, never the engine's. No figure we cannot
+// prove: each one comes from the read of that day.
+//
+// Nothing here tells HOW CNX prospects (owner's decision, 23/12/2026): not the
+// registers a company was found in, not that it was just created, not the robot
+// that read its site. Where the data comes from is owed to the prospect (GDPR
+// art. 14) and stays on one page, /confidentialite, linked from every e-mail.
 
 import type { AuditCheck, CheckId } from '@/src/core/domain/leads/audit'
-import { townLabel } from '@/src/core/domain/leads/subjects'
 
 export interface CheckText {
   title: string
@@ -16,115 +19,73 @@ export interface CheckText {
   detail: string | null
 }
 
-interface CheckContext {
-  /** The company's town as Sirene writes it. */
-  town: string | null
-}
-
 const seconds = (ms: number) => (ms / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-const plural = (count: number, one: string, many: string) => (count > 1 ? many : one)
 
-type Texts = Record<CheckId, (check: AuditCheck, context: CheckContext) => CheckText>
+type Texts = Record<CheckId, (check: AuditCheck) => CheckText>
 
 const TEXTS: Texts = {
+  indexable: (check) =>
+    check.verdict === 'ok'
+      ? { title: 'Google a le droit d’afficher votre site', detail: null }
+      : {
+          title: 'Votre site demande à Google de ne pas l’afficher',
+          detail: 'Un réglage de votre accueil (« noindex ») le retire des résultats de recherche. Il reste souvent actif après la mise en ligne. Tant qu’il est là, personne ne peut vous trouver sur Google.',
+        },
   https: (check) =>
     check.verdict === 'ok'
       ? { title: 'Votre site est sécurisé (https)', detail: null }
-      : {
-          title: 'Votre site n’est pas sécurisé',
-          detail: 'Il s’ouvre en http : les navigateurs l’affichent « Non sécurisé », et Google le classe derrière les sites en https.',
-        },
+      : { title: 'Votre site s’affiche « Non sécurisé »', detail: 'Il s’ouvre en http : le navigateur prévient vos visiteurs avant même qu’ils vous lisent.' },
   mobile: (check) =>
     check.verdict === 'ok'
       ? { title: 'Votre site s’adapte aux téléphones', detail: null }
-      : {
-          title: 'Votre site ne s’adapte pas aux téléphones',
-          detail: 'Il lui manque la ligne qui le met à la largeur de l’écran : sur un téléphone, il s’affiche en tout petit. Or la plupart des recherches d’un artisan ou d’un commerce se font sur mobile.',
-        },
-  indexable: (check) =>
-    check.verdict === 'ok'
-      ? { title: 'Google peut montrer votre accueil', detail: null }
-      : {
-          title: 'Votre accueil demande à Google de ne pas le montrer',
-          detail: 'Une balise « noindex » le retire des résultats de recherche : personne ne peut vous y trouver.',
-        },
+      : { title: 'Votre site ne s’adapte pas aux téléphones', detail: 'Il s’y affiche en tout petit : il faut zoomer pour lire et pour cliquer.' },
   title: (check) => {
-    const length = check.value ?? 0
-    if (check.verdict === 'ok') return { title: `Le titre de votre accueil est clair (${length} caractères)`, detail: null }
-    if (length === 0) {
-      return { title: 'Votre accueil n’a pas de titre', detail: 'C’est la ligne bleue que Google affiche dans ses résultats. Sans elle, il en invente une.' }
-    }
-    return {
-      title: `Le titre de votre accueil est à revoir (${length} caractères)`,
-      detail: 'Google en affiche une soixantaine de caractères : trop court, il ne dit pas votre métier et votre ville ; trop long, il est coupé.',
-    }
-  },
-  description: (check) => {
-    const length = check.value ?? 0
-    if (check.verdict === 'ok') return { title: 'Votre accueil a une description', detail: null }
-    if (length === 0) {
-      return {
-        title: 'Votre accueil n’a pas de description',
-        detail: 'C’est le texte sous le titre, dans les résultats de Google. Sans elle, Google prend un morceau de votre page au hasard.',
-      }
-    }
-    return {
-      title: `La description de votre accueil est à revoir (${length} caractères)`,
-      detail: 'Entre 50 et 160 caractères, elle donne envie de cliquer ; au-delà, Google la coupe.',
-    }
-  },
-  h1: (check) =>
-    check.verdict === 'ok'
-      ? { title: 'Votre accueil a un titre principal', detail: null }
-      : { title: 'Votre accueil n’a pas de titre principal', detail: 'Le grand titre de la page dit à Google de quoi elle parle. Le vôtre manque.' },
-  content: (check) => {
-    const words = check.value ?? 0
-    if (check.verdict === 'ok') return { title: `Votre accueil est bien rédigé (${words} mots)`, detail: null }
-    return {
-      title: `Votre accueil a ${check.verdict === 'bad' ? 'très ' : ''}peu de texte (${words} ${plural(words, 'mot', 'mots')})`,
-      detail: 'Google ne peut pas deviner ce que vous faites : il lui faut des phrases sur votre métier, vos services et votre secteur. En dessous de 300 mots, une page se classe rarement.',
-    }
-  },
-  pages: (check) => {
-    const pages = check.value ?? 0
-    if (check.verdict === 'ok') return { title: `Votre site a ${pages} pages`, detail: null }
-    return {
-      title: check.verdict === 'bad' ? `Votre site n’a que ${pages} ${plural(pages, 'page', 'pages')}` : `Votre site a ${pages} pages`,
-      detail: 'Chaque page est une porte d’entrée depuis Google : une page par service et par ville vous rend visible sur chacune de ces recherches.',
-    }
-  },
-  sitemap: (check) =>
-    check.verdict === 'ok'
-      ? { title: 'Votre site a un plan pour Google', detail: null }
-      : { title: 'Votre site n’a pas de plan pour Google', detail: 'Le plan du site (sitemap) liste vos pages pour que Google les trouve toutes, et vite.' },
-  city: (check, { town }) => {
-    const label = townLabel(town) ?? 'votre ville'
-    return check.verdict === 'ok'
-      ? { title: `${label} apparaît sur votre accueil`, detail: null }
+    if (check.verdict === 'ok') return { title: 'Votre titre dans Google ne se limite pas à votre nom', detail: null }
+    return check.value === 0
+      ? { title: 'Votre site n’a pas de titre pour Google', detail: 'C’est la ligne sur laquelle on clique dans les résultats. Sans elle, Google en compose une à votre place.' }
       : {
-          title: `${label} n’apparaît pas sur votre accueil`,
-          detail: `Pour sortir sur une recherche comme « … à ${label} », il faut que Google lise votre ville sur votre site.`,
+          title: 'Votre titre dans Google se limite à votre nom',
+          detail: 'C’est la ligne sur laquelle on clique dans les résultats. Y ajouter ce que vous faites, et où, aide ceux qui ne vous connaissent pas encore à vous trouver.',
         }
   },
-  local_data: (check) =>
+  content: (check) =>
     check.verdict === 'ok'
-      ? { title: 'Google lit vos coordonnées d’entreprise', detail: null }
+      ? { title: `Votre accueil a assez de texte (${check.value ?? 0} mots)`, detail: null }
       : {
-          title: 'Google ne lit pas vos coordonnées d’entreprise',
-          detail: 'Une fiche d’entreprise cachée dans la page (données structurées) donne à Google votre adresse, vos horaires et votre téléphone, sans erreur possible.',
+          title: `Votre accueil tient en ${check.value ?? 0} mots`,
+          detail: 'C’est peu pour dire votre métier, vos services et où vous travaillez, à vos visiteurs comme à Google.',
         },
+  pages: (check) =>
+    check.verdict === 'ok'
+      ? { title: 'Votre site a plusieurs pages', detail: null }
+      : {
+          title: check.value === 1 ? 'Votre site semble tenir sur une seule page' : 'Votre site semble n’avoir que deux pages',
+          detail: 'Google classe des pages, pas des sites. Une page par service vous donne une chance de plus à chaque recherche de vos futurs clients.',
+        },
+  phone: (check) =>
+    check.verdict === 'ok'
+      ? { title: 'On peut vous appeler d’un geste depuis un téléphone', detail: null }
+      : {
+          title: 'Votre numéro de téléphone n’est pas un lien',
+          detail: 'Sur beaucoup de téléphones, vos visiteurs doivent le recopier pour vous appeler. Un lien leur suffirait d’un geste.',
+        },
+  description: (check) => {
+    if (check.verdict === 'ok') return { title: 'Votre site se présente dans Google', detail: null }
+    const why = 'C’est le texte sous votre titre dans les résultats : deux phrases sur votre activité donnent envie de cliquer.'
+    return check.value === 0
+      ? { title: 'Votre site n’a pas de texte de présentation pour Google', detail: `${why} Sans elles, Google prend un morceau de votre page.` }
+      : { title: 'Votre texte de présentation dans Google est très court', detail: why }
+  },
   speed: (check) => {
     const time = seconds(check.value ?? 0)
-    if (check.verdict === 'ok') return { title: `Votre site répond vite (${time} s)`, detail: null }
-    return {
-      title: check.verdict === 'bad' ? `Votre site répond lentement (${time} s)` : `Votre site pourrait répondre plus vite (${time} s)`,
-      detail: `Votre serveur a mis ${time} secondes à envoyer votre accueil le jour de notre lecture. Au-delà de trois secondes, beaucoup de visiteurs sur téléphone repartent avant de l’avoir vu.`,
-    }
+    return check.verdict === 'ok'
+      ? { title: 'Votre site répond vite', detail: null }
+      : { title: `Votre site a mis ${time} secondes à répondre`, detail: 'C’est long pour un visiteur sur téléphone. Nous l’avons mesuré une fois, le jour de notre visite.' }
   },
 }
 
-export function checkText(check: AuditCheck, context: CheckContext): CheckText {
-  return TEXTS[check.id](check, context)
+export function checkText(check: AuditCheck): CheckText {
+  return TEXTS[check.id](check)
 }
 
 /** `2026-12-20` → « 20 décembre 2026 ». */
@@ -134,23 +95,25 @@ export function frenchDate(day: string): string {
 
 export const CNX_CONTACT = 'contact@cnx-solutions.fr'
 
+/** What CNX does, in one sentence: the same in the e-mail and on the audit page. */
+const CNX_PITCH = 'CNX Solutions crée des sites et les fait remonter dans Google.'
+
 // ─── The audit page (/a/<lien>) ──────────────────────────────────────────────
 
 export const AUDIT_PAGE_TEXT = {
-  eyebrow: 'Audit offert par CNX Solutions',
-  title: (domain: string) => `Votre site ${domain}, vu par Google`,
-  readOn: (day: string) => `Lu par notre robot le ${frenchDate(day)}, à partir de votre page d’accueil publique.`,
-  summary: (checked: number, bad: number, warn: number) =>
-    `Nous avons vérifié ${checked} points : ${bad} à corriger, ${warn} à améliorer.`,
-  findingsTitle: 'Ce qu’il faut regarder en premier',
-  allGood: 'Rien d’important à corriger : votre accueil est bien construit.',
-  verdicts: { bad: 'À corriger', warn: 'À améliorer', ok: 'Bien' },
-  subjectsTitle: (company: string) => `Trois pages que nous écririons pour ${company}`,
-  subjectsIntro: 'Chacune répond à une recherche que font vos futurs clients sur Google.',
-  actionTitle: 'Et maintenant ?',
-  actionBody: 'CNX Solutions crée et référence les sites des entreprises qui démarrent. Pour en parler, répondez simplement à notre e-mail, ou écrivez-nous :',
-  limits: 'Cet audit lit votre page d’accueil comme le fait un moteur de recherche, un jour donné. Il ne mesure pas tout ce que fait Google.',
-  privacy: 'Vos données',
+  eyebrow: 'Votre site vu par Google',
+  readOn: (day: string) => `Votre page d’accueil, telle qu’elle était le ${frenchDate(day)}.`,
+  previewTitle: 'Comment votre site se présente à Google',
+  previewNoTitle: 'Aucun titre',
+  previewNoDescription: 'Aucun texte de présentation.',
+  previewNote: 'C’est ce que votre site lui propose. Google peut l’écrire autrement selon la recherche.',
+  findingsTitle: 'Ce que nous corrigerions',
+  cleanTitle: 'Notre avis',
+  allGood: 'Rien à corriger sur votre accueil : il est bien construit. Reste à le faire trouver par vos futurs clients.',
+  goodTitle: 'Ce qui va bien',
+  actionTitle: 'On en parle ?',
+  actionBody: `${CNX_PITCH} Répondez à notre e-mail, ou écrivez-nous :`,
+  privacy: 'Vos données et vos droits',
   unsubscribe: 'Ne plus recevoir nos messages',
 } as const
 
@@ -173,33 +136,19 @@ export const UNSUBSCRIBE_TEXT = {
 // ─── The e-mail (MAIL-1, R8) ─────────────────────────────────────────────────
 
 export const EMAIL_TEXT = {
-  subject: (domain: string, issues: number) =>
-    issues > 0 ? `${domain} : ${issues} ${plural(issues, 'point', 'points')} à revoir sur votre site` : `${domain} : l’audit de votre site`,
+  subject: (domain: string) => `Votre site ${domain}`,
   greeting: 'Bonjour,',
-  intro: (company: string, domain: string) =>
-    `Félicitations pour la création de ${company}. Nous avons regardé votre site ${domain} comme le fait Google.`,
-  findingsIntro: 'Voici ce qui vous fait perdre des visiteurs :',
-  noFindings: 'Il est bien construit : bravo. Il reste à le faire connaître.',
-  auditAction: 'Voir l’audit de mon site',
-  auditIntro: 'L’audit complet tient en une page :',
-  subjectsIntro: 'Et voici trois pages que nous écririons pour vous :',
-  pitch: 'CNX Solutions crée et référence les sites des entreprises qui démarrent. Si le sujet vous intéresse, répondez simplement à cet e-mail : nous vous rappelons quand cela vous arrange.',
-  signature: ['Bonne continuation,', 'L’équipe CNX Solutions'],
-  // R8 — the three blocks the first e-mail cannot go without (docs/leads-rgpd.md § 3).
-  whyTitle: 'Pourquoi vous recevez ce message',
-  why: (company: string, createdOn: string, domain: string, reminder = false) =>
-    `Votre entreprise, ${company}, est inscrite au répertoire Sirene depuis le ${frenchDate(createdOn)}, et votre site ${domain} publie cette adresse de contact. CNX Solutions l’utilise pour vous proposer ses services de création de site et de référencement : ${reminder ? 'un premier message, et ce rappel, le dernier' : 'ce message, et au plus un rappel'}.`,
-  dataTitle: 'Vos données',
-  data: 'Nous ne conservons que des informations sur votre entreprise (nom, activité, adresse du siège, site) et cette adresse. Détails et vos droits :',
-  dataLink: 'notre politique de confidentialité',
-  optOutTitle: 'Ne plus recevoir nos messages',
-  optOutLink: 'Me désinscrire',
-  optOut: 'Un clic suffit, et c’est définitif.',
-  sender: `CNX Solutions · ${CNX_CONTACT}`,
+  findingsIntro: (domain: string) => `En visitant votre site ${domain}, nous avons noté ce qui peut vous coûter des clients :`,
+  noFindings: (domain: string) => `Nous avons visité votre site ${domain} : il est bien construit. Reste à le faire trouver par vos futurs clients.`,
+  auditAction: 'Voir le détail',
+  pitch: `${CNX_PITCH} Si vous voulez en parler, répondez simplement à ce message.`,
+  signature: ['Bonne journée,', 'L’équipe CNX Solutions'],
+  // R8: who writes, to whom and why; the source of the data and the rights, one click away; the way out.
+  purpose: (company: string) => `CNX Solutions écrit à ${company} pour lui proposer ses services de création de site et de référencement.`,
+  dataLink: 'Vos données et vos droits',
+  optOutLink: 'Ne plus recevoir nos messages',
   // The reminder (MAIL-7, decision 9): once, at J+6, shorter than the first e-mail.
-  reminderSubject: (domain: string) => `${domain} : l’audit de votre site, pour mémoire`,
-  reminderIntro: (domain: string) =>
-    `La semaine dernière, nous vous avons envoyé l’audit de votre site ${domain}. Il reste consultable en une page :`,
-  reminderOutro:
-    'Si le sujet vous intéresse, répondez simplement à cet e-mail. Sinon, ce message est le dernier : nous ne vous écrirons plus.',
+  reminderSubject: (domain: string) => `Votre site ${domain}, suite`,
+  reminderIntro: (domain: string) => `Nous vous avons écrit la semaine dernière au sujet de votre site ${domain}. Nos remarques sont toujours en ligne :`,
+  reminderOutro: 'Si le sujet vous intéresse, répondez simplement à ce message. Sinon, nous ne vous écrirons plus.',
 } as const

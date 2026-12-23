@@ -149,20 +149,19 @@ describe('auditSite — la lecture du mini-audit (AUD-1)', () => {
       if (url === 'https://plomberie-dulac.fr/') clock.now += 640
       return fetch(url, options)
     }
-    expect(await auditSite('https://plomberie-dulac.fr/', { city: 'TROYES' }, deps)).toEqual({
+    expect(await auditSite('https://plomberie-dulac.fr/', deps)).toEqual({
       siteUrl: 'https://plomberie-dulac.fr/',
       https: true,
       responseMs: 640,
       title: 'Plomberie Dulac à Troyes',
+      titleSaysMore: true,
       metaDescription: 'Plombier a Troyes',
-      h1: 'Plombier à Troyes',
       wordCount: expect.any(Number),
       internalPages: 5,
       sitemapPages: 12,
       hasViewport: true,
       robotsNoindex: false,
-      hasLocalBusiness: false,
-      cityOnHome: true,
+      phoneTappable: null,
     })
   })
 
@@ -170,19 +169,33 @@ describe('auditSite — la lecture du mini-audit (AUD-1)', () => {
     const { deps, asked } = network({
       'https://ferme.fr/robots.txt': { status: 200, contentType: 'text/plain', body: 'User-agent: CNXBot\nDisallow: /' },
     })
-    expect(await auditSite('https://ferme.fr/', { city: null }, deps)).toBeNull()
+    expect(await auditSite('https://ferme.fr/', deps)).toBeNull()
     expect(asked).toEqual(['https://ferme.fr/robots.txt'])
   })
 
-  it('sans plan de site, le dit ; sans ville, ne cherche pas la ville', async () => {
+  it('sans plan de site, le dit', async () => {
     const { deps } = network({ 'https://dulac.fr/robots.txt': ROBOTS_OPEN, 'https://dulac.fr/': { body: HOME } })
-    expect(await auditSite('https://dulac.fr/', { city: null }, deps)).toMatchObject({ sitemapPages: null, cityOnHome: null })
+    expect(await auditSite('https://dulac.fr/', deps)).toMatchObject({ sitemapPages: null })
+  })
+
+  it('un site qui n est pas encore ouvert ne s audite pas : on ne lui reproche pas d etre vide', async () => {
+    const preparing = [
+      `<title>Dulac</title><p>Le site arrive très bientôt. ${words(60)}</p>`,
+      `<title>La boutique</title><meta name="robots" content="noindex"><p>${words(180)}</p>`,
+    ]
+    for (const body of preparing) {
+      const { deps } = network({ 'https://dulac.fr/robots.txt': ROBOTS_OPEN, 'https://dulac.fr/': { body } })
+      expect(await auditSite('https://dulac.fr/', deps)).toBeNull()
+    }
+    // Rempli, il a ete mis en ligne avec un noindex oublie : c'est le premier constat a lui faire.
+    const { deps } = network({ 'https://dulac.fr/robots.txt': ROBOTS_OPEN, 'https://dulac.fr/': { body: `${HOME}<meta name="robots" content="noindex">` } })
+    expect(await auditSite('https://dulac.fr/', deps)).toMatchObject({ robotsNoindex: true })
   })
 
   it('un site qui ne repond pas, ou pas une page, ne s audite pas', async () => {
     const { deps } = network({ 'https://dulac.fr/robots.txt': ROBOTS_OPEN, 'https://dulac.fr/': { status: 500, body: 'erreur' } })
-    expect(await auditSite('https://dulac.fr/', { city: 'TROYES' }, deps)).toBeNull()
+    expect(await auditSite('https://dulac.fr/', deps)).toBeNull()
     const refused = network({ 'https://interne.fr/robots.txt': ROBOTS_OPEN, 'https://interne.fr/': new BlockedRequestError('adresse interne', 'address') })
-    expect(await auditSite('https://interne.fr/', { city: 'TROYES' }, refused.deps)).toBeNull()
+    expect(await auditSite('https://interne.fr/', refused.deps)).toBeNull()
   })
 })

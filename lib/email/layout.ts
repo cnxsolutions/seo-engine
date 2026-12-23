@@ -118,8 +118,3 @@ export function bulletList(items: string[]): string {
     .map((item) => `<li style="margin:0 0 8px;">${item}</li>`)
     .join('')}</ul>`
 }
-
-/** A block of the fine print: a bold title, then its text (already escaped). */
-export function finePrint(title: string, html: string): string {
-  return `<strong style="color:${INK};">${escapeHtml(title)}</strong> — ${html}`
-}

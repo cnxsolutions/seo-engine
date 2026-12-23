@@ -25,7 +25,6 @@ import { saveReadings } from '@/lib/leads/sites'
 import { emailFingerprint } from '@/lib/leads/suppressions'
 import { buildReport, type SiteObservation } from '@/src/core/domain/leads/audit'
 import type { CreatedCompany } from '@/src/core/domain/leads/intake'
-import { pageSubjects } from '@/src/core/domain/leads/subjects'
 
 const TODAY = '2026-12-20'
 const STAMP = Date.now().toString(36)
@@ -47,15 +46,14 @@ const OBSERVATION: SiteObservation = {
   https: false,
   responseMs: 800,
   title: 'Accueil',
+  titleSaysMore: false,
   metaDescription: '',
-  h1: '',
   wordCount: 150,
   internalPages: 2,
   sitemapPages: null,
   hasViewport: true,
   robotsNoindex: false,
-  hasLocalBusiness: false,
-  cityOnHome: true,
+  phoneTappable: null,
 }
 
 let db: Client
@@ -82,7 +80,7 @@ function audit(siren: string, domain = D(`site-${siren}`)): NewAudit {
     domain,
     token: newLeadToken(),
     unsubscribeToken: newLeadToken(),
-    report: buildReport({ ...OBSERVATION, siteUrl: `https://${domain}/` }, pageSubjects('43.22A', 'TROYES'), TODAY),
+    report: buildReport({ ...OBSERVATION, siteUrl: `https://${domain}/` }, TODAY),
   }
 }
 
@@ -170,6 +168,19 @@ describe('les prospects a auditer', () => {
     expect(await dueSirens()).toEqual([])
   })
 
+  it('un audit d avant P8 est a refaire, et garde ses jetons (045)', async () => {
+    const before = await tokensOf(CASES.due.siren)
+    await db.query("update public.lead_audits set report = report - 'seen' where lead_id = $1", [leadIds.get(CASES.due.siren)])
+    expect(await dueSirens()).toEqual([CASES.due.siren])
+    // En attendant, le lien d'un e-mail deja parti ouvre toujours l'ancien.
+    expect((await publicAudit(before.token))?.report.seen).toBeNull()
+    await db.query('update public.lead_audits set viewed_at = null where lead_id = $1', [leadIds.get(CASES.due.siren)])
+
+    await saveAudits([audit(CASES.due.siren, D('nouveau'))])
+    expect(await tokensOf(CASES.due.siren)).toEqual(before)
+    expect(await dueSirens()).toEqual([])
+  })
+
   it('refuse un jeton qui n a pas la forme attendue', async () => {
     await expect(saveAudits([{ ...audit(CASES.noEmail.siren), token: 'court' }])).rejects.toThrow(/audits non enregistrés/)
   })
@@ -179,7 +190,7 @@ describe('la page d audit', () => {
   it('un jeton ouvre son audit, date sa premiere ouverture, et rien d autre', async () => {
     const { token } = await tokensOf(CASES.due.siren)
     const opened = await publicAudit(token)
-    expect(opened).toMatchObject({ companyName: `PLOMBERIE FICTIVE ${CASES.due.siren}`, town: 'TROYES', domain: D('nouveau') })
+    expect(opened).toMatchObject({ domain: D('nouveau') })
     expect(opened?.report.readOn).toBe(TODAY)
     expect((await tokensOf(CASES.due.siren)).viewed).toBe(true)
 
@@ -226,15 +237,15 @@ describe('la desinscription (MAIL-3)', () => {
 })
 
 describe('l e-mail recu (recette de P4)', () => {
-  it('arrive avec la desinscription en un clic, ses trois mentions, et sans aucune image', async () => {
+  it('arrive avec la desinscription en un clic, ses mentions, et sans aucune image', async () => {
     const tokens = await tokensOf(CASES.due.siren)
     const links = prospectLinks('http://leads.localhost:3000', { token: tokens.token, unsubscribeToken: tokens.unsubscribe_token })
     const to = emailOf(CASES.due.siren)
     const email = renderProspectEmail({
       to,
-      company: { name: `PLOMBERIE FICTIVE ${CASES.due.siren}`, createdOn: '2026-12-01', town: 'TROYES' },
+      companyName: `PLOMBERIE FICTIVE ${CASES.due.siren}`,
       domain: D('nouveau'),
-      report: buildReport(OBSERVATION, pageSubjects('43.22A', 'TROYES'), TODAY),
+      report: buildReport(OBSERVATION, TODAY),
       links,
     })
     await createSmtpMailer({ host: '127.0.0.1', port: 54325, secure: false, auth: null }, 'CNX Solutions <contact@cnx-solutions.fr>').send(email)
@@ -253,7 +264,7 @@ describe('l e-mail recu (recette de P4)', () => {
     expect(headers['List-Unsubscribe']).toEqual([`<${links.unsubscribeOneClick}>`])
     expect(headers['List-Unsubscribe-Post']).toEqual(['List-Unsubscribe=One-Click'])
     expect(message.HTML).not.toMatch(/<img/i)
-    for (const mention of ['Pourquoi vous recevez ce message', 'Vos données', 'Ne plus recevoir nos messages']) {
+    for (const mention of ['pour lui proposer ses services', 'Vos données et vos droits', 'Ne plus recevoir nos messages']) {
       expect(message.HTML).toContain(mention)
       expect(message.Text).toContain(mention)
     }

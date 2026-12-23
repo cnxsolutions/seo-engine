@@ -4,7 +4,7 @@ import { AuditView } from '@/components/leads/AuditView'
 import { publicAudit } from '@/lib/leads/audit-pages'
 import { LEADS_PRIVACY_PATH } from '@/lib/leads/gate'
 
-export const metadata: Metadata = { title: { absolute: 'L’audit de votre site · CNX Solutions' } }
+export const metadata: Metadata = { title: { absolute: 'Votre site vu par Google · CNX Solutions' } }
 export const dynamic = 'force-dynamic'
 
 /**
@@ -20,8 +20,6 @@ export default async function AuditPage({ params }: { params: Promise<{ token: s
 
   return (
     <AuditView
-      companyName={audit.companyName}
-      town={audit.town}
       domain={audit.domain}
       report={audit.report}
       privacyHref={LEADS_PRIVACY_PATH}

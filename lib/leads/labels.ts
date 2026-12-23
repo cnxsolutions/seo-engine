@@ -114,6 +114,7 @@ export const SENDING_TEXT = {
   addressFoundOn: 'Adresse trouvée sur',
   site: 'Site',
   auditTitle: 'Ce que l’audit a relevé',
+  auditClean: 'Rien à corriger : l’e-mail le dit, et propose seulement de faire connaître le site.',
   auditMissing: 'L’audit de ce site manque : l’e-mail ne peut pas partir.',
   previewTitle: 'L’e-mail tel qu’il partira',
   subjectLabel: 'Objet',

@@ -25,8 +25,6 @@ import { isLeadToken } from './links'
 import { oppose } from './opposition'
 
 export interface PublicAudit {
-  companyName: string
-  town: string | null
   domain: string
   report: AuditReport
   unsubscribeToken: string
@@ -37,7 +35,7 @@ interface AuditRow {
   report: unknown
   viewed_at: string | null
   unsubscribe_token: string
-  leads: { opposed_at: string | null; lead_companies: { name: string; city: string | null } }
+  leads: { opposed_at: string | null }
 }
 
 /** The audit a token opens; null for an unknown token, or a prospect who unsubscribed. */
@@ -46,7 +44,7 @@ export async function publicAudit(token: string): Promise<PublicAudit | null> {
   const supabase = createServiceClient()
   const { data, error } = await supabase
     .from('lead_audits')
-    .select('domain, report, viewed_at, unsubscribe_token, leads!inner(opposed_at, lead_companies!inner(name, city))')
+    .select('domain, report, viewed_at, unsubscribe_token, leads!inner(opposed_at)')
     .eq('token', token)
     .maybeSingle()
   if (error) throw new Error(`audit illisible : ${error.message}`)
@@ -62,8 +60,6 @@ export async function publicAudit(token: string): Promise<PublicAudit | null> {
   }
 
   return {
-    companyName: row.leads.lead_companies.name,
-    town: row.leads.lead_companies.city,
     domain: row.domain,
     report,
     unsubscribeToken: row.unsubscribe_token,
