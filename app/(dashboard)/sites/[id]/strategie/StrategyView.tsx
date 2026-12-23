@@ -68,6 +68,24 @@ function planPhase(seconds: number): string {
 
 const plural = (count: number) => (count > 1 ? 's' : '')
 
+/** Un cycle fini reste « en cours » en base tant que le suivant n'a pas de plan (PLAN-4). */
+function isOver(plan: CyclePlan): boolean {
+  return plan.status === 'executing' && Boolean(plan.cycle_ends_at) && Date.parse(plan.cycle_ends_at as string) <= Date.now()
+}
+
+/** Ce que devient la production, sous le titre du plan. */
+function cycleNote(plan: CyclePlan, campaign: Campaign, queue: QueueCounts | undefined): string {
+  if (isOver(plan)) {
+    if (!campaign.cycle_auto_renew) return 'Ce cycle est terminé. Le suivant ne démarre que si vous écrivez un nouveau plan.'
+    return queue && queue.validated > 0
+      ? 'Ce cycle est terminé. Le suivant s’écrit tout seul, dans le quart d’heure.'
+      : 'Ce cycle est terminé. Le suivant commencera dès qu’un sujet sera validé.'
+  }
+  return plan.status === 'executing' || plan.status === 'confirmed'
+    ? 'Ce cycle tourne déjà : génération et publication sont automatiques jusqu’à sa date de fin.'
+    : 'Confirmer remplace les créneaux encore planifiés de cette campagne. Les pages déjà générées ou publiées ne bougent pas.'
+}
+
 // ─── Vue ─────────────────────────────────────────────────────────────────────
 
 export function StrategyView({ siteId, defaultScheduleTime }: { siteId: string; defaultScheduleTime: string }) {
@@ -496,7 +514,7 @@ function PlanBody({
   const groups = useMemo(() => groupByAction(items), [items])
   const hasVerdicts = useMemo(() => items.some((item) => item.action !== undefined), [items])
 
-  const status = PLAN_STATUS_LABELS[plan.status] ?? { label: plan.status, badge: 'badge badge-muted' }
+  const status = PLAN_STATUS_LABELS[isOver(plan) ? 'completed' : plan.status] ?? { label: plan.status, badge: 'badge badge-muted' }
   const confirmable = plan.status === 'draft'
   const emptyDays = Math.max(0, (plannedDays ?? 0) - groups.create.length)
   const running = plan.status === 'executing' || plan.status === 'confirmed'
@@ -590,11 +608,7 @@ function PlanBody({
         </div>
       </div>
 
-      <p className="meta">
-        {running
-          ? 'Ce cycle tourne déjà : génération et publication sont automatiques jusqu’à sa date de fin.'
-          : 'Confirmer remplace les créneaux encore planifiés de cette campagne. Les pages déjà générées ou publiées ne bougent pas.'}
-      </p>
+      <p className="meta">{cycleNote(plan, campaign, queue)}</p>
 
       <QueueState queue={queue} campaignId={campaign.id} />
       {emptyDays > 0 && (
