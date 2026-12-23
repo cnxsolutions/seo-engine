@@ -1,30 +1,31 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// The mini-audit, as a prospect sees it — docs/design.md § 9.7 (P4)
+// The mini-audit, as a prospect sees it — docs/design.md § 9.7 (P4, P8)
 // Mobile first (375 px), no client script, styles: app/(prospect)/prospect.css.
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// Pure: it renders the audit it is given. Every value comes through React's
-// escaping, the company's name and the domain included (R13).
+// Pure: it renders the audit it is given. It opens on what the site itself
+// says to Google, quoted: the prospect recognizes their own words before
+// reading a single remark. Every value comes through React's escaping, the
+// domain and the quotes included (R13).
 
 import { BrandMark } from '@/components/BrandMark'
 import { AUDIT_PAGE_TEXT as TEXT, checkText, CNX_CONTACT } from '@/lib/leads/audit-text'
-import { countByVerdict, type AuditReport } from '@/src/core/domain/leads/audit'
+import type { AuditReport, SeenHome } from '@/src/core/domain/leads/audit'
 
-/** The checks named on the page: the three worst — or, on a sound site, the first three that are fine. */
-const SHOWN_CHECKS = 3
+/** About what Google shows of a title and of a description, in characters. */
+const TITLE_SHOWN = 60
+const DESCRIPTION_SHOWN = 155
 
 export interface AuditViewProps {
-  companyName: string
-  town: string | null
   domain: string
   report: AuditReport
   privacyHref: string
   unsubscribeHref: string
 }
 
-export function AuditView({ companyName, town, domain, report, privacyHref, unsubscribeHref }: AuditViewProps) {
-  const counts = countByVerdict(report)
-  const shown = report.checks.slice(0, SHOWN_CHECKS)
+export function AuditView({ domain, report, privacyHref, unsubscribeHref }: AuditViewProps) {
+  const findings = report.checks.filter((check) => check.verdict !== 'ok')
+  const good = report.checks.filter((check) => check.verdict === 'ok')
 
   return (
     <main id="contenu" className="prospect">
@@ -36,40 +37,38 @@ export function AuditView({ companyName, town, domain, report, privacyHref, unsu
 
         <section className="prospect__card" aria-labelledby="audit-title">
           <p className="eyebrow">{TEXT.eyebrow}</p>
-          <h1 id="audit-title" className="prospect__title">{companyName}</h1>
-          <p className="prospect__lede">{TEXT.title(domain)}</p>
+          <h1 id="audit-title" className="prospect__title">{domain}</h1>
           <p className="prospect__meta">{TEXT.readOn(report.readOn)}</p>
-          <p className="prospect__summary">{TEXT.summary(report.checks.length, counts.bad, counts.warn)}</p>
+          {report.seen && <GooglePreview domain={domain} seen={report.seen} />}
         </section>
 
         <section className="prospect__card" aria-labelledby="audit-findings">
-          <h2 id="audit-findings" className="prospect__heading">{TEXT.findingsTitle}</h2>
-          {counts.bad + counts.warn === 0 && <p className="prospect__text">{TEXT.allGood}</p>}
-          <ol className="prospect-findings">
-            {shown.map((check) => {
-              const text = checkText(check, { town })
-              return (
-                <li key={check.id} className={`prospect-finding prospect-finding--${check.verdict}`}>
-                  <span className="prospect-finding__verdict">{TEXT.verdicts[check.verdict]}</span>
-                  <h3 className="prospect-finding__title">{text.title}</h3>
-                  {text.detail && <p className="prospect-finding__detail">{text.detail}</p>}
-                </li>
-              )
-            })}
-          </ol>
-        </section>
-
-        {report.subjects.length > 0 && (
-          <section className="prospect__card" aria-labelledby="audit-subjects">
-            <h2 id="audit-subjects" className="prospect__heading">{TEXT.subjectsTitle(companyName)}</h2>
-            <p className="prospect__text">{TEXT.subjectsIntro}</p>
-            <ol className="prospect-subjects">
-              {report.subjects.map((subject) => (
-                <li key={subject}>{subject}</li>
-              ))}
+          <h2 id="audit-findings" className="prospect__heading">{findings.length > 0 ? TEXT.findingsTitle : TEXT.cleanTitle}</h2>
+          {findings.length === 0 && <p className="prospect__text">{TEXT.allGood}</p>}
+          {findings.length > 0 && (
+            <ol className="prospect-findings">
+              {findings.map((check) => {
+                const text = checkText(check)
+                return (
+                  <li key={check.id} className={`prospect-finding prospect-finding--${check.verdict}`}>
+                    <h3 className="prospect-finding__title">{text.title}</h3>
+                    {text.detail && <p className="prospect-finding__detail">{text.detail}</p>}
+                  </li>
+                )
+              })}
             </ol>
-          </section>
-        )}
+          )}
+          {good.length > 0 && (
+            <>
+              <h3 className="prospect-good__heading">{TEXT.goodTitle}</h3>
+              <ul className="prospect-good">
+                {good.map((check) => (
+                  <li key={check.id}>{checkText(check).title}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
 
         <section className="prospect__card prospect__card--action" aria-labelledby="audit-action">
           <h2 id="audit-action" className="prospect__heading">{TEXT.actionTitle}</h2>
@@ -78,7 +77,6 @@ export function AuditView({ companyName, town, domain, report, privacyHref, unsu
         </section>
 
         <footer className="prospect__footer">
-          <p>{TEXT.limits}</p>
           <p>
             <a href={privacyHref}>{TEXT.privacy}</a>
             {' · '}
@@ -88,4 +86,31 @@ export function AuditView({ companyName, town, domain, report, privacyHref, unsu
       </div>
     </main>
   )
+}
+
+/** The site's own title and description, cut where a results page cuts them. */
+function GooglePreview({ domain, seen }: { domain: string; seen: SeenHome }) {
+  return (
+    <figure className="prospect-preview">
+      <figcaption className="prospect-preview__caption">{TEXT.previewTitle}</figcaption>
+      <div className="prospect-preview__result">
+        <p className="prospect-preview__site">{domain}</p>
+        <p className={seen.title ? 'prospect-preview__title' : 'prospect-preview__missing'}>
+          {seen.title ? cut(seen.title, TITLE_SHOWN) : TEXT.previewNoTitle}
+        </p>
+        <p className={seen.description ? 'prospect-preview__description' : 'prospect-preview__missing'}>
+          {seen.description ? cut(seen.description, DESCRIPTION_SHOWN) : TEXT.previewNoDescription}
+        </p>
+      </div>
+      <p className="prospect-preview__note">{TEXT.previewNote}</p>
+    </figure>
+  )
+}
+
+/** Cut at a word, with an ellipsis, as Google does. */
+function cut(text: string, max: number): string {
+  if (text.length <= max) return text
+  const head = text.slice(0, max)
+  const space = head.lastIndexOf(' ')
+  return `${(space > max / 2 ? head.slice(0, space) : head).replace(/[\s,;:|–—-]+$/, '')}…`
 }

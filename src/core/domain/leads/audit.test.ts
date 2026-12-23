@@ -1,23 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { auditChecks, buildReport, countByVerdict, headlineChecks, readReport, type SiteObservation } from './audit'
+import { auditChecks, buildReport, headlineChecks, readReport, type SiteObservation } from './audit'
 
 const GOOD: SiteObservation = {
   siteUrl: 'https://plomberie-du-lac.fr/',
   https: true,
   responseMs: 420,
   title: 'Plombier à Troyes — Plomberie du Lac',
+  titleSaysMore: true,
   metaDescription: 'Dépannage, installation et entretien de plomberie à Troyes et dans l’agglomération, devis gratuit sous 24 heures.',
-  h1: 'Plombier à Troyes',
   wordCount: 820,
   internalPages: 12,
   sitemapPages: 14,
   hasViewport: true,
   robotsNoindex: false,
-  hasLocalBusiness: true,
-  cityOnHome: true,
+  phoneTappable: true,
 }
 
-const verdictOf = (site: SiteObservation, id: string) => auditChecks(site).find((check) => check.id === id)?.verdict
+const checkOf = (site: SiteObservation, id: string) => auditChecks(site).find((check) => check.id === id)
+const verdictOf = (site: SiteObservation, id: string) => checkOf(site, id)?.verdict
 
 describe('auditChecks — les constats (AUD-1)', () => {
   it('un site soigné n a rien a corriger', () => {
@@ -25,51 +25,84 @@ describe('auditChecks — les constats (AUD-1)', () => {
   })
 
   it('les fautes qui coutent des clients sont a corriger', () => {
+    expect(verdictOf({ ...GOOD, robotsNoindex: true }, 'indexable')).toBe('bad')
     expect(verdictOf({ ...GOOD, https: false }, 'https')).toBe('bad')
     expect(verdictOf({ ...GOOD, hasViewport: false }, 'mobile')).toBe('bad')
-    expect(verdictOf({ ...GOOD, robotsNoindex: true }, 'indexable')).toBe('bad')
-    expect(verdictOf({ ...GOOD, title: '' }, 'title')).toBe('bad')
-    expect(verdictOf({ ...GOOD, wordCount: 60 }, 'content')).toBe('bad')
-    expect(verdictOf({ ...GOOD, internalPages: 1, sitemapPages: null }, 'pages')).toBe('bad')
+    expect(verdictOf({ ...GOOD, title: ' ', titleSaysMore: false }, 'title')).toBe('bad')
     expect(verdictOf({ ...GOOD, responseMs: 3_400 }, 'speed')).toBe('bad')
   })
 
   it('le reste est a ameliorer', () => {
-    expect(verdictOf({ ...GOOD, title: 'Accueil' }, 'title')).toBe('warn')
+    expect(verdictOf({ ...GOOD, title: 'Accueil', titleSaysMore: false }, 'title')).toBe('warn')
+    expect(verdictOf({ ...GOOD, wordCount: 90 }, 'content')).toBe('warn')
+    expect(verdictOf({ ...GOOD, internalPages: 1, sitemapPages: null }, 'pages')).toBe('warn')
+    expect(verdictOf({ ...GOOD, phoneTappable: false }, 'phone')).toBe('warn')
     expect(verdictOf({ ...GOOD, metaDescription: '' }, 'description')).toBe('warn')
-    expect(verdictOf({ ...GOOD, h1: ' ' }, 'h1')).toBe('warn')
-    expect(verdictOf({ ...GOOD, wordCount: 250 }, 'content')).toBe('warn')
-    expect(verdictOf({ ...GOOD, internalPages: 4, sitemapPages: 5 }, 'pages')).toBe('warn')
-    expect(verdictOf({ ...GOOD, sitemapPages: null }, 'sitemap')).toBe('warn')
-    expect(verdictOf({ ...GOOD, cityOnHome: false }, 'city')).toBe('warn')
-    expect(verdictOf({ ...GOOD, hasLocalBusiness: false }, 'local_data')).toBe('warn')
-    expect(verdictOf({ ...GOOD, responseMs: 2_000 }, 'speed')).toBe('warn')
+    expect(verdictOf({ ...GOOD, metaDescription: 'Plombier' }, 'description')).toBe('warn')
   })
 
-  it('sans ville connue, pas de constat sur la ville', () => {
-    expect(verdictOf({ ...GOOD, cityOnHome: null }, 'city')).toBeUndefined()
+  it('ne chicane pas : un titre ou une description un peu longs, cinq pages, 200 mots, une seconde et demie', () => {
+    const fine: SiteObservation = {
+      ...GOOD,
+      title: 'x'.repeat(75),
+      metaDescription: 'x'.repeat(190),
+      internalPages: 4,
+      sitemapPages: null,
+      wordCount: 200,
+      responseMs: 1_600,
+    }
+    expect(auditChecks(fine).every((check) => check.verdict === 'ok')).toBe(true)
+  })
+
+  it('l accueil est une page : jamais « 0 page »', () => {
+    expect(checkOf({ ...GOOD, internalPages: 0, sitemapPages: null }, 'pages')).toEqual({ id: 'pages', verdict: 'warn', value: 1 })
   })
 
   it('compte les pages du plan du site quand l accueil en lie peu', () => {
-    expect(auditChecks({ ...GOOD, internalPages: 2, sitemapPages: 25 }).find((check) => check.id === 'pages')).toEqual({ id: 'pages', verdict: 'ok', value: 25 })
+    expect(checkOf({ ...GOOD, internalPages: 1, sitemapPages: 25 }, 'pages')).toEqual({ id: 'pages', verdict: 'ok', value: 25 })
+  })
+
+  it('sans numero affiche, ne dit rien du telephone', () => {
+    expect(checkOf({ ...GOOD, phoneTappable: null }, 'phone')).toBeUndefined()
   })
 
   it('range le pire d abord', () => {
-    const checks = auditChecks({ ...GOOD, h1: '', https: false })
-    expect(checks.slice(0, 2).map((check) => check.id)).toEqual(['https', 'h1'])
+    const checks = auditChecks({ ...GOOD, metaDescription: '', https: false })
+    expect(checks.slice(0, 2).map((check) => check.id)).toEqual(['https', 'description'])
   })
 })
 
 describe('le rapport', () => {
-  const report = buildReport({ ...GOOD, https: false, h1: '', hasLocalBusiness: false, wordCount: 200 }, ['a', 'b', 'c'], '2026-12-20')
+  const report = buildReport({ ...GOOD, https: false, wordCount: 90, phoneTappable: false, metaDescription: '' }, '2026-12-20')
 
   it('nomme d abord les pires constats', () => {
-    expect(headlineChecks(report).map((check) => check.id)).toEqual(['https', 'h1', 'content'])
-    expect(countByVerdict(report)).toMatchObject({ bad: 1, warn: 3 })
+    expect(headlineChecks(report).map((check) => check.id)).toEqual(['https', 'content', 'phone'])
+  })
+
+  it('garde ce que l accueil dit de lui-meme, sans se laisser remplir', () => {
+    expect(report.seen).toEqual({ title: 'Plombier à Troyes — Plomberie du Lac', description: '' })
+    expect(buildReport({ ...GOOD, title: 'x'.repeat(5_000) }, '2026-12-20').seen?.title).toHaveLength(300)
   })
 
   it('se relit tel qu il a ete ecrit', () => {
     expect(readReport(JSON.parse(JSON.stringify(report)))).toEqual(report)
+  })
+
+  it('relit un rapport d avant P8 : ses constats abandonnes disparaissent, son lien ouvre toujours', () => {
+    const old = {
+      version: 1,
+      siteUrl: 'https://plomberie-du-lac.fr/',
+      readOn: '2026-12-20',
+      checks: [
+        { id: 'local_data', verdict: 'warn', value: null },
+        { id: 'sitemap', verdict: 'warn', value: null },
+        { id: 'city', verdict: 'warn', value: null },
+        { id: 'h1', verdict: 'warn', value: null },
+        { id: 'https', verdict: 'ok', value: null },
+      ],
+      subjects: ['a', 'b', 'c'],
+    }
+    expect(readReport(old)).toEqual({ version: 1, siteUrl: old.siteUrl, readOn: old.readOn, seen: null, checks: [{ id: 'https', verdict: 'ok', value: null }] })
   })
 
   it('refuse ce qui n est pas un rapport', () => {
@@ -78,6 +111,6 @@ describe('le rapport', () => {
     expect(readReport({ ...report, siteUrl: 'javascript:alert(1)' })).toBeNull()
     expect(readReport({ ...report, checks: [{ id: 'inconnu', verdict: 'ok', value: null }] })).toBeNull()
     expect(readReport({ ...report, checks: [{ id: 'https', verdict: 'ok', value: 'x' }] })).toBeNull()
-    expect(readReport({ ...report, subjects: [1] })).toBeNull()
+    expect(readReport({ ...report, seen: { title: 1, description: '' } })).toBeNull()
   })
 })

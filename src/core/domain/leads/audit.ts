@@ -1,12 +1,18 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Prospecting — the mini-audit of a prospect's site
-// docs/cadrage-leads.md AUD-1, AUD-2, R13 (P4)
+// docs/cadrage-leads.md AUD-1, R13 (P4, rules rewritten in P8)
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// What one read of the site showed (an observation), turned into a dozen
-// checks a business owner can act on: each one ok, to improve, or to fix, with
-// the figure it rests on. The words that explain them live with the screens
+// What one read of the site showed (an observation), turned into a few checks
+// a business owner can act on: each one ok, to improve, or to fix, with the
+// figure it rests on. The words that explain them live with the screens
 // (lib/leads/audit-text.ts); here, only the rules.
+//
+// A check exists only if the prospect can verify it on their own site and would
+// lose customers over it. The first night of real audits (23/12/2026) showed
+// what happens otherwise: nine sites in ten were marked down for contact
+// details « Google cannot read », a third for a description a little too long.
+// A site with nothing wrong is told so.
 //
 // The report is FROZEN in the database (lead_audits.report) the night it is
 // built: the public page and the e-mail show what was seen that day, never a
@@ -15,35 +21,12 @@
 //
 // Pure: no network, no database.
 
-export type CheckId =
-  | 'https'
-  | 'mobile'
-  | 'indexable'
-  | 'title'
-  | 'description'
-  | 'h1'
-  | 'content'
-  | 'pages'
-  | 'sitemap'
-  | 'city'
-  | 'local_data'
-  | 'speed'
+/** Most costly first: the order the checks are listed in, within one verdict. */
+export const CHECK_IDS = ['indexable', 'https', 'mobile', 'title', 'content', 'pages', 'phone', 'description', 'speed'] as const
+export type CheckId = (typeof CHECK_IDS)[number]
 
-/** The order the checks are listed in, within one verdict. */
-export const CHECK_IDS: readonly CheckId[] = [
-  'https',
-  'mobile',
-  'indexable',
-  'title',
-  'description',
-  'h1',
-  'content',
-  'pages',
-  'sitemap',
-  'city',
-  'local_data',
-  'speed',
-]
+/** Checks of the reports built before P8, no longer shown (migration 045 has them built again). */
+const RETIRED_CHECK_IDS: readonly string[] = ['h1', 'sitemap', 'city', 'local_data']
 
 export type Verdict = 'bad' | 'warn' | 'ok'
 
@@ -64,19 +47,25 @@ export interface SiteObservation {
   /** Time until the home was read, in milliseconds. */
   responseMs: number
   title: string
+  /** The title says something besides the name of the site. */
+  titleSaysMore: boolean
   metaDescription: string
-  h1: string
   /** Visible words of the home. */
   wordCount: number
-  /** Distinct pages of the site the home links to. */
+  /** Distinct pages of the site the home links to, itself excluded. */
   internalPages: number
   /** URLs its sitemap lists; null: no sitemap found. */
   sitemapPages: number | null
   hasViewport: boolean
   robotsNoindex: boolean
-  hasLocalBusiness: boolean
-  /** The company's town is written on the home; null when the company has no town. */
-  cityOnHome: boolean | null
+  /** A phone number shown on the home can be tapped to call; null when it shows none. */
+  phoneTappable: boolean | null
+}
+
+/** The home as it introduces itself to Google: what the audit quotes. */
+export interface SeenHome {
+  title: string
+  description: string
 }
 
 export interface AuditReport {
@@ -84,56 +73,39 @@ export interface AuditReport {
   siteUrl: string
   /** The day the site was read, Paris time (YYYY-MM-DD). */
   readOn: string
+  /** Null on a report built before P8: no e-mail is written from it. */
+  seen: SeenHome | null
   /** Worst first. */
   checks: AuditCheck[]
-  /** Three pages we would write for this company (AUD-2). */
-  subjects: string[]
 }
 
-// Thresholds. Google shows ~60 characters of a title and ~155 of a description;
-// below 300 words a home says too little to rank on anything (the same floor as
-// the « faible » class of src/core/domain/leads/site.ts).
-const TITLE_MIN = 15
-const TITLE_MAX = 65
+/** Shorter, a description says nothing worth a click. Longer than Google shows is no fault. */
 const DESCRIPTION_MIN = 50
-const DESCRIPTION_MAX = 160
-const CONTENT_EMPTY_WORDS = 100
-const CONTENT_THIN_WORDS = 300
-const PAGES_FEW = 3
-const PAGES_SOME = 10
-const SLOW_MS = 1_500
+/** Shorter, a home cannot name a trade, its services and where it works. */
+const CONTENT_THIN_WORDS = 150
+/** The home and one other page, which is often the legal notice. */
+const PAGES_FEW = 2
+/** One read on one day proves no more than an evident slowness. */
 const VERY_SLOW_MS = 3_000
+/** A stranger's page writes these: enough to quote, no more. */
+const QUOTE_MAX = 300
 
 export function auditChecks(site: SiteObservation): AuditCheck[] {
-  const title = site.title.trim().length
+  const title = site.title.trim()
   const description = site.metaDescription.trim().length
-  const pages = Math.max(site.internalPages, site.sitemapPages ?? 0)
+  // The home counts: a site whose home links nowhere has one page, not none.
+  const pages = Math.max(site.internalPages + 1, site.sitemapPages ?? 0)
 
   const checks: AuditCheck[] = [
+    { id: 'indexable', verdict: site.robotsNoindex ? 'bad' : 'ok', value: null },
     { id: 'https', verdict: site.https ? 'ok' : 'bad', value: null },
     { id: 'mobile', verdict: site.hasViewport ? 'ok' : 'bad', value: null },
-    { id: 'indexable', verdict: site.robotsNoindex ? 'bad' : 'ok', value: null },
-    { id: 'title', verdict: title === 0 ? 'bad' : title < TITLE_MIN || title > TITLE_MAX ? 'warn' : 'ok', value: title },
-    {
-      id: 'description',
-      verdict: description === 0 || description < DESCRIPTION_MIN || description > DESCRIPTION_MAX ? 'warn' : 'ok',
-      value: description,
-    },
-    { id: 'h1', verdict: site.h1.trim() === '' ? 'warn' : 'ok', value: null },
-    {
-      id: 'content',
-      verdict: site.wordCount < CONTENT_EMPTY_WORDS ? 'bad' : site.wordCount < CONTENT_THIN_WORDS ? 'warn' : 'ok',
-      value: site.wordCount,
-    },
-    { id: 'pages', verdict: pages < PAGES_FEW ? 'bad' : pages < PAGES_SOME ? 'warn' : 'ok', value: pages },
-    { id: 'sitemap', verdict: site.sitemapPages === null ? 'warn' : 'ok', value: site.sitemapPages },
-    ...(site.cityOnHome === null ? [] : [{ id: 'city' as const, verdict: site.cityOnHome ? ('ok' as const) : ('warn' as const), value: null }]),
-    { id: 'local_data', verdict: site.hasLocalBusiness ? 'ok' : 'warn', value: null },
-    {
-      id: 'speed',
-      verdict: site.responseMs > VERY_SLOW_MS ? 'bad' : site.responseMs > SLOW_MS ? 'warn' : 'ok',
-      value: Math.round(site.responseMs),
-    },
+    { id: 'title', verdict: title === '' ? 'bad' : site.titleSaysMore ? 'ok' : 'warn', value: title.length },
+    { id: 'content', verdict: site.wordCount < CONTENT_THIN_WORDS ? 'warn' : 'ok', value: site.wordCount },
+    { id: 'pages', verdict: pages <= PAGES_FEW ? 'warn' : 'ok', value: pages },
+    ...(site.phoneTappable === null ? [] : [{ id: 'phone' as const, verdict: site.phoneTappable ? ('ok' as const) : ('warn' as const), value: null }]),
+    { id: 'description', verdict: description < DESCRIPTION_MIN ? 'warn' : 'ok', value: description },
+    { id: 'speed', verdict: site.responseMs > VERY_SLOW_MS ? 'bad' : 'ok', value: Math.round(site.responseMs) },
   ]
   return sortChecks(checks)
 }
@@ -145,19 +117,17 @@ export function sortChecks(checks: readonly AuditCheck[]): AuditCheck[] {
   )
 }
 
-export function buildReport(site: SiteObservation, subjects: readonly string[], readOn: string): AuditReport {
-  return { version: 1, siteUrl: site.siteUrl, readOn, checks: auditChecks(site), subjects: [...subjects] }
+export function buildReport(site: SiteObservation, readOn: string): AuditReport {
+  const seen: SeenHome = {
+    title: site.title.trim().slice(0, QUOTE_MAX),
+    description: site.metaDescription.trim().slice(0, QUOTE_MAX),
+  }
+  return { version: 1, siteUrl: site.siteUrl, readOn, seen, checks: auditChecks(site) }
 }
 
 /** The checks to name first — in the e-mail, the worst few. */
 export function headlineChecks(report: AuditReport, count = 3): AuditCheck[] {
   return report.checks.filter((check) => check.verdict !== 'ok').slice(0, count)
-}
-
-export function countByVerdict(report: AuditReport): Record<Verdict, number> {
-  const counts: Record<Verdict, number> = { bad: 0, warn: 0, ok: 0 }
-  for (const check of report.checks) counts[check.verdict] += 1
-  return counts
 }
 
 // ─── A stored report ─────────────────────────────────────────────────────────
@@ -167,21 +137,30 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
 /** A report read back from the database, checked field by field; null when it is not one. */
 export function readReport(value: unknown): AuditReport | null {
   if (!isRecord(value) || value.version !== 1) return null
-  const { siteUrl, readOn, checks, subjects } = value
+  const { siteUrl, readOn, checks } = value
   if (typeof siteUrl !== 'string' || !/^https?:\/\//.test(siteUrl)) return null
   if (typeof readOn !== 'string' || !DAY.test(readOn)) return null
-  if (!Array.isArray(checks) || !Array.isArray(subjects)) return null
-  if (!subjects.every((subject) => typeof subject === 'string')) return null
+  if (!Array.isArray(checks)) return null
+  const seen = readSeen(value.seen)
+  if (seen === undefined) return null
 
   const read: AuditCheck[] = []
   for (const check of checks) {
     if (!isRecord(check)) return null
     const { id, verdict, value: figure } = check
+    if (RETIRED_CHECK_IDS.includes(id as string)) continue
     if (!CHECK_IDS.includes(id as CheckId) || !VERDICT_ORDER.includes(verdict as Verdict)) return null
     if (figure !== null && (typeof figure !== 'number' || !Number.isFinite(figure))) return null
     read.push({ id: id as CheckId, verdict: verdict as Verdict, value: figure })
   }
-  return { version: 1, siteUrl, readOn, checks: sortChecks(read), subjects: subjects as string[] }
+  return { version: 1, siteUrl, readOn, seen, checks: sortChecks(read) }
+}
+
+/** Null when the report has none (built before P8); undefined when it is not one. */
+function readSeen(value: unknown): SeenHome | null | undefined {
+  if (value === undefined || value === null) return null
+  if (!isRecord(value) || typeof value.title !== 'string' || typeof value.description !== 'string') return undefined
+  return { title: value.title, description: value.description }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -59,16 +59,14 @@ partie de ce qui « ne se coupe jamais » au § 6 du cadrage.
 
 ## 3. Ce que dit le premier e-mail (R8)
 
-Le gabarit refuse de se rendre sans ces trois blocs (P4) :
+Depuis P8 (décision de CNX du 23/12/2026), l'e-mail ne dit plus où l'entreprise a été trouvée. L'information est donnée
+en deux niveaux, dès le premier message : l'essentiel dans l'e-mail, le reste (dont la **source** des données, art.
+14.2.f) sur la page qu'il lie. Le gabarit refuse de se rendre sans ces trois éléments :
 
-> **Pourquoi vous recevez ce message** — Votre entreprise, {dénomination}, est inscrite au répertoire Sirene depuis le
-> {date}, et votre site {domaine} publie cette adresse de contact. CNX Solutions l'utilise pour vous proposer ses
-> services de création de site et de référencement : ce message, et au plus un rappel.
->
-> **Vos données** — Nous ne conservons que des informations sur votre entreprise (nom, activité, adresse du siège,
-> site) et cette adresse. Détails et vos droits : {lien vers la politique de confidentialité}.
->
-> **Ne plus recevoir nos messages** — {lien de désinscription}. Un clic suffit, et c'est définitif.
+> CNX Solutions écrit à {dénomination} pour lui proposer ses services de création de site et de référencement.
+> {Vos données et vos droits : lien vers la politique de confidentialité} · {Ne plus recevoir nos messages : lien}
+
+**La source ne peut pas disparaître de la politique de confidentialité** : c'est elle qui rend l'e-mail court possible.
 
 En-tête technique en plus : `List-Unsubscribe` et `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058),
 pointant vers `/api/leads/desinscription/<lien>`.
@@ -86,4 +84,4 @@ garder en accord avec le § 1. La recommandation du P0 était une section de la 
 reste possible, il suffira alors de changer le lien du gabarit. **À vérifier par CNX** avant le premier envoi : les
 transferts hors UE (§ 1), que la page ne mentionne pas tant qu'ils ne sont pas vérifiés.
 
-« Une seule fois » est devenu « ce message, et au plus un rappel » (P4) : la séquence en compte deux (R7).
+P8 l'a allégée : elle nomme les sources (Insee, INPI, Afnic, le site de l'entreprise) sans décrire la méthode.

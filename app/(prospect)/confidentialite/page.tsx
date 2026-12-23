@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { BrandMark } from '@/components/BrandMark'
 import { CNX_CONTACT } from '@/lib/leads/audit-text'
 
-export const metadata: Metadata = { title: { absolute: 'Prospection : vos données · CNX Solutions' } }
+export const metadata: Metadata = { title: { absolute: 'Vos données et vos droits · CNX Solutions' } }
 // Rendered per request: the CSP nonce of the prospecting pages (proxy.ts) can only reach a page built at the request.
 export const dynamic = 'force-dynamic'
 
@@ -23,10 +23,10 @@ export default function ProspectPrivacyPage() {
         </p>
         <article className="prospect__card prospect-policy" aria-labelledby="policy-title">
           <p className="eyebrow">Vos données</p>
-          <h1 id="policy-title" className="prospect__title">Prospection des entreprises nouvellement créées</h1>
+          <h1 id="policy-title" className="prospect__title">Vos données et vos droits</h1>
           <p className="prospect__text">
-            CNX Solutions écrit aux entreprises qui viennent de se créer pour leur proposer un site et son référencement,
-            avec un audit de leur propre site. Voici ce que nous faisons de leurs données, et comment s’y opposer.
+            CNX Solutions écrit à des entreprises pour leur proposer la création de leur site et son référencement. Voici
+            ce que nous faisons de leurs données, et comment vous y opposer.
           </p>
 
           <h2>Qui</h2>
@@ -34,15 +34,14 @@ export default function ProspectPrivacyPage() {
 
           <h2>Pourquoi, et sur quelle base</h2>
           <p>
-            Proposer à une entreprise, dans le mois qui suit sa création, la création de son site et son référencement.
-            Ce traitement repose sur notre intérêt légitime à prospecter des professionnels, pour une offre en rapport
+            Proposer à une entreprise la création de son site et son référencement. Ce traitement repose sur notre intérêt légitime à prospecter des professionnels, pour une offre en rapport
             avec leur activité.
           </p>
 
           <h2>Quelles données</h2>
           <ul>
             <li>Le nom de l’entreprise, son numéro, son activité, sa forme juridique, l’adresse de son siège et sa date de création ;</li>
-            <li>son site : son nom de domaine, ce que notre robot y a lu (pages, titres, numéro d’entreprise affiché) ;</li>
+            <li>son site : son nom de domaine et ce que ses pages publiques affichent (titres, textes, numéro d’entreprise) ;</li>
             <li>l’adresse e-mail que l’entreprise publie sur son site, avec la page où elle figure ;</li>
             <li>nos messages, vos réponses, et votre opposition si vous l’exprimez.</li>
           </ul>
@@ -50,8 +49,8 @@ export default function ProspectPrivacyPage() {
 
           <h2>D’où elles viennent</h2>
           <p>
-            Du répertoire Sirene (Insee), du Registre national des entreprises (INPI), de la liste des noms de domaine en
-            .fr (Afnic), et du site de l’entreprise, lu par notre robot CNXBot dans le respect de ses règles (robots.txt).
+            De sources publiques : les registres officiels des entreprises (Insee, INPI), la liste des noms de domaine en
+            .fr (source : Afnic) et le site de l’entreprise.
           </p>
 
           <h2>Combien de temps</h2>

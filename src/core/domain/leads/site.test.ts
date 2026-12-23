@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifySite, findSirens, findSiteEmails, hasSite, homeFacts, infoPageLinks, isAtSite, pickEmail, siteHost, SITE_CLASSES, visibleText, type HomePage } from './site'
+import { classifySite, findSirens, findSiteEmails, hasSite, homeFacts, infoPageLinks, isAtSite, isOpenSite, phoneTappable, pickEmail, siteHost, SITE_CLASSES, titleSaysMore, visibleText, type HomePage } from './site'
 
 // Fictitious numbers with a valid key: 912345675, 880000013. 123456789 has none.
 
@@ -166,5 +166,34 @@ describe('hasSite — ce que la revue a J+30 et J+60 regarde de nouveau (QUAL-5)
   it('un site faible ou correct est un site ; rien, un parking, une page en construction ou un site illisible n en sont pas', () => {
     expect(SITE_CLASSES.filter(hasSite)).toEqual(['faible', 'correct'])
     expect(hasSite(null)).toBe(false)
+  })
+})
+
+describe('ce que l audit regarde (P8)', () => {
+  const facts = (title: string, text: string) =>
+    homeFacts({ url: 'https://dulac.fr/', status: 200, contentType: 'text/html', body: `<title>${title}</title><a href="/a">a</a><p>${text}</p>` })
+  const text = (count: number) => Array.from({ length: count }, (_, i) => `mot${i}`).join(' ')
+
+  it('un site en preparation n est pas ouvert ; un site rempli l est, meme avec un noindex oublie', () => {
+    expect(isOpenSite(facts('Dulac plomberie', text(400)), false)).toBe(true)
+    expect(isOpenSite(facts('Dulac plomberie', text(400)), true)).toBe(true)
+    expect(isOpenSite(facts('Dulac plomberie', text(200)), true)).toBe(false)
+    expect(isOpenSite(facts('Dulac plomberie', `Notre site arrive très bientôt ${text(60)}`), false)).toBe(false)
+  })
+
+  it('un titre qui se limite au nom ne dit rien de plus', () => {
+    for (const title of ['Atelier Dulac', 'Accueil - Atelier Dulac', 'ATELIERDULAC', 'Home | atelier-dulac.fr', '']) {
+      expect(titleSaysMore(title, 'www.atelier-dulac.fr'), title).toBe(false)
+    }
+    for (const title of ['Atelier Dulac, menuisier à Troyes', 'Menuiserie sur mesure']) {
+      expect(titleSaysMore(title, 'atelier-dulac.fr'), title).toBe(true)
+    }
+  })
+
+  it('un numero affiche se touche, ou non ; sans numero, rien a en dire', () => {
+    expect(phoneTappable('<p>Appelez le 03 25 00 00 00</p>')).toBe(false)
+    expect(phoneTappable('<p>+33 (0)3.25.00.00.00</p>')).toBe(false)
+    expect(phoneTappable('<a href="tel:+33325000000">03 25 00 00 00</a>')).toBe(true)
+    expect(phoneTappable('<p>SIRET 912 345 675 00012, commande 20260325000000</p>')).toBeNull()
   })
 })

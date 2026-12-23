@@ -330,14 +330,13 @@ Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN »
   qui passe par une `ConfirmDialog` disant ce qui change ; un segment qui ne remplit pas les conditions dit pourquoi
   (« Une plainte », « Encore 15 e-mails avant de pouvoir juger »). Les tableaux défilent à 375 px, la colonne
   « Segment » garde une largeur lisible.
-- **Page d'audit** (`/a/<lien>`, P4) : vue par le prospect, depuis son téléphone. Mobile d'abord (375 px), affichée en
-  moins de 2 s, aucun script. Même registre que l'espace client (§ 9.1) : logo CNX, le nom de SON entreprise en titre,
-  trois constats sur SON site, trois pages qu'on écrirait pour lui, un seul appel à l'action (répondre à l'e-mail).
-  Aucun chiffre qu'on ne peut pas prouver. Construite en P4 (`components/leads/AuditView.tsx`, `app/(prospect)/prospect.css`) :
-  une colonne de cartes sur le fond héros, les trois pires constats (ou, sur un site sain, les trois premiers qui vont
-  bien) en bandeaux « À corriger » rouge, « À améliorer » ambre, « Bien » vert ; l'appel est l'adresse de CNX ; au pied,
-  la date de lecture, « Vos données » et « Ne plus recevoir nos messages ». Même registre pour la politique des
-  prospects (`/confidentialite`).
+- **Page d'audit** (`/a/<lien>`, P4, refaite en P8) : vue par le prospect, depuis son téléphone. Mobile d'abord
+  (375 px), affichée en moins de 2 s, aucun script. Même registre que l'espace client (§ 9.1) : logo CNX, l'adresse de
+  SON site en titre, puis comment il se présente à Google — son titre et sa description, cités et coupés comme dans
+  les résultats. Ensuite tous les constats à corriger (rouge) ou à améliorer (ambre), « Ce qui va bien » en liste, un
+  seul appel à l'action (répondre à l'e-mail). Aucun chiffre qu'on ne peut pas prouver, aucun mot sur la façon dont CNX
+  a trouvé l'entreprise. `components/leads/AuditView.tsx`, `app/(prospect)/prospect.css`. Au pied, « Vos données et vos
+  droits » et « Ne plus recevoir nos messages ». Même registre pour la politique des prospects (`/confidentialite`).
 - **Désinscription** (`/desinscription/<lien>`, P4) : la coquille `AuthShell` de la désinscription de l'espace
   client. Un bouton, une confirmation, rien d'autre. Elle ne change rien à l'ouverture : un bouton poste.
 

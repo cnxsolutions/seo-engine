@@ -22,7 +22,7 @@
 import { extractUrlsFromSitemap, isSameSite, parsePage } from '@/lib/analyzer/crawler'
 import type { SiteObservation } from '@/src/core/domain/leads/audit'
 import { guardedFetch, type GuardedFetchOptions, type GuardedResponse } from '@/src/adapters/infrastructure/http/guarded-fetch'
-import { nameAppearsIn, townAppearsIn } from '@/src/core/domain/leads/domains'
+import { nameAppearsIn } from '@/src/core/domain/leads/domains'
 import { robotsAllows, robotsRules, type RobotsRule } from '@/src/core/domain/leads/robots'
 import {
   classifySite,
@@ -30,8 +30,11 @@ import {
   findSiteEmails,
   homeFacts,
   infoPageLinks,
+  isOpenSite,
+  phoneTappable,
   pickEmail,
   siteHost,
+  titleSaysMore,
   visibleText,
   type FoundEmail,
   type SiteClass,
@@ -157,14 +160,10 @@ const SITEMAPS = ['/sitemap.xml', '/sitemap_index.xml', '/wp-sitemap.xml']
 
 /**
  * The home of a site and its sitemap, measured for the audit. Null when the
- * site cannot be audited: closed by robots.txt, unreachable, or not answering
- * a page.
+ * site cannot be audited: closed by robots.txt, unreachable, not answering a
+ * page, or not open to the public yet.
  */
-export async function auditSite(
-  siteUrl: string,
-  company: { city: string | null },
-  deps: SiteReaderDeps = defaultDeps,
-): Promise<SiteObservation | null> {
+export async function auditSite(siteUrl: string, deps: SiteReaderDeps = defaultDeps): Promise<SiteObservation | null> {
   const get = (url: string, limits: Omit<GuardedFetchOptions, 'userAgent'>) => deps.fetch(url, { userAgent: READER_USER_AGENT, ...limits })
   const robots = new Map<string, RobotsRule[] | 'closed' | 'unreachable'>()
   const allowed = async (url: URL): Promise<boolean> => {
@@ -196,20 +195,20 @@ export async function auditSite(
 
   const origin = new URL(home.url).origin
   const page = parsePage(home.body, home.url, origin)
+  if (!isOpenSite(facts, page.robotsNoindex)) return null
   return {
     siteUrl: home.url,
     https: facts.https,
     responseMs,
     title: facts.title,
-    metaDescription: page.metaDescription,
-    h1: page.h1,
+    titleSaysMore: titleSaysMore(facts.title, new URL(home.url).hostname),
+    metaDescription: visibleText(page.metaDescription),
     wordCount: facts.wordCount,
     internalPages: facts.internalPages,
     sitemapPages: await sitemapPages(origin, get, allowed),
     hasViewport: facts.hasViewport,
     robotsNoindex: page.robotsNoindex,
-    hasLocalBusiness: page.hasLocalBusiness,
-    cityOnHome: company.city ? townAppearsIn(visibleText(home.body), company.city) : null,
+    phoneTappable: phoneTappable(home.body),
   }
 }
 

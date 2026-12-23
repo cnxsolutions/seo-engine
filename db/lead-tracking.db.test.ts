@@ -22,7 +22,6 @@ import { newLeadToken } from '@/lib/leads/links'
 import { markOutcome, readMessageQueue } from '@/lib/leads/messages'
 import { autoValidate, guardSegments, purgeProspects, readRates, readSegments, startSegment, stopSegment } from '@/lib/leads/tracking'
 import { buildReport, type SiteObservation } from '@/src/core/domain/leads/audit'
-import { pageSubjects } from '@/src/core/domain/leads/subjects'
 import { ACTIVITY_GROUPS, REGIONS } from '@/src/core/domain/leads/tracking'
 
 const STARTED = new Date().toISOString()
@@ -59,15 +58,14 @@ const OBSERVATION: SiteObservation = {
   https: false,
   responseMs: 800,
   title: 'Accueil',
+  titleSaysMore: false,
   metaDescription: '',
-  h1: '',
   wordCount: 150,
   internalPages: 2,
   sitemapPages: null,
   hasViewport: true,
   robotsNoindex: false,
-  hasLocalBusiness: false,
-  cityOnHome: true,
+  phoneTappable: null,
 }
 
 let db: Client
@@ -150,7 +148,7 @@ async function audit(siren: string) {
       domain,
       token: newLeadToken(),
       unsubscribeToken: newLeadToken(),
-      report: buildReport({ ...OBSERVATION, siteUrl: `https://${domain}/` }, pageSubjects('85.59A', 'AJACCIO'), TODAY),
+      report: buildReport({ ...OBSERVATION, siteUrl: `https://${domain}/` }, TODAY),
     },
   ])
 }

@@ -154,7 +154,9 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
 
                 <details className="lead-message__fold">
                   <summary>{SENDING_TEXT.auditTitle}</summary>
-                  {item.findings ? (
+                  {item.findings?.length === 0 ? (
+                    <p className="meta">{SENDING_TEXT.auditClean}</p>
+                  ) : item.findings ? (
                     <ul className="lead-message__findings">
                       {item.findings.map((finding) => (
                         <li key={finding.title}>

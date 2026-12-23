@@ -4,18 +4,22 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // A fixed template filled with the audit's findings (decision 11: no AI, so
-// nothing invented). It REFUSES to render without the three blocks of R8 —
-// why you receive it, your data, how to never receive another — or with a link
-// that is not one: an e-mail without them must not exist, even as a draft. The
-// reminder (decision 9: once, at J+6, shorter) carries the same three blocks.
+// nothing invented). Short on purpose: what we saw on the site, a link, a
+// sentence on CNX — the explanations are on the audit page.
+//
+// It REFUSES to render without what R8 asks — who writes to whom and why, the
+// link to the prospect's data and rights (where the sources are told), the way
+// to never receive another — or with a link that is not one: an e-mail without
+// them must not exist, even as a draft. The reminder (decision 9: once, at
+// J+6, shorter) carries the same.
 //
 // No image at all (R9: no pixel, no remote picture a client could load), the
 // CNX frame of every e-mail of the engine (lib/email/layout.ts), every value
-// escaped (R13): the company's name and town come from Sirene, the domain from
-// the Internet, the corrections from the operator. The one-click unsubscribe
+// escaped (R13): the company's name comes from Sirene, the domain from the
+// Internet, the corrections from the operator. The one-click unsubscribe
 // headers of RFC 8058 go with both.
 
-import { actionButton, bulletList, emailFrame, escapeHtml, finePrint, paragraph, safeHref } from '@/lib/email/layout'
+import { actionButton, bulletList, emailFrame, escapeHtml, paragraph, safeHref } from '@/lib/email/layout'
 import type { OutgoingEmail } from '@/lib/email/templates'
 import { headlineChecks, type AuditReport } from '@/src/core/domain/leads/audit'
 import { checkText, EMAIL_TEXT } from './audit-text'
@@ -23,15 +27,13 @@ import type { ProspectLinks } from './links'
 
 export interface ProspectEmailInput {
   to: string
-  company: { name: string; createdOn: string; town: string | null }
+  companyName: string
   domain: string
   report: AuditReport
   links: ProspectLinks
   /** The operator's subject (MAIL-4); the template's when null or absent. */
   subject?: string | null
 }
-
-const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 /** A link of the e-mail, escaped — or the refusal to render without it. */
 function requiredLink(url: string, what: string): string {
@@ -51,10 +53,9 @@ interface Checked {
 
 /** What both e-mails cannot go without, checked before a line is written. */
 function checkedInput(input: ProspectEmailInput): Checked {
-  const name = input.company.name.trim()
+  const name = input.companyName.trim()
   const domain = input.domain.trim()
   if (!name) throw new Error('e-mail de prospection incomplet : nom de l’entreprise')
-  if (!DAY.test(input.company.createdOn)) throw new Error('e-mail de prospection incomplet : date de création')
   if (!domain) throw new Error('e-mail de prospection incomplet : site')
   const audit = requiredLink(input.links.audit, 'lien de l’audit')
   const privacy = requiredLink(input.links.privacy, 'lien de la politique de confidentialité')
@@ -66,116 +67,86 @@ function checkedInput(input: ProspectEmailInput): Checked {
   return { name, domain, subject, audit, privacy, unsubscribe }
 }
 
-/** The three blocks of R8, as HTML and as text. */
-function footer(input: ProspectEmailInput, checked: Checked, reminder: boolean): { html: string; text: string[] } {
-  const why = EMAIL_TEXT.why(checked.name, input.company.createdOn, checked.domain, reminder)
-  return {
-    html: [
-      finePrint(EMAIL_TEXT.whyTitle, escapeHtml(why)),
-      finePrint(EMAIL_TEXT.dataTitle, `${escapeHtml(EMAIL_TEXT.data)} <a href="${checked.privacy}" style="color:#687080;">${escapeHtml(EMAIL_TEXT.dataLink)}</a>.`),
-      finePrint(EMAIL_TEXT.optOutTitle, `<a href="${checked.unsubscribe}" style="color:#687080;">${escapeHtml(EMAIL_TEXT.optOutLink)}</a>. ${escapeHtml(EMAIL_TEXT.optOut)}`),
-      escapeHtml(EMAIL_TEXT.sender),
-    ].join('<br><br>'),
-    text: [
-      '—',
-      `${EMAIL_TEXT.whyTitle} — ${why}`,
-      '',
-      `${EMAIL_TEXT.dataTitle} — ${EMAIL_TEXT.data} ${input.links.privacy}`,
-      '',
-      `${EMAIL_TEXT.optOutTitle} — ${input.links.unsubscribePage} ${EMAIL_TEXT.optOut}`,
-      '',
-      EMAIL_TEXT.sender,
-    ],
-  }
+interface Content {
+  subject: string
+  /** The card, already escaped. */
+  body: string
+  /** The same, as plain text. */
+  lines: string[]
 }
 
-function oneClickHeaders(links: ProspectLinks): Record<string, string> {
+/** The frame, the signature and the mentions of R8 around either e-mail. */
+function outgoing(input: ProspectEmailInput, checked: Checked, content: Content): OutgoingEmail {
+  const purpose = EMAIL_TEXT.purpose(checked.name)
+  const link = (href: string, label: string) => `<a href="${href}" style="color:#687080;">${escapeHtml(label)}</a>`
+  const footer = `${escapeHtml(purpose)}<br>${link(checked.privacy, EMAIL_TEXT.dataLink)} · ${link(checked.unsubscribe, EMAIL_TEXT.optOutLink)}`
   return {
-    'List-Unsubscribe': `<${links.unsubscribeOneClick}>`,
-    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    to: input.to,
+    subject: checked.subject ?? content.subject,
+    html: emailFrame({
+      eyebrow: 'CNX Solutions',
+      title: EMAIL_TEXT.subject(checked.domain),
+      body: content.body + paragraph(EMAIL_TEXT.signature.map(escapeHtml).join('<br>')),
+      action: null,
+      footer,
+    }),
+    text: [
+      ...content.lines,
+      '',
+      ...EMAIL_TEXT.signature,
+      '',
+      '—',
+      purpose,
+      `${EMAIL_TEXT.dataLink} : ${input.links.privacy}`,
+      `${EMAIL_TEXT.optOutLink} : ${input.links.unsubscribePage}`,
+    ].join('\n'),
+    headers: {
+      'List-Unsubscribe': `<${input.links.unsubscribeOneClick}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    },
   }
 }
 
 export function renderProspectEmail(input: ProspectEmailInput): OutgoingEmail {
   const checked = checkedInput(input)
-  const { name, domain } = checked
-  const context = { town: input.company.town }
-  const findings = headlineChecks(input.report).map((check) => checkText(check, context))
-  const subjects = input.report.subjects.slice(0, 3)
-  const foot = footer(input, checked, false)
+  const findings = headlineChecks(input.report).map((check) => checkText(check).title)
+  const intro = findings.length > 0 ? EMAIL_TEXT.findingsIntro(checked.domain) : EMAIL_TEXT.noFindings(checked.domain)
 
-  const body = [
-    paragraph(escapeHtml(EMAIL_TEXT.greeting)),
-    paragraph(escapeHtml(EMAIL_TEXT.intro(name, domain))),
-    findings.length > 0
-      ? paragraph(escapeHtml(EMAIL_TEXT.findingsIntro)) +
-        bulletList(findings.map((finding) => `<strong>${escapeHtml(finding.title)}</strong>${finding.detail ? ` — ${escapeHtml(finding.detail)}` : ''}`))
-      : paragraph(escapeHtml(EMAIL_TEXT.noFindings)),
-    paragraph(escapeHtml(EMAIL_TEXT.auditIntro)),
-    actionButton(EMAIL_TEXT.auditAction, checked.audit),
-    subjects.length > 0 ? paragraph(escapeHtml(EMAIL_TEXT.subjectsIntro)) + bulletList(subjects.map(escapeHtml)) : '',
-    paragraph(escapeHtml(EMAIL_TEXT.pitch)),
-    paragraph(EMAIL_TEXT.signature.map(escapeHtml).join('<br>')),
-  ].join('')
-
-  const text = [
-    EMAIL_TEXT.greeting,
-    '',
-    EMAIL_TEXT.intro(name, domain),
-    '',
-    ...(findings.length > 0
-      ? [EMAIL_TEXT.findingsIntro, ...findings.map((finding) => `- ${finding.title}${finding.detail ? ` — ${finding.detail}` : ''}`)]
-      : [EMAIL_TEXT.noFindings]),
-    '',
-    `${EMAIL_TEXT.auditIntro} ${input.links.audit}`,
-    '',
-    ...(subjects.length > 0 ? [EMAIL_TEXT.subjectsIntro, ...subjects.map((subject) => `- ${subject}`), ''] : []),
-    EMAIL_TEXT.pitch,
-    '',
-    ...EMAIL_TEXT.signature,
-    '',
-    ...foot.text,
-  ].join('\n')
-
-  return {
-    to: input.to,
-    subject: checked.subject ?? EMAIL_TEXT.subject(domain, findings.length),
-    html: emailFrame({ eyebrow: 'CNX Solutions', title: `Votre site ${domain}`, body, action: null, footer: foot.html }),
-    text,
-    headers: oneClickHeaders(input.links),
-  }
+  return outgoing(input, checked, {
+    subject: EMAIL_TEXT.subject(checked.domain),
+    body: [
+      paragraph(escapeHtml(EMAIL_TEXT.greeting)),
+      paragraph(escapeHtml(intro)),
+      findings.length > 0 ? bulletList(findings.map(escapeHtml)) : '',
+      actionButton(EMAIL_TEXT.auditAction, checked.audit),
+      paragraph(escapeHtml(EMAIL_TEXT.pitch)),
+    ].join(''),
+    lines: [
+      EMAIL_TEXT.greeting,
+      '',
+      intro,
+      ...findings.map((finding) => `- ${finding}`),
+      '',
+      `${EMAIL_TEXT.auditAction} : ${input.links.audit}`,
+      '',
+      EMAIL_TEXT.pitch,
+    ],
+  })
 }
 
 /** The reminder (MAIL-7): the audit's link again, and the promise that it is the last message. */
 export function renderReminderEmail(input: ProspectEmailInput): OutgoingEmail {
   const checked = checkedInput(input)
-  const foot = footer(input, checked, true)
+  const intro = EMAIL_TEXT.reminderIntro(checked.domain)
 
-  const body = [
-    paragraph(escapeHtml(EMAIL_TEXT.greeting)),
-    paragraph(escapeHtml(EMAIL_TEXT.reminderIntro(checked.domain))),
-    actionButton(EMAIL_TEXT.auditAction, checked.audit),
-    paragraph(escapeHtml(EMAIL_TEXT.reminderOutro)),
-    paragraph(EMAIL_TEXT.signature.map(escapeHtml).join('<br>')),
-  ].join('')
-
-  const text = [
-    EMAIL_TEXT.greeting,
-    '',
-    `${EMAIL_TEXT.reminderIntro(checked.domain)} ${input.links.audit}`,
-    '',
-    EMAIL_TEXT.reminderOutro,
-    '',
-    ...EMAIL_TEXT.signature,
-    '',
-    ...foot.text,
-  ].join('\n')
-
-  return {
-    to: input.to,
-    subject: checked.subject ?? EMAIL_TEXT.reminderSubject(checked.domain),
-    html: emailFrame({ eyebrow: 'CNX Solutions', title: `Votre site ${checked.domain}`, body, action: null, footer: foot.html }),
-    text,
-    headers: oneClickHeaders(input.links),
-  }
+  return outgoing(input, checked, {
+    subject: EMAIL_TEXT.reminderSubject(checked.domain),
+    body: [
+      paragraph(escapeHtml(EMAIL_TEXT.greeting)),
+      paragraph(escapeHtml(intro)),
+      actionButton(EMAIL_TEXT.auditAction, checked.audit),
+      paragraph(escapeHtml(EMAIL_TEXT.reminderOutro)),
+    ].join(''),
+    lines: [EMAIL_TEXT.greeting, '', intro, input.links.audit, '', EMAIL_TEXT.reminderOutro],
+  })
 }
