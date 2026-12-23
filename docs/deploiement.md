@@ -369,6 +369,40 @@ Retirer `INDEXER_URL` du `.env` et relancer l'application (§ 2.2) : plus
 aucune demande. Pour arreter aussi Chrome :
 `docker stop seo-engine-indexer` (le prochain deploiement le relance).
 
+### 8.6 Le planificateur de mots-cles Google Ads (M3)
+
+Le meme Chrome, sur le meme compte Google, ouvre aussi le planificateur de
+mots-cles de Google Ads pour lire volumes, concurrence et encheres. La
+recherche demandee attend dans `keyword_research_runs` ; l'application en
+passe **une** a l'indexer a 11 h 20, 15 h 20 et 19 h 20 (0 a 20 min de retard
+tire au hasard, jamais aux heures des demandes d'indexation), quatre par jour
+au plus. Les volumes vont dans `keyword_metrics`, partages par toutes les
+campagnes.
+
+- **Meme session, meme arret** : une page de connexion ou une verification
+  pendant une recherche arrete aussi les demandes d'indexation, et
+  inversement. On reprend comme au § 8.3.
+- **Zone** : le planificateur doit chercher sur la **France**. Si le compte
+  Google Ads a garde une autre zone, la recherche echoue avec ce motif : la
+  remettre a « France » une fois, a la main, dans le planificateur (§ 8.2 pour
+  ouvrir le Chrome du serveur).
+- **Demander une recherche**, en attendant l'ecran (M4) :
+
+  ```bash
+  curl -s https://seo.cnx-solutions.fr/api/keyword-research \
+    -H "X-App-Secret: $APP_ACCESS_SECRET" -H 'Content-Type: application/json' \
+    -d '{"seeds":["couvreur","reparation toiture"]}'
+  # puis GET /api/keyword-research/<id> : la recherche et ses volumes
+  ```
+
+- **Verifier** : `docker logs seo-engine 2>&1 | grep mots-cles`, et
+  `ls -t indexer/screens | grep planner` pour les captures d'une recherche
+  qui n'a pas abouti.
+
+Une recherche coupee par un redemarrage (un deploiement relance Chrome) passe
+en echec au passage suivant : elle n'est jamais rejouee seule, il faut la
+redemander.
+
 ---
 
 ## 9. La seconde adresse — leads.cnx-solutions.fr (prospection)

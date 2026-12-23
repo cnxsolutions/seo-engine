@@ -31,6 +31,11 @@ const NOT_OFFERED = /that['’]s an error|requested url was not found|you don['�
 
 const SIGN_IN_HOST = 'accounts.google.com'
 
+/** Captcha, « unusual traffic » or an identity check, on any Google screen. */
+export function isChallenge(text: string): boolean {
+  return CHALLENGE.test(text)
+}
+
 export function isInspectionLink(link: unknown): link is string {
   return typeof link === 'string' && link.length <= 1000 && INSPECTION_LINK.test(link)
 }

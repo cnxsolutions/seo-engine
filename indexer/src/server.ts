@@ -1,18 +1,22 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// The indexer's HTTP face — ONE action, on the Docker network only
-// SEO Engine indexer - POST /request-indexing { link } → { outcome, detail }
+// The indexer's HTTP face — TWO actions, on the Docker network only
+// SEO Engine indexer
+//   POST /request-indexing { link }  → { outcome, detail }            (L10)
+//   POST /keyword-ideas    { seeds } → { outcome, detail, mode, ideas } (M3)
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// The engine (lib/indexing/requester.ts) is the only caller. No port is
-// published (docker-compose.prod.yml): only containers of the same compose
-// project reach it. Chrome's remote control is NEVER exposed — a leaked token
-// lets someone request indexing, not drive a browser signed in to the owner's
-// Google account.
+// The engine (lib/indexing/requester.ts, lib/keywords/planner-client.ts) is
+// the only caller. No port is published (docker-compose.prod.yml): only
+// containers of the same compose project reach it. Chrome's remote control is
+// NEVER exposed — a leaked token lets someone request indexing or read keyword
+// volumes, not drive a browser signed in to the owner's Google account.
 //
-// One request at a time: the Chrome profile cannot be opened twice.
+// One action at a time, whichever it is: the Chrome profile cannot be opened twice.
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { bearerMatches, isUsableToken } from './auth.ts'
+import { findKeywordIdeas } from './keyword-planner.ts'
+import { isSeedList } from './planner-screen.ts'
 import { isInspectionLink } from './screen.ts'
 import { requestIndexing } from './search-console.ts'
 
@@ -35,28 +39,41 @@ const server = createServer((req, res) => {
   })
 })
 
+const ACTIONS = new Set(['/request-indexing', '/keyword-ideas'])
+
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, configured: isUsableToken(TOKEN), busy })
-  if (req.method !== 'POST' || req.url !== '/request-indexing') return send(res, 404, { error: 'introuvable' })
+  if (req.method !== 'POST' || !ACTIONS.has(req.url ?? '')) return send(res, 404, { error: 'introuvable' })
   if (!isUsableToken(TOKEN)) return send(res, 503, { error: 'INDEXER_TOKEN absent' })
   if (!bearerMatches(req.headers.authorization, TOKEN)) return send(res, 401, { error: 'jeton refusé' })
 
-  const link = (await readJson(req))?.link
-  if (!isInspectionLink(link)) return send(res, 400, { error: 'lien d’inspection Search Console attendu' })
-  if (busy) return send(res, 409, { error: 'une demande est déjà en cours' })
+  const body = await readJson(req)
+  if (req.url === '/request-indexing') {
+    const link = body?.link
+    if (!isInspectionLink(link)) return send(res, 400, { error: 'lien d’inspection Search Console attendu' })
+    return exclusive(res, 'indexation', () => requestIndexing(link, DRIVER))
+  }
 
+  const seeds = body?.seeds
+  if (!isSeedList(seeds)) return send(res, 400, { error: '1 à 10 mots-clés attendus' })
+  return exclusive(res, 'mots-clés', () => findKeywordIdeas(seeds, DRIVER))
+}
+
+/** One Chrome at a time: a second action while one runs is refused, never queued here. */
+async function exclusive(res: ServerResponse, label: string, run: () => Promise<{ outcome: string }>): Promise<void> {
+  if (busy) return send(res, 409, { error: 'une demande est déjà en cours' })
   busy = true
   try {
     const started = Date.now()
-    const answer = await requestIndexing(link, DRIVER)
-    console.log(`[indexer] ${answer.outcome} en ${Math.round((Date.now() - started) / 1000)} s`)
+    const answer = await run()
+    console.log(`[indexer] ${label} : ${answer.outcome} en ${Math.round((Date.now() - started) / 1000)} s`)
     return send(res, 200, answer)
   } finally {
     busy = false
   }
 }
 
-async function readJson(req: IncomingMessage): Promise<{ link?: unknown } | null> {
+async function readJson(req: IncomingMessage): Promise<Record<string, unknown> | null> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of req) {
@@ -66,7 +83,7 @@ async function readJson(req: IncomingMessage): Promise<{ link?: unknown } | null
   }
   try {
     const value: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-    return typeof value === 'object' && value !== null ? (value as { link?: unknown }) : null
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null
   } catch {
     return null
   }
