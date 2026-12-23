@@ -28,6 +28,7 @@ import { getValidatedOffer } from '@/lib/offer/repository'
 import { syncAllGbp, syncAllGsc } from '@/lib/google/sync'
 import { checkAllSitesIndexing } from '@/lib/indexing/check'
 import { requestIndexingForAllSites } from '@/lib/indexing/request'
+import { processKeywordResearchQueue } from '@/lib/keywords/research-queue'
 import {
   countHtmlWords,
   markGenerationRejected,
@@ -316,6 +317,22 @@ export function initScheduler(): void {
       await runWithConcurrencyControl('indexRequest', async () => {
         await new Promise((resolve) => setTimeout(resolve, Math.random() * INDEX_REQUEST_JITTER_MS))
         await requestIndexingForAllSites()
+      })
+    })
+  }
+
+  // Keyword Planner searches - three times a day, 11:20, 15:20 and 19:20 (M3)
+  //
+  // Same Chrome, same Google session and same lock as the indexing requests,
+  // so never at their hours: a pass started while the other runs would only
+  // be told « busy ». One search per pass, 0 to 20 minutes late like them (R9);
+  // a sign-in page or a challenge blocks both until « Reprendre ». Off until
+  // INDEXER_URL and INDEXER_TOKEN are set.
+  for (const expression of ['20 11 * * *', '20 15 * * *', '20 19 * * *']) {
+    cron.schedule(expression, async () => {
+      await runWithConcurrencyControl('keywordResearch', async () => {
+        await new Promise((resolve) => setTimeout(resolve, Math.random() * INDEX_REQUEST_JITTER_MS))
+        await processKeywordResearchQueue()
       })
     })
   }
@@ -2680,6 +2697,9 @@ export async function triggerJob(jobName: string, options?: Record<string, unkno
       break
     case 'indexRequest':
       await requestIndexingForAllSites()
+      break
+    case 'keywordResearch':
+      await processKeywordResearchQueue()
       break
     case 'cycle':
       await checkCycleCompletion()

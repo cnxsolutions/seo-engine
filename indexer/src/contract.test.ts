@@ -8,6 +8,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { INDEX_REQUEST_OUTCOMES } from '@/src/core/domain/indexing/request'
+import { MAX_PLANNER_SEED_LENGTH, MAX_PLANNER_SEEDS, PLANNER_OUTCOMES as ENGINE_PLANNER_OUTCOMES } from '@/src/core/domain/keywords/planner'
+import { MAX_SEED_LENGTH, MAX_SEEDS, PLANNER_OUTCOMES } from './planner-screen.ts'
 import { OUTCOMES } from './screen.ts'
 
 function dependencyOf(path: string, section: 'dependencies' | 'devDependencies'): string | undefined {
@@ -18,6 +20,12 @@ function dependencyOf(path: string, section: 'dependencies' | 'devDependencies')
 describe('contrat moteur / indexer', () => {
   it('les memes reponses de part et d autre', () => {
     expect([...OUTCOMES].sort()).toEqual([...INDEX_REQUEST_OUTCOMES].sort())
+  })
+
+  it('les memes reponses du planificateur, et le meme nombre de graines', () => {
+    expect([...PLANNER_OUTCOMES].sort()).toEqual([...ENGINE_PLANNER_OUTCOMES].sort())
+    expect(MAX_SEEDS).toBe(MAX_PLANNER_SEEDS)
+    expect(MAX_SEED_LENGTH).toBe(MAX_PLANNER_SEED_LENGTH)
   })
 
   it('la meme version de playwright-core, epinglee, pour les types et pour l image', () => {
