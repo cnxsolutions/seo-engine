@@ -167,7 +167,7 @@ function AskedQuestions({ sheet }: { sheet: ResearchSheetView }) {
           ))}
         </ul>
       ) : (
-        <p className="research-sheet__text">Ni Google ni Bing n’affichaient de question pour cette recherche.</p>
+        <p className="research-sheet__text">Aucune question à traiter n’a été trouvée pour cette recherche.</p>
       )}
     </section>
   )
@@ -199,6 +199,7 @@ function SheetSection({ sheet }: { sheet: ResearchSheetView }) {
         ))}
       </ul>
 
+      <ChipGroup label="Questions écartées, sans rapport avec la page" lines={sheet.setAside.map((question) => question.text)} />
       <ChipGroup label="Recherches associées" lines={sheet.relatedSearches} />
       <ChipGroup label="Ce que les gens tapent" lines={sheet.suggestions} />
       <ChipGroup label="Vocabulaire des pages en tête" lines={sheet.vocabulary} />

@@ -34,6 +34,11 @@ describe('parseStoredResearch', () => {
     expect(parseStoredResearch(withSections)?.commonSections).toEqual(['Nos tarifs', 'Délais'])
   })
 
+  it('relit les questions écartées, et laisse tomber un motif inconnu', () => {
+    const setAside = [{ text: 'Quel logiciel pour une église ?', engine: 'google', reason: 'hors-sujet' }]
+    expect(parseStoredResearch({ ...RESEARCH, setAside: [...setAside, { ...setAside[0], reason: 'autre' }, 42] })?.setAside).toEqual(setAside)
+  })
+
   it('null quand l’essentiel manque : ni requête, ni date, ou pas un objet', () => {
     expect(parseStoredResearch(null)).toBeNull()
     expect(parseStoredResearch('fiche')).toBeNull()

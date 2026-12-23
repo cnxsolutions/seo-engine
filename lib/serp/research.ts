@@ -5,8 +5,11 @@
 //
 // Le plan lit Google une fois, sur les requêtes racines de la campagne, pour
 // CHOISIR les sujets. Ici on lit, pour la page qui va être écrite et sur SON
-// mot-clé : la page de résultats Google, celle de Bing, les suggestions de
-// saisie des deux, et le texte principal des 5 premiers concurrents.
+// mot-clé : la page de résultats Google, les suggestions de saisie de Google et
+// de Bing, et le texte principal des 5 premiers concurrents. La page de
+// résultats de Bing n'est lue que si Google n'a pas répondu (décision 10 de
+// docs/cadrage-mots-cles.md) : mesurée le 10/12, elle n'a rendu ni question ni
+// recherche associée, et coûtait la moitié du quota.
 //
 // Ce service ne lève JAMAIS d'erreur : une page n'est jamais bloquée parce que
 // Google ou Bing n'ont pas répondu. Ce qui manque est écrit dans `failures`, et
@@ -14,6 +17,7 @@
 
 import { readSerpSnapshot, type SerpReading } from './cache'
 import { crawlRankingPages, findCommonSections, MEASURED_RESULTS, type CrawledRankingPage } from './evidence'
+import { sortQuestions, type QuestionContext } from './question-filter'
 import { fetchSuggestions, relevantSuggestions } from './suggest'
 import { queryTokens } from '@/lib/google/query-match'
 import {
@@ -52,6 +56,9 @@ export interface ResearchInput {
   /** Le site du client : jamais mesuré comme concurrent de lui-même. */
   siteUrl: string
   businessName: string
+  businessType: string
+  /** La fiche offre validée : ce qui dit si une question concerne l'entreprise (R7). */
+  offer: QuestionContext['offer']
 }
 
 export async function readSearchResearch(input: ResearchInput): Promise<SearchResearch> {
@@ -78,27 +85,29 @@ async function readResearch(query: string, readAt: string, input: ResearchInput)
   // Les suggestions sont gratuites et indépendantes : elles partent tout de suite.
   const suggestionsRead = fetchSuggestions(query)
 
-  // Google d'abord : sa liste de résultats donne les concurrents à mesurer, et
-  // la file de SerpApi ne lance qu'une recherche à la fois de toute façon. Bing
-  // part ensuite, pendant que les concurrents sont explorés.
-  const google = await readEngine(query, 'google')
-  const [bing, crawledFromGoogle] = await Promise.all([
-    readEngine(query, 'bing'),
-    crawl(google.snapshot?.organic ?? [], excludeHost),
-  ])
-  // Google n'a pas répondu : les premiers résultats de Bing servent de concurrents.
-  const crawled = google.snapshot ? crawledFromGoogle : await crawl(bing.snapshot?.organic ?? [], excludeHost)
-
   const failures: ResearchFailure[] = []
+  const google = await readEngine(query, 'google')
   if (!google.snapshot) failures.push({ source: 'google', cause: google.failure ?? 'Lecture impossible.' })
-  if (!bing.snapshot) failures.push({ source: 'bing', cause: bing.failure ?? 'Lecture impossible.' })
-  const listed = (google.snapshot?.organic.length ?? 0) + (bing.snapshot?.organic.length ?? 0)
-  if (listed > 0 && crawled.length === 0) {
-    failures.push({ source: 'concurrents', cause: 'Aucune page concurrente lisible (blocage, délai ou page vide).' })
-  }
+  const bing = google.snapshot ? null : await readEngine(query, 'bing')
+  if (bing && !bing.snapshot) failures.push({ source: 'bing', cause: bing.failure ?? 'Lecture impossible.' })
 
   const googleReading = google.snapshot ? readingOf(google.snapshot) : null
-  const bingReading = bing.snapshot ? readingOf(bing.snapshot) : null
+  const bingReading = bing?.snapshot ? readingOf(bing.snapshot) : null
+  const organic = (google.snapshot ?? bing?.snapshot)?.organic ?? []
+
+  const [crawled, sorted] = await Promise.all([
+    crawl(organic, excludeHost),
+    sortQuestions(pickQuestions(googleReading?.questions ?? [], bingReading?.questions ?? [], otherCities, RESEARCH_LIMITS.questionPool), {
+      query,
+      places,
+      businessName: input.businessName,
+      businessType: input.businessType,
+      offer: input.offer,
+    }),
+  ])
+  if (organic.length > 0 && crawled.length === 0) {
+    failures.push({ source: 'concurrents', cause: 'Aucune page concurrente lisible (blocage, délai ou page vide).' })
+  }
 
   // Jugées sur la requête de la page, comme au plan : Bing répond large.
   const suggestions = relevantSuggestions(
@@ -125,7 +134,8 @@ async function readResearch(query: string, readAt: string, input: ResearchInput)
     bing: bingReading,
     competitors,
     medianWordCount: median(competitors.map((c) => c.words).filter((words) => words > 0)),
-    questions: pickQuestions(googleReading?.questions ?? [], bingReading?.questions ?? [], otherCities),
+    questions: sorted.kept.slice(0, RESEARCH_LIMITS.questions),
+    setAside: sorted.setAside,
     relatedSearches,
     suggestions: pickPhrases([suggestions.google, suggestions.bing], {
       ...phraseFilter,

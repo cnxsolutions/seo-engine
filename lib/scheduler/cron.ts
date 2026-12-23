@@ -1826,6 +1826,7 @@ function logSearchResearch(research: SearchResearch, context: Record<string, unk
     ...context,
     query: research.query,
     questions: research.questions.length,
+    questionsSetAside: research.setAside?.map((question) => `${question.reason}: ${question.text}`) ?? [],
     relatedSearches: research.relatedSearches.length,
     suggestions: research.suggestions.length,
     vocabulary: research.vocabulary.length,
@@ -2106,12 +2107,13 @@ export async function runCampaignNow(
 
     // ─── What people search for, on THIS page's keyword (SERP-1 à SERP-4) ─
     //
-    // Google, Bing, their search boxes and the pages that rank, read on the
-    // final keyword just before writing (décision 33) — never on the plan's
-    // root queries. Read ONCE: every regeneration below is written from the
-    // same sheet. It never throws (§ 3.10): a page is never held back because
-    // Google or Bing did not answer; it is written with what was read, and the
-    // sheet says what was not.
+    // Google, the search boxes and the pages that rank, read on the final
+    // keyword just before writing (décision 33) — never on the plan's root
+    // queries; the questions that do not concern the page or the offer are set
+    // aside before the writer sees them (R7). Read ONCE: every regeneration
+    // below is written from the same sheet. It never throws (§ 3.10): a page is
+    // never held back because Google or Bing did not answer; it is written with
+    // what was read, and the sheet says what was not.
     const searchResearch = await readSearchResearch({
       keyword: mainKeyword,
       city,
@@ -2119,6 +2121,8 @@ export async function runCampaignNow(
       department,
       siteUrl: campaign.site?.url || '',
       businessName: campaign.business_name,
+      businessType: campaign.business_type,
+      offer,
     })
     logSearchResearch(searchResearch, { generationId, campaignId: campaign.id })
 
