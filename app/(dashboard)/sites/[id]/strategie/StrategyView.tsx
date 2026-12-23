@@ -191,7 +191,7 @@ export function StrategyView({ siteId, defaultScheduleTime }: { siteId: string; 
       }
       // Relu : un sujet pris ailleurs entre-temps a quitté le plan au lancement.
       const started = (await loadPlan(campaign.id).catch(() => null)) ?? plan
-      const pages = Array.isArray(started.plan_data) ? started.plan_data.length : 0
+      const pages = groupByAction(Array.isArray(started.plan_data) ? started.plan_data : []).create.length
       setNotice({
         tone: 'good',
         title: 'Cycle lancé',
@@ -498,7 +498,7 @@ function PlanBody({
 
   const status = PLAN_STATUS_LABELS[plan.status] ?? { label: plan.status, badge: 'badge badge-muted' }
   const confirmable = plan.status === 'draft'
-  const emptyDays = Math.max(0, (plannedDays ?? 0) - items.length)
+  const emptyDays = Math.max(0, (plannedDays ?? 0) - groups.create.length)
   const running = plan.status === 'executing' || plan.status === 'confirmed'
 
   return (
@@ -601,7 +601,7 @@ function PlanBody({
         <Notice
           inline
           tone="warning"
-          title={`${items.length} page${plural(items.length)} pour ${plannedDays} jours de publication`}
+          title={`${groups.create.length} page${plural(groups.create.length)} pour ${plannedDays} jours de publication`}
           body={`Il manque ${emptyDays} sujet${plural(emptyDays)} validé${plural(emptyDays)} pour remplir ce cycle : ${emptyDays > 1 ? 'ces jours resteront vides' : 'ce jour restera vide'}.`}
         />
       )}
