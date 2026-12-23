@@ -231,10 +231,6 @@ E-E-A-T / PATERNITE ET FRAICHEUR (OBLIGATOIRE):
 - Bloc auteur visible, place a la fin de l'article, avant le CTA final, recopie tel quel :
   <p class="page-auteur">Publié par ${businessName} — mis à jour le
   <time datetime="${isoDate}">${frenchLongDate(isoDate)}</time></p>
-- datePublished = "${isoDate}" et dateModified = "${isoDate}" (format ISO 8601 AAAA-MM-JJ).
-- "schemaArticle" : JSON-LD Article valide contenant headline, description, author
-  {"@type":"Organization","name":"${businessName}"}, publisher identique, datePublished,
-  dateModified, inLanguage "fr-FR", mainEntityOfPage.
 - Chaque affirmation engageante (obligation legale, norme, delai reglementaire) est soit
   attribuee a une source officielle reellement existante et liee, soit reformulee en conseil
   general non chiffre. Jamais d'affirmation reglementaire precise sans source.
@@ -613,7 +609,7 @@ REPONDS EN JSON avec EXACTEMENT cette structure :
   "schemaLocalBusiness": "JSON-LD string",
   "schemaFaqPage": "JSON-LD string",
   "schemaBreadcrumb": "JSON-LD string",
-  "schemaArticle": "JSON-LD string (author, publisher, datePublished, dateModified)",
+  "schemaArticle": "JSON-LD Article string : headline, description, author {\"@type\":\"Organization\",\"name\":\"${businessName}\"}, publisher identique, datePublished et dateModified = ${isoDate}, inLanguage fr-FR, mainEntityOfPage",
   "internalLinks": [{"anchor": "string", "suggestion": "string"}],
   "internalLinksHtml": ["<a href='/url'>ancre</a>"],
   "faqItems": [{"q": "string", "a": "string"}],

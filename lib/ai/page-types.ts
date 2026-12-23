@@ -24,6 +24,8 @@ import { COVERAGE_RULES, readDeclaredCoverage } from '@/src/core/domain/serp/cov
 import { hasResearchToShare, serpWasRead, type SearchResearch } from '@/src/core/domain/serp/research'
 import type { InventoryEntry, InventoryFreshness } from '@/src/core/domain/existing/inventory'
 import type { OfferProfileFields } from '@/src/core/domain/offer/profile'
+import { buildPageSchemas } from '@/src/core/domain/page/json-ld'
+import { extractHeadingOutline } from '@/src/core/domain/text/text-utils'
 import { buildOfferWriterBlock } from '@/lib/offer/prompt-block'
 
 export interface PageTypeGenerateOptions {
@@ -438,9 +440,77 @@ export async function generateSeoPage(opts: PageTypeGenerateOptions): Promise<Ge
     onStandIn: (claude) => { standInWriter = claude },
   })
 
-  const parsed = parseAiJsonObject(raw, `page ${mainKeyword}`)
-  const page = normalizeResponse(parsed, opts, adjustedLength, searchIntent, fullRagContext)
+  const body = parseAiJsonObject(raw, `page ${mainKeyword}`)
+
+  // The second call (TYP-4): the title and the meta description, written from
+  // the page now that it exists. Short, so it is never the part that is cut.
+  const metadata = await writeMetadata({
+    body,
+    mainKeyword,
+    businessName,
+    city,
+    searchIntent,
+    proposedTitle: planBrief?.proposed_title,
+    revisionFeedback: opts.revisionFeedback,
+    model,
+    onStandIn: (claude) => { standInWriter = claude },
+  })
+
+  const page = normalizeResponse({ ...body, ...metadata }, opts, adjustedLength, searchIntent, fullRagContext)
   return standInWriter ? { ...page, standInWriter } : page
+}
+
+/** Enough for a title, a meta description and eight variants, with room to spare. */
+const METADATA_MAX_TOKENS = 700
+
+/**
+ * The page's metadata, or nothing when the call fails: the page is already
+ * paid for, and the missing title or meta description is then reported by
+ * `normalizeResponse` as the blocking anomaly it has always been.
+ */
+async function writeMetadata(opts: {
+  body: Record<string, unknown>
+  mainKeyword: string
+  businessName: string
+  city: string
+  searchIntent: SearchIntent
+  proposedTitle?: string
+  revisionFeedback?: readonly string[]
+  model: string
+  onStandIn: (claude: string) => void
+}): Promise<Record<string, unknown>> {
+  const html = typeof opts.body.htmlContent === 'string' ? opts.body.htmlContent : ''
+  const outline = extractHeadingOutline(html)
+  try {
+    const raw = await generateJson({
+      systemPrompt: METADATA_SYSTEM_PROMPT,
+      userPrompt: buildMetadataPrompt({
+        mainKeyword: opts.mainKeyword,
+        businessName: opts.businessName,
+        city: opts.city,
+        searchIntent: opts.searchIntent,
+        proposedTitle: opts.proposedTitle,
+        h1: outline.find((heading) => heading.level === 1)?.text ?? '',
+        directAnswer: firstNonEmpty(opts.body.directAnswer),
+        headings: outline.filter((heading) => heading.level === 2).map((heading) => heading.text),
+        revisionFeedback: opts.revisionFeedback,
+      }),
+      maxTokens: METADATA_MAX_TOKENS,
+      model: opts.model,
+      temperature: 0.4,
+      standIn: true,
+      onStandIn: opts.onStandIn,
+    })
+    const parsed = parseAiJsonObject(raw, `metadonnees ${opts.mainKeyword}`)
+    return {
+      title: parsed.title,
+      metaDescription: parsed.metaDescription,
+      secondaryKeywords: parsed.secondaryKeywords,
+    }
+  } catch (error) {
+    console.warn('[generateSeoPage] metadata call failed:', error instanceof Error ? error.message : String(error))
+    return {}
+  }
 }
 
 /**
@@ -630,36 +700,18 @@ ${externalLinksBlock}
 
 REPONDS EN JSON avec cette structure :
 {
-  "title": "string (max 65 chars, intention specifique, mot-cle focus inclus ; une question seulement si elle est bien formee, jamais un '?' ajoute a un groupe nominal)",
-  "metaDescription": "string (max 155 chars, mot-cle focus + benefice + CTA${opts.city ? ' + localisation' : ''})",
-  "slug": "recopie exactement le slug reserve annonce plus bas, sans rien y ajouter",
-  "focusKeyword": "${mainKeyword}",
-  "secondaryKeywords": ["8 variantes reelles du sujet : formulations voisines, questions longue-traine, services precis — metadonnees, pas a placer telles quelles dans le texte"],
-  "searchIntent": "${opts.searchIntent}",
-  "ogTitle": "string",
-  "ogDescription": "string",
-  "twitterTitle": "string",
-  "twitterDescription": "string",
-  "directAnswer": "40 a 60 mots, copie exacte du <p class='reponse-directe'> place juste apres le H1",
   "htmlContent": "HTML complet: H1, reponse directe, sections, FAQ, bloc auteur, CTA",
-  "schemaLocalBusiness": "JSON-LD string. @type OBLIGATOIREMENT un sous-type de LocalBusiness, jamais un Service. Sous-types valides: LocalBusiness, ProfessionalService, AutomotiveBusiness, HomeAndConstructionBusiness, MedicalBusiness, HealthAndBeautyBusiness, FoodEstablishment, Store, LegalService, RealEstateAgent, TravelAgency, LodgingBusiness, EmergencyService, ChildCare, Dentist, Physician, EntertainmentBusiness, SportsActivityLocation, FinancialService, DryCleaningOrLaundry, SelfStorage. Si aucun ne correspond exactement a l'activite, utiliser LocalBusiness. INTERDIT: TaxiService, Service, Product, Organization seule (TaxiService est un Service dans schema.org, pas un LocalBusiness: Google n'en tire aucun resultat enrichi local). Complet et valide, sans aucune propriete inventee.",
-  "schemaFaqPage": "JSON-LD string",
-  "schemaBreadcrumb": "JSON-LD string",
-  "schemaArticle": "JSON-LD string (author Organization, publisher, datePublished, dateModified, inLanguage)",
-  "author": "${opts.businessName}",
-  "datePublished": "${isoDate}",
-  "dateModified": "${isoDate}",
+  "directAnswer": "40 a 60 mots, copie exacte du <p class='reponse-directe'> place juste apres le H1",
+  "faqItems": [{"q": "la question, telle qu'elle est ecrite dans la FAQ de la page", "a": "sa reponse"}],
   "internalLinks": [{"anchor": "string", "suggestion": "slug d'une page coherente avec le sujet"}],
   "internalLinksHtml": ["<a href='/url'>ancre</a>"],
-  "faqItems": [{"q": "string", "a": "string"}],
   "externalLinks": [{"url": "string", "anchor": "string", "domain": "string", "relevance": "string"}],
-  "relatedSlugs": ["slugs de pages liees suggerees"],
-  "ctaText": "Nous contacter",${askedQuestions > 0 ? `
+  "relatedSlugs": ["slugs de pages liees suggerees"],${askedQuestions > 0 ? `
   "questionCoverage": [{"question": "une question de CE QUE LES GENS CHERCHENT, recopiee", "heading": "le titre H2 ou H3, ou la question de FAQ, qui y repond, mot pour mot ; vide si ecartee", "skippedBecause": "pourquoi elle est ecartee ; vide si traitee"}] (une entree par question, les ${askedQuestions}),` : ''}
-  "targetLength": ${opts.adjustedLength},
-  "estimatedWordCount": number,
-  "readingTimeMinutes": number
+  "estimatedWordCount": number
 }
+Le title, la meta description et les donnees structurees (schema.org) s'ecrivent a part, une fois la page
+redigee : ne les fournis pas.
 
 ${opts.existingAwareness}
 
@@ -710,8 +762,6 @@ export function buildAuditChecklist(opts: {
   const city = requiredCity(opts.mainKeyword, opts.city)
 
   const lines = [
-    `- title : entre ${T.titleMin} et ${T.titleComfortMax} caracteres (jamais plus de ${T.titleMax}), avec les mots du mot-cle focus "${opts.mainKeyword}". Une question longue-traine n'est acceptee que si elle tient dans cette longueur.`,
-    `- metaDescription : entre ${T.metaComfortMin} et ${T.metaComfortMax} caracteres.`,
     `- Un seul H1, qui contient les mots du mot-cle focus. Hierarchie stricte : H2 puis H3, jamais de niveau saute, jamais de H3 avant le premier H2.`,
     `- Au moins ${T.h2MinLong} H2 (au moins ${T.h2MinShort} si la page fait moins de ${T.h2LongPageWords} mots), dont au moins ${T.questionHeadingsMin} formules en questions.`,
     `- Les mots du mot-cle focus apparaissent dans les ${T.introWords} premiers mots apres le H1. L'expression exacte ne depasse jamais ${Math.round(T.keywordDensityMax * 100)} % des mots, et n'apparait pas dans plus de la moitie des H2.`,
@@ -722,17 +772,83 @@ export function buildAuditChecklist(opts: {
     entities.length >= T.requiredEntitiesMinListed
       ? `- Citer ces entites dans le texte : ${entities.join(', ')}. Chacune dans une phrase qui dit quelque chose d'elle, jamais en enumeration.`
       : '',
-    `- Au moins ${T.faqMin} questions FAQ, avec EXACTEMENT les memes questions dans faqItems et dans schemaFaqPage.`,
+    `- Au moins ${T.faqMin} questions FAQ, et faqItems reprend EXACTEMENT les questions de la FAQ visible, ni plus ni moins.`,
     opts.enableExternalLinks ? `- Au moins un lien externe https vers une source reelle et fiable.` : '',
     `- Chaque <img> a un alt non vide ; aucun lien vide ; aucun paragraphe repete ; aucun texte a completer ([VOTRE ...], TODO, lorem ipsum).`,
     `- Paragraphes de ${T.paragraphMaxWords} mots au plus, phrases courtes.`,
     `- Aucune requete recopiee telle quelle : un meme mot ecrit avec et sans ses accents ("creation" a cote de "création"), ou un sigle en minuscules ("seo", "ia", "pme"), fait refuser la page.`,
     `- Aucune phrase sur la page elle-meme ("cette page pilier", "cette page est optimisee") ni sur les donnees Search Console du site.`,
     `- Aucune etiquette repetee en tete de paragraphe ("Réponse courte :", "En bref :").`,
-    `- Un title ou un H1 termine par "?" est une vraie question ("Comment… ?", "Quel… ?") ; sinon, pas de point d'interrogation.`,
+    `- Un H1 termine par "?" est une vraie question ("Comment… ?", "Quel… ?") ; sinon, pas de point d'interrogation.`,
   ].filter(Boolean)
 
   return `CONTROLE AVANT PUBLICATION — la page est verifiee automatiquement sur chacun de ces points, et refusee si l'un manque :\n${lines.join('\n')}`
+}
+
+/** What the check before publication asks of the title and the meta description, same source. */
+export function buildMetadataChecklist(mainKeyword: string): string {
+  const T = AUDIT_THRESHOLDS
+  return [
+    `- title : entre ${T.titleMin} et ${T.titleComfortMax} caracteres (jamais plus de ${T.titleMax}), avec les mots du mot-cle principal "${mainKeyword}". Une question longue-traine n'est acceptee que si elle tient dans cette longueur.`,
+    `- Un title termine par "?" est une vraie question ("Comment… ?", "Quel… ?") ; sinon, pas de point d'interrogation.`,
+    `- metaDescription : entre ${T.metaComfortMin} et ${T.metaComfortMax} caracteres.`,
+  ].join('\n')
+}
+
+// ─── The second call: the short metadata ─────────────────────────────────────
+
+/**
+ * Written once the page exists, from the page (TYP-4). In the single answer they
+ * came first, before a word of the page was written, and they promised what
+ * the page then did not say: « Diagnostic offert » on 23/12/2026, where the
+ * offer sheet and the page say « diagnostic chiffré ».
+ */
+export const METADATA_SYSTEM_PROMPT = `
+Tu ecris le title et la meta description d'une page web francophone deja redigee, tels que Google les affiche.
+- Tu n'affirmes RIEN que la page ne dise : aucune offre, gratuite, remise, garantie, chiffre, delai, zone ni
+  prix qui ne figure pas dans les elements de la page fournis.
+- Francais correct (accents, articles, majuscules) : les mots du mot-cle principal, jamais sa forme brute de
+  requete ; un sigle s'ecrit en capitales (SEO, IA, PME).
+- Le title dit le sujet et ce que le lecteur y trouve ; la meta description resume la reponse et invite a lire,
+  sans formule creuse.
+Reponds uniquement en JSON.
+`.trim()
+
+/** Only the refusals that concern the metadata: the page itself is not rewritten here. */
+const METADATA_FEEDBACK = /\b(?:TITLE_|META_)|\btitle\b|meta description/i
+
+export function buildMetadataPrompt(opts: {
+  mainKeyword: string
+  businessName: string
+  city: string
+  searchIntent: SearchIntent
+  proposedTitle?: string
+  h1: string
+  directAnswer: string
+  headings: readonly string[]
+  revisionFeedback?: readonly string[]
+}): string {
+  const feedback = (opts.revisionFeedback ?? []).filter((line) => METADATA_FEEDBACK.test(line))
+  return `
+La page :
+- Entreprise : ${opts.businessName}
+- Zone : ${opts.city || 'toute la France, aucune ville'}
+- Mot-cle principal : "${opts.mainKeyword}"
+- Intention de recherche (usage interne, ne la nomme jamais) : ${opts.searchIntent}${opts.proposedTitle ? `
+- Titre propose par le plan (a reprendre s'il convient, sinon a ameliorer) : ${opts.proposedTitle}` : ''}
+- H1 : ${opts.h1 || '(absent)'}
+- Reponse directe : ${opts.directAnswer || '(absente)'}
+- Sous-titres : ${opts.headings.slice(0, 12).join(' | ') || '(aucun)'}
+
+CONTROLE AVANT PUBLICATION — verifie automatiquement :
+${buildMetadataChecklist(opts.mainKeyword)}
+
+REPONDS EN JSON avec cette structure :
+{
+  "title": "string",
+  "metaDescription": "string",
+  "secondaryKeywords": ["8 variantes reelles du sujet : formulations voisines, questions longue-traine, services precis"]
+}${buildRevisionBlock(feedback)}`.trim()
 }
 
 /**
@@ -974,16 +1090,6 @@ export function normalizeResponse(
     })
   }
 
-  const schemaLocalBusiness = firstNonEmpty(p.schemaLocalBusiness) || '{}'
-  const schemaFaqPage = firstNonEmpty(p.schemaFaqPage) || '{}'
-  const schemaBreadcrumb = firstNonEmpty(p.schemaBreadcrumb) || '{}'
-  const schemaArticle = firstNonEmpty(p.schemaArticle) || '{}'
-  for (const [field, value] of Object.entries({ schemaLocalBusiness, schemaFaqPage, schemaBreadcrumb, schemaArticle })) {
-    if (value === '{}') {
-      anomalies.push({ field, severity: 'warning', reason: 'Schema JSON-LD absent.' })
-    }
-  }
-
   // What the writer says it did with each question it was given (SERP-4).
   // Stored as declared; L12b checks it against the page.
   const askedQuestions = opts.searchResearch?.questions.map((question) => question.text) ?? []
@@ -1001,6 +1107,24 @@ export function normalizeResponse(
   const isoDate = todayIso()
   const wordCount = countHtmlWords(htmlContent)
 
+  // Built from data, never written by the model (TYP-4): a schema the model
+  // still sends is ignored. Same four strings, read unchanged downstream.
+  const gbp = opts.googleContext?.gbp
+  const schemas = buildPageSchemas({
+    siteUrl: opts.siteUrl,
+    slug,
+    title: resolvedTitle,
+    metaDescription: resolvedMeta,
+    businessName: opts.businessName,
+    city: opts.city,
+    datePublished: isoDate,
+    dateModified: isoDate,
+    faqItems,
+    parent: opts.pillarSlug && opts.pillarTitle ? { slug: opts.pillarSlug, title: opts.pillarTitle } : null,
+    offer: opts.offer,
+    gbp: gbp ? { address: gbp.address, phone: gbp.phone } : null,
+  })
+
   return {
     title: resolvedTitle,
     metaDescription: resolvedMeta,
@@ -1013,10 +1137,10 @@ export function normalizeResponse(
     twitterTitle: firstNonEmpty(p.twitterTitle, p.ogTitle, p.title) || resolvedTitle,
     twitterDescription: firstNonEmpty(p.twitterDescription, p.ogDescription, p.metaDescription) || resolvedMeta,
     htmlContent,
-    schemaLocalBusiness,
-    schemaFaqPage,
-    schemaBreadcrumb,
-    schemaArticle,
+    schemaLocalBusiness: schemas.localBusiness,
+    schemaFaqPage: schemas.faqPage,
+    schemaBreadcrumb: schemas.breadcrumb,
+    schemaArticle: schemas.article,
     internalLinks,
     internalLinksHtml: Array.isArray(p.internalLinksHtml) ? p.internalLinksHtml : [],
     faqItems,
@@ -1028,9 +1152,9 @@ export function normalizeResponse(
     estimatedWordCount: wordCount,
     readingTimeMinutes: Math.max(1, Math.ceil(wordCount / 200)),
     directAnswer: directAnswer || undefined,
-    author: firstNonEmpty(p.author) || opts.businessName,
-    datePublished: firstNonEmpty(p.datePublished) || isoDate,
-    dateModified: firstNonEmpty(p.dateModified) || isoDate,
+    author: opts.businessName,
+    datePublished: isoDate,
+    dateModified: isoDate,
     searchIntent,
     anomalies,
     pageType: opts.pageType,

@@ -122,14 +122,17 @@ describe('buildUserPrompt()', () => {
     expect(prompt).toContain('"directAnswer"')
   })
 
-  it('asks for an author entity and publication dates', () => {
+  it('asks for an author entity and a dated author line, and no schema (TYP-4)', () => {
     const prompt = buildPrompt()
 
     expect(prompt).toContain('E-E-A-T')
     expect(prompt).toContain('Plomberie Martin')
-    expect(prompt).toContain('2026-07-31')
-    expect(prompt).toContain('schemaArticle')
+    expect(prompt).toContain('<time datetime="2026-07-31">')
     expect(prompt).toMatch(/N'INVENTE JAMAIS de nom de personne/)
+    // Built by the code from data, and written after the page: never asked for here.
+    expect(prompt).not.toContain('schemaArticle')
+    expect(prompt).not.toContain('"metaDescription"')
+    expect(prompt).toContain('ne les fournis pas')
   })
 
   it('states the qualified intent', () => {
@@ -254,15 +257,13 @@ describe('normalizeResponse()', () => {
     expect(referring.anomalies.some((anomaly) => /autosuffisante/.test(anomaly.reason))).toBe(true)
   })
 
-  it('warns on a thin FAQ, a thin keyword set, missing internal links and missing schemas', () => {
+  it('warns on a thin FAQ, a thin keyword set and missing internal links', () => {
     const page = normalizeResponse(
       {
         ...validPayload,
         faqItems: [],
         secondaryKeywords: ['a'],
         internalLinks: [],
-        schemaFaqPage: '',
-        schemaArticle: '',
       },
       baseOptions,
       800,
@@ -273,9 +274,27 @@ describe('normalizeResponse()', () => {
     expect(fields).toContain('faqItems')
     expect(fields).toContain('secondaryKeywords')
     expect(fields).toContain('internalLinks')
-    expect(fields).toContain('schemaFaqPage')
-    expect(fields).toContain('schemaArticle')
     expect(hasBlockingAnomaly(page)).toBe(false)
+    // No question, no FAQPage: an empty one would be invalid markup.
+    expect(page.schemaFaqPage).toBe('{}')
+  })
+
+  it('builds the four schemas from data, whatever the model sent (TYP-4)', () => {
+    const page = normalizeResponse(
+      { ...validPayload, schemaLocalBusiness: '{"@type":"TaxiService","telephone":"01 02 03 04 05"}' },
+      baseOptions,
+      800,
+      'transactionnelle'
+    )
+    const business = JSON.parse(page.schemaLocalBusiness ?? "")
+    expect(business).toMatchObject({ '@type': 'LocalBusiness', name: 'Plomberie Martin', url: 'https://example.fr/' })
+    expect(business).not.toHaveProperty('telephone')
+    expect(JSON.parse(page.schemaFaqPage ?? "").mainEntity.map((entry: { name: string }) => entry.name)).toEqual(['a', 'c', 'e'])
+    expect(JSON.parse(page.schemaBreadcrumb ?? "").itemListElement.at(-1)).toMatchObject({
+      name: validPayload.title,
+      item: `https://example.fr/${baseOptions.reservedSlug}`,
+    })
+    expect(JSON.parse(page.schemaArticle ?? "")).toMatchObject({ '@type': 'Article', headline: validPayload.title, datePublished: page.datePublished })
   })
 
   it('measures the word count instead of trusting the model', () => {
