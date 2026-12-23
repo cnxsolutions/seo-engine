@@ -377,7 +377,14 @@ function CampaignPanel({
               </dd>
             </div>
           )}
-          <div><dt>Mots-clés</dt><dd>{campaign.keywords?.length ? campaign.keywords.join(', ') : '—'}</dd></div>
+          <div>
+            <dt>Mots-clés</dt>
+            <dd>
+              {campaign.keywords?.length ? campaign.keywords.join(', ') : '—'}
+              {' · '}
+              <Link href={`/strategy/${campaign.id}/mots-cles`} className="btn-link">Chercher et choisir les sujets</Link>
+            </dd>
+          </div>
           {/* What the planner will actually use (lib/geo/scope.ts): « tous » is no
               town. */}
           <div><dt>Zone</dt><dd>{isNationalCampaign(campaign) ? 'Nationale — toute la France' : targetCommunes(campaign.communes).join(', ')}</dd></div>

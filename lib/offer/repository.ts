@@ -37,6 +37,12 @@ export async function getOfferProfile(campaignId: string): Promise<OfferProfileD
   return data ? fromOfferRow(data as unknown as OfferProfileRow) : null
 }
 
+/** La fiche validée, ou null. Lève quand elle est illisible : « pas validée » doit rester un fait. */
+export async function readValidatedOffer(campaignId: string): Promise<OfferProfileFields | null> {
+  const profile = await getOfferProfile(campaignId)
+  return profile?.validatedAt ? profile.fields : null
+}
+
 /**
  * La fiche que la génération a le droit de lire : validée, sinon rien.
  *
@@ -46,8 +52,7 @@ export async function getOfferProfile(campaignId: string): Promise<OfferProfileD
 export async function getValidatedOffer(campaignId: string | null | undefined): Promise<OfferProfileFields | null> {
   if (!campaignId) return null
   try {
-    const profile = await getOfferProfile(campaignId)
-    return profile?.validatedAt ? profile.fields : null
+    return await readValidatedOffer(campaignId)
   } catch (error) {
     console.warn(`[fiche offre] illisible pour la campagne ${campaignId}, generation sans elle : ${error instanceof Error ? error.message : error}`)
     return null
