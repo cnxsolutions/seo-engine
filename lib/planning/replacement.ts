@@ -156,7 +156,10 @@ export async function replaceTakenSubject(
 
       // Un modele injoignable laisse le creneau tel qu'il etait : c'est une
       // requete de moins essayee, pas une panne du planificateur.
-      const brief = await deps.writeBrief(knowledge, { ...decided, avoid: decided.avoid ?? avoid }).catch(() => null)
+      // La requete candidate est deja une recherche reelle : elle porte le mot-cle (TYP-7).
+      const brief = await deps
+        .writeBrief(knowledge, { ...decided, avoid: decided.avoid ?? avoid, realSeed: true })
+        .catch(() => null)
       if (!brief || brief.action?.kind !== 'create') continue
 
       const note = subjectReplacedNote(input.taken, brief.target_keyword)

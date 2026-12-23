@@ -29,6 +29,11 @@ describe('parseStoredResearch', () => {
     expect(parseStoredResearch(RESEARCH)).toEqual(RESEARCH)
   })
 
+  it('relit les sections communes d’une fiche qui les a', () => {
+    const withSections = { ...RESEARCH, commonSections: ['Nos tarifs', 42, 'Délais'] }
+    expect(parseStoredResearch(withSections)?.commonSections).toEqual(['Nos tarifs', 'Délais'])
+  })
+
   it('null quand l’essentiel manque : ni requête, ni date, ou pas un objet', () => {
     expect(parseStoredResearch(null)).toBeNull()
     expect(parseStoredResearch('fiche')).toBeNull()

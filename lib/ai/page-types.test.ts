@@ -611,6 +611,50 @@ describe('buildSearchResearchBlock (SERP-4)', () => {
   })
 })
 
+describe('buildSearchResearchBlock — la forme lue dans la SERP (TYP-3)', () => {
+  const topResults = (urls: string[]) => urls.map((url, index) => ({ position: index + 1, title: 'Plombier', url }))
+  const guides = [1, 2, 3, 4].map((n) => `https://site${n}.example/blog/fuite`)
+  const services = [1, 2].map((n) => `https://plombier${n}.example/`)
+
+  it('dit le format qui domine le top 10, et ce qu’il demande à la page', () => {
+    const block = buildSearchResearchBlock({
+      ...research,
+      google: { ...research.google!, topResults: topResults([...guides, ...services]) },
+    })
+    expect(block).toContain('Forme que Google recompense sur cette requete : des guides et des articles (4 des 6 premiers resultats)')
+    expect(block).toContain("l'offre de l'entreprise vient en appui")
+    expect(block).toContain('Si la trame proposee du brief contredit cette forme, suis la forme.')
+    // La forme passe avant les questions : elle décide de l'ordre de la page.
+    expect(block.indexOf('Forme que Google')).toBeLessThan(block.indexOf('Questions que les internautes'))
+  })
+
+  it('sans format dominant, rien n’est imposé', () => {
+    const block = buildSearchResearchBlock({
+      ...research,
+      google: { ...research.google!, topResults: topResults([...guides.slice(0, 2), ...services]) },
+    })
+    expect(block).not.toContain('Forme que Google')
+  })
+
+  it('donne les sous-titres que les concurrents partagent, à reformuler', () => {
+    const block = buildSearchResearchBlock({ ...research, commonSections: ['Nos tarifs', 'Intervention de nuit'] })
+    expect(block).toContain('Nos tarifs | Intervention de nuit')
+    expect(block).toContain('jamais recopies')
+  })
+
+  it('la forme seule suffit à ouvrir le bloc', () => {
+    const block = buildSearchResearchBlock({
+      ...research,
+      questions: [],
+      relatedSearches: [],
+      suggestions: [],
+      vocabulary: [],
+      google: { ...research.google!, topResults: topResults([...guides, ...services]) },
+    })
+    expect(block).toContain('Forme que Google recompense')
+  })
+})
+
 describe('buildUserPrompt avec une fiche de recherche', () => {
   it('place le bloc et demande la couverture question par question', () => {
     const prompt = buildPrompt({ searchResearch: research })

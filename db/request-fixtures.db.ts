@@ -135,6 +135,8 @@ export function placementDeps(raw: Partial<PlanItemBrief> = {}, during?: () => P
         inventory: knowledge.inventory,
         signals: knowledge.signals,
         existingKeywords: knowledge.existingKeywords,
+        // Une demande porte son propre mot-cle : aucune autre recherche n'est exigee (TYP-7).
+        realQueries: [],
       })[0]
     },
     now: () => new Date(),

@@ -13,7 +13,7 @@
 // la page s'écrit avec ce qui a été lu.
 
 import { readSerpSnapshot, type SerpReading } from './cache'
-import { crawlRankingPages, MEASURED_RESULTS, type CrawledRankingPage } from './evidence'
+import { crawlRankingPages, findCommonSections, MEASURED_RESULTS, type CrawledRankingPage } from './evidence'
 import { fetchSuggestions, relevantSuggestions } from './suggest'
 import { queryTokens } from '@/lib/google/query-match'
 import {
@@ -137,6 +137,7 @@ async function readResearch(query: string, readAt: string, input: ResearchInput)
       { places, brands: [input.businessName], query },
       RESEARCH_LIMITS.vocabulary
     ),
+    commonSections: findCommonSections(crawled.map((page) => page.measurement)).slice(0, RESEARCH_LIMITS.commonSections),
     failures,
   }
 }
@@ -172,6 +173,7 @@ function emptyResearch(query: string, readAt: string, failures: ResearchFailure[
     relatedSearches: [],
     suggestions: [],
     vocabulary: [],
+    commonSections: [],
     failures,
   }
 }
