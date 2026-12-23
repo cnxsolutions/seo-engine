@@ -29,6 +29,7 @@ const HOME = `<title>Plomberie Dulac à Troyes</title><meta name="viewport" cont
   <a href="/realisations">Réalisations</a><a href="/services">Services</a><a href="/zones">Zones</a>
   <a href="/contact">Contact</a><a href="/mentions-legales">Mentions légales</a>
   <p>Plomberie Dulac, votre plombier à Troyes. ${words(400)}</p>`
+const DULAC = { name: 'PLOMBERIE DULAC', street: '12 B AVENUE PASTEUR', postalCode: '10000', city: 'TROYES' }
 const LEGAL = '<p>Plomberie Dulac SARL — SIREN 912 345 675 — contact&#64;plomberie-dulac.fr — hébergeur : webmaster@hebergeur.com</p>'
 const ROBOTS_OPEN = { status: 200, contentType: 'text/plain', body: 'User-agent: *\nDisallow: /wp-admin/' }
 
@@ -40,20 +41,30 @@ describe('readSite', () => {
       'https://plomberie-dulac.fr/mentions-legales': { body: LEGAL },
       'https://plomberie-dulac.fr/contact': { body: '<p>jean@plomberie-dulac.fr</p>' },
     })
-    const reading = await readSite('plomberie-dulac.fr', { name: 'PLOMBERIE DULAC', city: 'TROYES' }, deps)
+    const reading = await readSite('plomberie-dulac.fr', DULAC, deps)
     expect(reading).toEqual({
       siteClass: 'correct',
       siteUrl: 'https://plomberie-dulac.fr/',
       sirensFound: ['912345675'],
       email: { email: 'contact@plomberie-dulac.fr', page: 'https://plomberie-dulac.fr/mentions-legales' },
       nameSeen: true,
+      addressSeen: false,
     })
     expect(asked).not.toContain('https://plomberie-dulac.fr/contact')
   })
 
-  it('sans entreprise donnee, ne dit rien du nom', async () => {
+  it('sans SIREN sur le site, cherche l adresse du siege sur l accueil et les pages d information', async () => {
+    const { deps } = network({
+      'https://plomberie-dulac.fr/robots.txt': ROBOTS_OPEN,
+      'https://plomberie-dulac.fr/': { body: HOME },
+      'https://plomberie-dulac.fr/contact': { body: '<p>12 bis, av. Pasteur<br>10000 Troyes — contact@plomberie-dulac.fr</p>' },
+    })
+    expect(await readSite('plomberie-dulac.fr', DULAC, deps)).toMatchObject({ sirensFound: [], nameSeen: true, addressSeen: true })
+  })
+
+  it('sans entreprise donnee, ne dit rien du nom ni de l adresse', async () => {
     const { deps } = network({ 'https://plomberie-dulac.fr/robots.txt': ROBOTS_OPEN, 'https://plomberie-dulac.fr/': { body: HOME } })
-    expect((await readSite('plomberie-dulac.fr', null, deps)).nameSeen).toBeNull()
+    expect(await readSite('plomberie-dulac.fr', null, deps)).toMatchObject({ nameSeen: null, addressSeen: null })
   })
 
   it('passe en http quand https ne repond pas du tout', async () => {

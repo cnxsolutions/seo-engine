@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { candidateDomains, isFound, normalizeDomain } from './domains'
+import { addressAppearsIn, candidateDomains, isFound, normalizeDomain } from './domains'
 
 describe('normalizeDomain', () => {
   it('rend la forme enregistree : minuscules, sans point final', () => {
@@ -62,6 +62,50 @@ describe('candidateDomains', () => {
     for (const domain of candidates) expect(normalizeDomain(domain), domain).toBe(domain)
     // Un nom trop long pour un label (63 caracteres) perd le candidat, pas la liste.
     expect(candidateDomains('A'.repeat(70), null)).toEqual([])
+  })
+})
+
+describe('addressAppearsIn — le siege de l entreprise sur son site (R5)', () => {
+  const at = (street: string | null, postalCode: string | null = '10000', city: string | null = 'TROYES') => ({ street, postalCode, city })
+
+  it.each([
+    ['12 AVENUE PASTEUR', '12 avenue Pasteur, 10000 Troyes'],
+    ['12 AVENUE PASTEUR', 'Siège social : 12, av. Pasteur – Bâtiment B, 2e étage – 10000 TROYES'],
+    ['12 AVENUE PASTEUR', '12 avenue Pasteur à Troyes'],
+    ['12 AVENUE PASTEUR', '12 avenue Pasteur, 10001 Troyes'],
+    ['12 B RUE DE L EGLISE', '12bis rue de l’Église 10000 Troyes'],
+    ['12 T RUE DU MOULIN', '12 ter, rue du Moulin, 10000 Troyes'],
+    ['12 B RUE DU MOULIN', '12B rue du Moulin, 10000 Troyes'],
+    ['60 RUE FRANCOIS IER', '60 rue François 1er, 10000 Troyes'],
+    ['3 BOULEVARD DU GENERAL DE GAULLE', '3 bd Général-de-Gaulle 10000 Troyes'],
+    ['LIEU DIT LA VILLE HAUTE', 'La Ville Haute, 10000 Troyes'],
+    ['5 PLACE SAINT PIERRE', '5 pl. St-Pierre, 10000 Troyes'],
+  ])('reconnait %s dans « %s »', (street, text) => {
+    expect(addressAppearsIn(text, at(street))).toBe(true)
+  })
+
+  it.each([
+    ['un autre numero', '14 avenue Pasteur, 10000 Troyes'],
+    ['un numero qui finit pareil', '112 avenue Pasteur, 10000 Troyes'],
+    ['un bis de plus', '12 bis avenue Pasteur, 10000 Troyes'],
+    ['la rue sans son numero', 'avenue Pasteur, 10000 Troyes'],
+    ['une autre voie', '12 rue Pasteur, 10000 Troyes'],
+    ['la meme voie dans une autre ville', '12 avenue Pasteur, 69003 Lyon'],
+    ['une agence ailleurs, puis la bonne ville', '12 avenue Pasteur, 69003 Lyon – 4 rue Haute, 10000 Troyes'],
+    ['le code postal loin de la voie', `12 avenue Pasteur, 69003 Lyon. ${'Nos agences partout en France. '.repeat(4)} 10000 Troyes`],
+    ['le code postal seul', 'Plombier à 10000 Troyes'],
+  ])('refuse %s', (_case, text) => {
+    expect(addressAppearsIn(text, at('12 AVENUE PASTEUR'))).toBe(false)
+  })
+
+  it('trouve la bonne adresse apres une autre agence de la meme voie', () => {
+    expect(addressAppearsIn('12 avenue Pasteur, 69003 Lyon et 12 avenue Pasteur, 10000 Troyes', at('12 AVENUE PASTEUR'))).toBe(true)
+  })
+
+  it('sans voie connue, ou sans code postal ni ville, ne dit rien', () => {
+    expect(addressAppearsIn('10000 Troyes', at(null))).toBe(false)
+    expect(addressAppearsIn('10000 Troyes', at('  '))).toBe(false)
+    expect(addressAppearsIn('12 avenue Pasteur', at('12 AVENUE PASTEUR', null, null))).toBe(false)
   })
 })
 

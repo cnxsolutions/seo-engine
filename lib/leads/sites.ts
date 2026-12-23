@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Prospecting — what the reading of each site found (migration 035)
+// Prospecting — what the reading of each site found (migrations 035, 046)
 // docs/cadrage-leads.md QUAL-1 to QUAL-3 (P3)
 // ─────────────────────────────────────────────────────────────────────────────
 //
@@ -10,21 +10,24 @@
 // R14: an error carries the database's message, never an address.
 
 import { createServiceClient } from '@/lib/supabase'
+import type { SoughtCompany } from '@/src/adapters/leads/site-reader'
 import type { DnsResult } from '@/src/core/domain/leads/domains'
 import type { DomainReading } from '@/src/core/domain/leads/qualification'
 import type { SiteClass } from '@/src/core/domain/leads/site'
 import { UPSERT_BATCH } from './companies'
 import { readPaged } from './paged'
 
-interface CompanyRef {
+interface CompanyRow {
   name: string
+  street: string | null
+  postal_code: string | null
   city: string | null
 }
 
 /** A domain whose site is still to be read, with the company its name was tried for. */
 export interface UnreadDomain {
   domain: string
-  company: CompanyRef | null
+  company: SoughtCompany | null
 }
 
 /** What the reading of one site found, as it is stored. */
@@ -36,6 +39,7 @@ export interface StoredSiteReading {
   email: string | null
   emailPage: string | null
   nameSeen: boolean | null
+  addressSeen: boolean | null
 }
 
 /** A domain as the qualification sees it: its reading, and the company it belongs to. */
@@ -51,10 +55,10 @@ const NO_LIMIT = 1_000_000
  */
 export async function unreadDomains(limit: number): Promise<UnreadDomain[]> {
   const supabase = createServiceClient()
-  const candidates = await readPaged<{ domain: string; lead_companies: CompanyRef | CompanyRef[] | null }>(limit, 'domaines', (from, to) =>
+  const candidates = await readPaged<{ domain: string; lead_companies: CompanyRow | CompanyRow[] | null }>(limit, 'domaines', (from, to) =>
     supabase
       .from('lead_domains')
-      .select('domain,lead_companies!lead_domains_siren_fkey(name,city)')
+      .select('domain,lead_companies!lead_domains_siren_fkey(name,street,postal_code,city)')
       .eq('dns', 'web')
       .is('read_at', null)
       .not('siren', 'is', null)
@@ -77,10 +81,15 @@ export async function unreadDomains(limit: number): Promise<UnreadDomain[]> {
         )
       : []
   return [
-    // One company per domain: PostgREST sends it as an object, the untyped client calls it a list.
-    ...candidates.map((row) => ({ domain: row.domain, company: Array.isArray(row.lead_companies) ? (row.lead_companies[0] ?? null) : row.lead_companies })),
+    ...candidates.map((row) => ({ domain: row.domain, company: soughtCompany(row.lead_companies) })),
     ...listed.map((row) => ({ domain: row.domain, company: null })),
   ]
+}
+
+/** One company per domain: PostgREST sends it as an object, the untyped client calls it a list. */
+function soughtCompany(sent: CompanyRow | CompanyRow[] | null): SoughtCompany | null {
+  const row = Array.isArray(sent) ? sent[0] : sent
+  return row ? { name: row.name, street: row.street, postalCode: row.postal_code, city: row.city } : null
 }
 
 /** Records the readings, and sends back to qualification any company a site just declared. */
@@ -95,6 +104,7 @@ export async function saveReadings(readings: readonly StoredSiteReading[]): Prom
       email: reading.email,
       email_page: reading.emailPage,
       name_seen: reading.nameSeen,
+      address_seen: reading.addressSeen,
     }))
     const { error } = await supabase.rpc('lead_domains_save_readings', { p_readings: batch })
     if (error) throw new Error(`lectures non enregistrées : ${error.message}`)
@@ -113,9 +123,10 @@ interface ReadingRow {
   email: string | null
   email_page: string | null
   name_seen: boolean | null
+  address_seen: boolean | null
 }
 
-const READING_COLUMNS = 'domain,siren,dns,registered_on,read_at,site_class,site_url,sirens_found,email,email_page,name_seen'
+const READING_COLUMNS = 'domain,siren,dns,registered_on,read_at,site_class,site_url,sirens_found,email,email_page,name_seen,address_seen'
 
 /** Every domain that may be one of these companies': the ones tried for them, and the sites that declare their SIREN. */
 export async function readingsFor(sirens: readonly string[]): Promise<OwnedReading[]> {
@@ -148,6 +159,7 @@ export async function readingsFor(sirens: readonly string[]): Promise<OwnedReadi
       email: row.email,
       emailPage: row.email_page,
       nameSeen: row.name_seen,
+      addressSeen: row.address_seen,
     })
   }
   return [...byDomain.values()]
