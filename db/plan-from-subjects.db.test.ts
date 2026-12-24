@@ -135,7 +135,7 @@ describe('un cycle qui commence (install_plan_slots)', () => {
     expect(await statusOf(writing)).toBe('planned')
     // L'essai rate garde sa trace, sans retenir le sujet.
     expect(await slotOf(items[1].id)).toMatchObject({ status: 'failed', subject_id: null })
-    expect(await countQueue(s.campaign)).toEqual({ validated: 1, proposed: 0 })
+    expect(await countQueue(s.campaign)).toEqual({ validated: 1, proposed: 0, researching: false })
   })
 
   it('un sujet n a jamais deux creneaux ouverts, et une pose refusee ne touche a rien', async () => {

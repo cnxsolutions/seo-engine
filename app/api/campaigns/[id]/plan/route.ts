@@ -2,9 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createCyclePlan, getActiveCyclePlan, getCampaignById, getCyclePlanById, getLatestCyclePlan, updateCyclePlan } from '@/lib/db'
 import { countQueue } from '@/lib/keywords/campaign-store'
 import { generateBriefPlan, type BriefPlan } from '@/lib/planning/brief-plan'
+import { plansUnchosenPage } from '@/lib/planning/old-plan'
 import { planTotals, startCycle } from '@/lib/scheduler/cycle-manager'
-import { planItemActionKind } from '@/lib/scheduler/editorial'
-import type { PlanItemBrief } from '@/lib/types'
 
 /**
  * /api/campaigns/<id>/plan — the cycle plan of a campaign.
@@ -73,11 +72,6 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Erreur' }, { status: 500 })
   }
-}
-
-/** A draft written before M5 plans pages nobody chose: neither a subject nor a client asked for them. */
-function plansUnchosenPage(items: readonly PlanItemBrief[]): boolean {
-  return items.some((item) => planItemActionKind(item) === 'create' && !item.subject_id && !item.client_request_id)
 }
 
 export async function PATCH(req: NextRequest, context: { params: Promise<{ id: string }> }) {

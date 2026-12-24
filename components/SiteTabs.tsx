@@ -10,7 +10,7 @@
 // reçoit pas le chemin courant, et il ne se re-rend pas d'un onglet à l'autre.
 //
 // Sur un téléphone, `.tabs__list` défile horizontalement (overflow-x: auto) :
-// sept onglets ne tiennent pas sur 360 px, et les replier en deux lignes ferait
+// neuf onglets ne tiennent pas sur 360 px, et les replier en deux lignes ferait
 // lire la seconde comme un autre groupe.
 // ─────────────────────────────────────────────────────────────────────────────
 

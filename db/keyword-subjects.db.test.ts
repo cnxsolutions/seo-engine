@@ -18,6 +18,7 @@ import {
   listDiscardedKeywords,
   mergeSubjects,
   readKeywordBoard,
+  readSiteKeywords,
   supabaseCampaignResearchStore as store,
   type StoredSubject,
 } from '@/lib/keywords/campaign-store'
@@ -62,6 +63,9 @@ async function subjectsOf(campaign: string): Promise<Record<string, StoredSubjec
   return Object.fromEntries(subjects.map((row) => [row.main_keyword.replace(` ${STAMP}`, ''), row]))
 }
 
+/** The campaign's line in the site's « Mots-clés » tab. */
+const lineOf = async (campaign: string) => (await readSiteKeywords(MARTIN)).find((row) => row.id === campaign)
+
 async function keptBy(campaign: string): Promise<string[]> {
   const { rows } = await db.query<{ keyword_normalized: string }>(
     "select keyword_normalized from public.campaign_keywords where campaign_id = $1 and status = 'kept' order by 1", [campaign])
@@ -104,6 +108,12 @@ describe('une recherche', () => {
     expect(await latestResearch(FIRST)).toMatchObject({ status: 'built', subjects_count: 3, summary: { found: 9, studied: 4 } })
     expect((await listDiscardedKeywords(FIRST, 'marque', 0)).map((row) => row.keyword)).toEqual([key('leroy')])
     expect(await listDiscardedKeywords(FIRST, 'marque', 100)).toEqual([])
+
+    expect(await lineOf(FIRST)).toMatchObject({
+      active: false, offerValidated: false, research: { status: 'built', subjects_count: 3 },
+      searches: { total: 0, waiting: 0 }, subjects: { proposed: 2, validated: 0, published: 0 },
+    })
+    expect(await lineOf(SECOND)).toMatchObject({ research: null, subjects: { proposed: 0, validated: 0, published: 0 } })
   })
 
   it('une seule a la fois par campagne, et prise par un seul passage', async () => {
@@ -114,6 +124,7 @@ describe('une recherche', () => {
       'select id, seeds from public.keyword_research_runs where campaign_id = $1 order by requested_at', [SECOND])
     expect(queued.map((run) => run.seeds)).toEqual([[key('couvreur'), key('toiture')], [key('zinguerie')]])
     expect((await latestResearch(SECOND))?.run_ids.sort()).toEqual(queued.map((run) => run.id).sort())
+    expect(await lineOf(SECOND)).toMatchObject({ research: { status: 'searching' }, searches: { total: 2, waiting: 2 } })
 
     const claims = await Promise.all([store.claimBuilding(id, NOW), store.claimBuilding(id, NOW)])
     expect(claims.filter(Boolean)).toHaveLength(1)
@@ -142,6 +153,7 @@ describe('les decisions', () => {
     const after = await subjectsOf(FIRST)
     expect(Object.keys(after).sort()).toEqual(['plombier', 'robinet'])
     expect(after.plombier).toMatchObject({ id: before.plombier.id, status: 'validated' })
+    expect(await lineOf(FIRST)).toMatchObject({ research: { status: 'built', subjects_count: 1 }, subjects: { proposed: 1, validated: 1 } })
     expect(await keptBy(FIRST)).toEqual(['artisan plombier', 'plombier', 'robinet'])
     expect((await store.decidedSubjects(FIRST))[0]).toMatchObject({ key: key('plombier'), keywords: expect.arrayContaining([key('artisan plombier')]) })
   })

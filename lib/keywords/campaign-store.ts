@@ -375,6 +375,8 @@ export interface KeywordBoard {
   keywords: StoredKeyword[]
 }
 
+const isWaiting = (run: ResearchRun) => run.status === 'pending' || run.status === 'running'
+
 /** Everything the screen shows at once; the discarded keywords come on demand. */
 export async function readKeywordBoard(campaignId: string): Promise<KeywordBoard> {
   const [research, built, subjects, keywords] = await Promise.all([
@@ -389,11 +391,69 @@ export async function readKeywordBoard(campaignId: string): Promise<KeywordBoard
     built: built && { id: built.id, summary: built.summary },
     searches: {
       total: research?.run_ids.length ?? 0,
-      waiting: runs.filter((run) => run.status === 'pending' || run.status === 'running').length,
+      waiting: runs.filter(isWaiting).length,
     },
     subjects,
     keywords,
   }
+}
+
+/** Where a campaign stands in the choice of its subjects: a line of the site's « Mots-clés » tab. */
+export interface CampaignKeywords {
+  id: string
+  name: string
+  active: boolean
+  offerValidated: boolean
+  research: Pick<CampaignResearch, 'status' | 'detail' | 'summary' | 'subjects_count'> | null
+  searches: KeywordBoard['searches']
+  /** How many subjects each view of the campaign's screen holds. */
+  subjects: { proposed: number; validated: number; published: number }
+}
+
+/** The campaigns of a site, the newest first; their subjects are counted by the database. */
+export async function readSiteKeywords(siteId: string): Promise<CampaignKeywords[]> {
+  type Count = Array<{ count: number }>
+  type Row = {
+    id: string
+    name: string
+    is_active: boolean
+    offer: { validated_at: string | null } | null
+    researches: Array<Pick<CampaignResearch, 'status' | 'detail' | 'summary' | 'subjects_count' | 'run_ids'>>
+    proposed: Count
+    validated: Count
+    published: Count
+  }
+  const { data, error } = await createServiceClient()
+    .from('campaigns')
+    .select(
+      `id, name, is_active,
+       offer:offer_profiles(validated_at),
+       researches:keyword_researches(status, detail, summary, subjects_count, run_ids),
+       proposed:keyword_subjects(count), validated:keyword_subjects(count), published:keyword_subjects(count)`
+    )
+    .eq('site_id', siteId)
+    .eq('proposed.status', 'proposed')
+    .in('validated.status', ['validated', 'planned'])
+    .eq('published.status', 'published')
+    .order('requested_at', { referencedTable: 'researches', ascending: false })
+    .limit(1, { referencedTable: 'researches' })
+    .order('created_at', { ascending: false })
+    .overrideTypes<Row[], { merge: false }>()
+  if (error) fail('campagnes du site illisibles', error.message)
+
+  const rows = data ?? []
+  const runs = await supabaseCampaignResearchStore.runsOf(rows.flatMap(({ researches: [last] }) => (last?.status === 'searching' ? last.run_ids : [])))
+  const waiting = new Set(runs.filter(isWaiting).map((run) => run.id))
+  const counted = (rowsOf: Count) => rowsOf[0]?.count ?? 0
+  return rows.map(({ researches: [last], ...row }) => ({
+    id: row.id,
+    name: row.name,
+    active: row.is_active,
+    offerValidated: Boolean(row.offer?.validated_at),
+    research: last ? { status: last.status, detail: last.detail, summary: last.summary, subjects_count: last.subjects_count } : null,
+    searches: { total: last?.run_ids.length ?? 0, waiting: last?.run_ids.filter((id) => waiting.has(id)).length ?? 0 },
+    subjects: { proposed: counted(row.proposed), validated: counted(row.validated), published: counted(row.published) },
+  }))
 }
 
 /** The subjects actually changed: one at the plan, published, covered or held by another campaign is not. */
@@ -469,6 +529,8 @@ export interface QueueCounts {
   validated: number
   /** Waiting for the operator's decision. */
   proposed: number
+  /** A research is under way: more subjects are coming. */
+  researching: boolean
 }
 
 export async function countQueue(campaignId: string): Promise<QueueCounts> {
@@ -481,8 +543,12 @@ export async function countQueue(campaignId: string): Promise<QueueCounts> {
     if (error) fail('sujets illisibles', error.message)
     return rows ?? 0
   }
-  const [validated, proposed] = await Promise.all([count('validated'), count('proposed')])
-  return { validated, proposed }
+  const [validated, proposed, researching] = await Promise.all([
+    count('validated'),
+    count('proposed'),
+    supabaseCampaignResearchStore.hasActiveResearch(campaignId),
+  ])
+  return { validated, proposed, researching }
 }
 
 /** A page of the site carries this subject: it leaves the queue, whichever campaign asks. False when it had already left. */

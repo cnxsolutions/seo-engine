@@ -19,6 +19,12 @@
 // de sujets attendent leur page et, quand il n'y en a plus, où en choisir. Une
 // file vide ne se remplit jamais d'un sujet inventé.
 //
+// UN PLAN D'AVANT LES SUJETS se replie sous « Ancienne méthode » : ses pages, que
+// personne n'a choisies, ne doivent pas passer pour ce que l'onglet propose.
+//
+// UNE CAMPAGNE EN PAUSE LE DIT. Le planificateur ignore ses créneaux
+// (listDueEditorialSlots) : un « cycle en cours » y serait faux.
+//
 // PLUS DE MISES À JOUR. Le moteur ne planifie plus la mise à jour de pages
 // existantes. Un ANCIEN plan relu depuis la base peut encore en porter : elles
 // restent affichées, marquées « ne sera pas produite » (components/PlanBriefList),
@@ -26,7 +32,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CalendarDays, CheckCircle2, Loader2, Pencil, Plus, RefreshCw, Target, Trash2 } from 'lucide-react'
+import { CalendarDays, CheckCircle2, ChevronRight, Loader2, Pencil, Plus, RefreshCw, Search, Target, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { Button, EmptyState, Notice, StatusBadge, formatMetric } from '@/components/ui'
 import { PlanBriefList, type AddressVerdict } from '@/components/PlanBriefList'
@@ -39,6 +45,7 @@ import {
   type SlugResolutionDto,
 } from '@/lib/types'
 import type { QueueCounts } from '@/lib/keywords/campaign-store'
+import { plansUnchosenPage } from '@/lib/planning/old-plan'
 import { publicationModeOf, rhythmLabel } from '../campaign-summary'
 import { formatDayLong } from '@/lib/dates'
 import type { OfferProfileDto } from '@/src/core/domain/offer/profile'
@@ -74,14 +81,21 @@ function isOver(plan: CyclePlan): boolean {
 }
 
 /** Ce que devient la production, sous le titre du plan. */
-function cycleNote(plan: CyclePlan, campaign: Campaign, queue: QueueCounts | undefined): string {
+function cycleNote(plan: CyclePlan, campaign: Campaign, queue: QueueCounts | undefined, old: boolean): string {
+  if (!campaign.is_active) return 'Campagne en pause : aucune nouvelle page ne sera écrite, même celles que ce plan prévoit.'
   if (isOver(plan)) {
     if (!campaign.cycle_auto_renew) return 'Ce cycle est terminé. Le suivant ne démarre que si vous écrivez un nouveau plan.'
     return queue && queue.validated > 0
       ? 'Ce cycle est terminé. Le suivant s’écrit tout seul, dans le quart d’heure.'
       : 'Ce cycle est terminé. Le suivant commencera dès qu’un sujet sera validé.'
   }
-  return plan.status === 'executing' || plan.status === 'confirmed'
+  const running = plan.status === 'executing' || plan.status === 'confirmed'
+  if (old) {
+    return running
+      ? `Ce plan date d’avant le choix des sujets. Ses pages sortent encore${plan.cycle_ends_at ? ` jusqu’au ${formatDayLong(plan.cycle_ends_at)}` : ''}, ou jusqu’à ce que vous lanciez un nouveau plan.`
+      : 'Ce plan date d’avant le choix des sujets : il ne se lance plus. Écrivez-en un nouveau.'
+  }
+  return running
     ? 'Ce cycle tourne déjà : génération et publication sont automatiques jusqu’à sa date de fin.'
     : 'Confirmer remplace les créneaux encore planifiés de cette campagne. Les pages déjà générées ou publiées ne bougent pas.'
 }
@@ -323,7 +337,7 @@ function CampaignPanel({
       <div className="panel__header campaign-panel__header">
         <div className="campaign-panel__title">
           <h3 id={headingId} className="card-title">{campaign.name}</h3>
-          <StatusBadge status={campaign.is_active ? 'active' : 'inactive'} />
+          <StatusBadge status={campaign.is_active ? 'active' : 'inactive'} label={campaign.is_active ? 'Active' : 'En pause'} />
         </div>
 
         {/* Les actions de cycle de vie. Le nom de la campagne est répété dans
@@ -331,6 +345,14 @@ function CampaignPanel({
             pas lequel est lequel. « Supprimer » reste un bouton gris ici — le
             rouge est réservé au bouton qui confirme, dans le dialogue. */}
         <div className="campaign-panel__actions">
+          <Button
+            variant="secondary"
+            icon={Search}
+            href={`/strategy/${campaign.id}/mots-cles`}
+            ariaLabel={`Mots-clés de la campagne ${campaign.name}`}
+          >
+            Mots-clés
+          </Button>
           <Button
             variant="ghost"
             icon={Pencil}
@@ -369,12 +391,8 @@ function CampaignPanel({
             </div>
           )}
           <div>
-            <dt>Mots-clés</dt>
-            <dd>
-              {campaign.keywords?.length ? campaign.keywords.join(', ') : '—'}
-              {' · '}
-              <Link href={`/strategy/${campaign.id}/mots-cles`} className="btn-link">Chercher et choisir les sujets</Link>
-            </dd>
+            <dt>Mots-clés de départ</dt>
+            <dd>{campaign.keywords?.length ? campaign.keywords.join(', ') : '—'}</dd>
           </div>
           {/* What the planner will actually use (lib/geo/scope.ts): « tous » is no
               town. */}
@@ -514,10 +532,33 @@ function PlanBody({
   const groups = useMemo(() => groupByAction(items), [items])
   const hasVerdicts = useMemo(() => items.some((item) => item.action !== undefined), [items])
 
-  const status = PLAN_STATUS_LABELS[isOver(plan) ? 'completed' : plan.status] ?? { label: plan.status, badge: 'badge badge-muted' }
-  const confirmable = plan.status === 'draft'
-  const emptyDays = Math.max(0, (plannedDays ?? 0) - groups.create.length)
+  const old = plansUnchosenPage(items)
   const running = plan.status === 'executing' || plan.status === 'confirmed'
+  const paused = !campaign.is_active && running && !isOver(plan)
+  const status = paused
+    ? { label: 'En pause', badge: 'badge badge-muted' }
+    : old && plan.status === 'draft'
+    ? { label: 'Plan à réécrire', badge: 'badge badge-warning' }
+    : PLAN_STATUS_LABELS[isOver(plan) ? 'completed' : plan.status] ?? { label: plan.status, badge: 'badge badge-muted' }
+  // The server refuses to start an old plan: no button for it.
+  const confirmable = plan.status === 'draft' && !old
+  const emptyDays = Math.max(0, (plannedDays ?? 0) - groups.create.length)
+
+  const briefs = (
+    <>
+      <PlanLede groups={groups} hasVerdicts={hasVerdicts} />
+
+      {/* UNE SEULE LISTE, datée, où chaque ligne porte son verdict — nouvelle
+          page ou sujet écarté. Les comptes vivent dans la ligne de résumé, et ce
+          que les absences disent d'utile vit dans `PlanLede`. */}
+      <PlanBriefList
+        items={items}
+        selectedId={selectedId}
+        onSelect={setSelectedId}
+        verdictFor={storedAddressVerdict}
+      />
+    </>
+  )
 
   return (
     <div className="strategy-plan">
@@ -608,7 +649,7 @@ function PlanBody({
         </div>
       </div>
 
-      <p className="meta">{cycleNote(plan, campaign, queue)}</p>
+      <p className="meta">{cycleNote(plan, campaign, queue, old)}</p>
 
       <QueueState queue={queue} campaignId={campaign.id} />
       {emptyDays > 0 && (
@@ -621,18 +662,16 @@ function PlanBody({
       )}
       <SerpStatusLine />
 
-      <PlanLede groups={groups} hasVerdicts={hasVerdicts} />
-
-      {/* UNE SEULE LISTE, datée, où chaque ligne porte son verdict — nouvelle
-          page ou sujet écarté. Les comptes vivent dans la ligne de résumé
-          ci-dessus, et ce que les absences disent d'utile vit dans `PlanLede`. */}
-
-      <PlanBriefList
-        items={items}
-        selectedId={selectedId}
-        onSelect={setSelectedId}
-        verdictFor={storedAddressVerdict}
-      />
+      {old ? (
+        <details className="inset old-plan">
+          <summary className="old-plan__summary">
+            <ChevronRight size={14} className="old-plan__chevron" aria-hidden="true" />
+            <span className="old-plan__title">Ancienne méthode</span>
+            <span className="old-plan__text">les pages de ce plan, écrit avant le choix des sujets</span>
+          </summary>
+          <div className="old-plan__body">{briefs}</div>
+        </details>
+      ) : briefs}
     </div>
   )
 }
@@ -742,8 +781,19 @@ function storedAddressVerdict(item: PlanPreviewItem): AddressVerdict | null {
 function QueueState({ queue, campaignId }: { queue: QueueCounts | undefined; campaignId: string }) {
   if (!queue) return null
   const href = `/strategy/${campaignId}/mots-cles`
-  const { validated, proposed } = queue
+  const { validated, proposed, researching } = queue
 
+  if (validated === 0 && proposed === 0 && researching) {
+    return (
+      <Notice
+        inline
+        tone="info"
+        title="Recherche de mots-clés en cours"
+        body="Vous choisirez les sujets dès qu’elle est finie. Le prochain cycle partira de ce choix."
+        action={{ label: 'Suivre la recherche', href }}
+      />
+    )
+  }
   if (validated > 0) {
     return (
       <p className="meta">

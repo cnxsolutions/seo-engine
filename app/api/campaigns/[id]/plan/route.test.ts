@@ -45,7 +45,7 @@ describe('GET', () => {
   it('le plan en cours, sinon le dernier, et les sujets qui attendent derriere', async () => {
     vi.mocked(db.getActiveCyclePlan).mockResolvedValue(null)
     vi.mocked(db.getLatestCyclePlan).mockResolvedValue(draft([]) as never)
-    vi.mocked(countQueue).mockResolvedValue({ validated: 3, proposed: 12 })
+    vi.mocked(countQueue).mockResolvedValue({ validated: 3, proposed: 12, researching: false })
 
     const res = await GET(new NextRequest('http://localhost'), context)
     expect(await res.json()).toMatchObject({ plan: { id: 'plan-1' }, queue: { validated: 3, proposed: 12 } })
