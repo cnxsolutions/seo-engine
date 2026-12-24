@@ -259,13 +259,9 @@ export async function listCampaigns() {
 
 export async function createCampaign(payload: CreateCampaignPayload) {
   const supabase = requireSupabase()
-  const schedule = payload.frequency_hours > 0
-    ? new Date(Date.now() + payload.frequency_hours * 60 * 60 * 1000).toISOString()
-    : null
-
   const { data, error } = await supabase
     .from('campaigns')
-    .insert({ ...payload, next_run_at: schedule })
+    .insert(payload)
     .select(`*, site:sites(${SITE_SAFE_COLUMNS})`)
     .single()
 
@@ -276,8 +272,7 @@ export async function createCampaign(payload: CreateCampaignPayload) {
 /**
  * Campaign WITH the site credentials embedded.
  *
- * The `sites(*)` here is load-bearing: `POST /api/campaigns/[id]/run` passes the
- * result straight to `runCampaignNow()`, which publishes inline and reads
+ * The `sites(*)` here is load-bearing for whoever publishes: the connectors read
  * `campaign.site.wp_app_password` / `campaign.site.github_token`. Projecting the
  * columns here would not raise a type error — both fields are optional on `Site`
  * — it would just publish with an empty password and fail against the client's
@@ -298,10 +293,9 @@ export async function getCampaignById(id: string) {
 /**
  * The same campaign, with the site credentials left in the database.
  *
- * `getCampaignById()` embeds `sites(*)` because the run and publish paths cannot
- * work without the secrets. Two routes, however, hand a campaign straight back
- * to the caller — `GET /api/campaigns/[id]` and `POST /api/analysis-runs/[id]/plan`
- * — and returning the credentialed row there put a WordPress application
+ * `getCampaignById()` embeds `sites(*)` because the writing and publishing paths
+ * cannot work without the secrets. `GET /api/campaigns/[id]`, however, hands a
+ * campaign straight back to the caller, and returning the credentialed row there put a WordPress application
  * password and a GitHub token in a JSON body again, one layer below the
  * projection every other read already goes through.
  */
@@ -325,45 +319,6 @@ export async function markSiteCampaignsCrawled(siteId: string, at = new Date().t
   const supabase = requireSupabase()
   const { error } = await supabase.from('campaigns').update({ last_crawl_at: at }).eq('site_id', siteId)
   if (error) throw new Error(error.message)
-}
-
-export async function updateCampaignSchedule(id: string, values: Partial<Campaign>) {
-  const supabase = requireSupabase()
-  const { error } = await supabase.from('campaigns').update(values).eq('id', id)
-  if (error) throw new Error(error.message)
-}
-
-/**
- * Scheduler-only, and credentialed for the same reason as `getCampaignById()`:
- * the cron tick publishes inline from `campaign.site`. No HTTP route returns
- * this result.
- */
-export async function listDueCampaigns(now = new Date().toISOString()) {
-  const supabase = requireSupabase()
-  const { data, error } = await supabase
-    .from('campaigns')
-    .select('*, site:sites(*), cycle_plans(id)')
-    .eq('is_active', true)
-    .not('next_run_at', 'is', null)
-    .lte('next_run_at', now)
-
-  if (error) throw new Error(error.message)
-
-  // Campaigns WITHOUT any cycle plan only. This job predates the editorial
-  // calendar: it runs with no brief and always targets `business_type` + the
-  // first commune. A campaign created from an analysis gets a plan AND a
-  // `frequency_hours`, so the job ran next to its calendar — before the plan was
-  // even confirmed — and from its second run on, every run hit the address the
-  // first one took: "L'adresse /taxi-troyes est deja occupee", one untitled
-  // failed row every two days. A planned campaign produces what its plan says.
-  type DueRow = Campaign & { cycle_plans?: Array<{ id: string }> | null }
-  return ((data ?? []) as DueRow[])
-    .filter((row) => !row.cycle_plans?.length)
-    .map((row) => {
-      const campaign: DueRow = { ...row }
-      delete campaign.cycle_plans
-      return campaign as Campaign
-    })
 }
 
 export async function createGeneration(payload: CreateGenerationPayload) {
@@ -453,8 +408,8 @@ export async function listLiveEnginePages(siteId: string): Promise<Array<{ url: 
  * the campaign has auto-publish DISABLED. The publishing job would then push to
  * the client's site the very content they asked us not to publish.
  *
- * The inner join also excludes generations with no campaign (one-off runs from
- * /api/generate), which must stay manual by design.
+ * The inner join also excludes generations with no campaign (their campaign was
+ * deleted), which must stay manual by design.
  *
  * The `sites(*)` embed keeps the credentials on purpose — the publishing job
  * pushes to WordPress and GitHub straight from `gen.site`. Projecting the safe

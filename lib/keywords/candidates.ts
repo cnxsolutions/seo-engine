@@ -30,7 +30,7 @@ export interface SiteQuery {
 
 /**
  * The words that make a query this campaign's business: `words` in the form of
- * queryTokens, as businessWordsOf gives them.
+ * queryTokens.
  */
 export function tradeTest(words: ReadonlySet<string>): (text: string) => boolean {
   return (text) => queryTokens(text).some((token) => words.has(token))

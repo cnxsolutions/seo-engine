@@ -276,29 +276,6 @@
 
 /* ── La génération ── */
 
-.panel__body.generation-launch {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.generation-launch__controls {
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.input.generation-launch__campaign {
-  width: auto;
-  min-width: 260px;
-}
-
-.input.generation-launch__city {
-  width: auto;
-  min-width: 200px;
-}
-
 .inset.refusal-actions {
   display: grid;
   gap: var(--space-3);
@@ -308,32 +285,6 @@
   display: flex;
   gap: var(--space-2);
   flex-wrap: wrap;
-}
-
-.inset.run-outcome {
-  border-left: 2px solid var(--status-critical);
-}
-
-.inset.run-outcome--ok {
-  border-left-color: var(--status-good);
-}
-
-.run-outcome__message {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--status-critical-text);
-}
-
-.run-outcome--ok .run-outcome__message {
-  color: var(--status-good-text);
-}
-
-.run-outcome__reasons {
-  margin: var(--space-2) 0 0;
-  padding-left: 1.1rem;
-  font-size: var(--fs-xs);
-  color: var(--ink-secondary);
-  line-height: 1.7;
 }
 
 /* ── Les posts de la fiche ── */

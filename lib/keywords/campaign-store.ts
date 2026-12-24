@@ -14,6 +14,7 @@ import { KEYWORD_METRICS_TTL_DAYS, PLANNER_LANGUAGE, PLANNER_ZONE, type Competit
 import type { ScoreParts, SearchIntent, VolumeSource } from '@/src/core/domain/keywords/score'
 import type { DiscardReason } from '@/src/core/domain/keywords/selection'
 import type { KeywordOrigin, ResearchSeed, ReusableRun } from '@/src/core/domain/keywords/seeds'
+import type { PlannableSubject } from '@/lib/planning/subject-queue'
 import type { KeywordRunStatus } from './store'
 import type { DecidedSubject, ResearchPayload, ResearchSummary } from './subjects'
 
@@ -396,4 +397,81 @@ export async function mergeSubjects(campaignId: string, target: string, sources:
   if (error?.code === OBJECT_IN_USE) throw new BuildInProgressError()
   if (error) fail('fusion refusée', error.message)
   return Number(data ?? 0)
+}
+
+// ─── What the calendar takes (M5, migration 047) ─────────────────────────────
+
+/**
+ * The subjects a page can be planned on, best first.
+ *
+ * With `atCycleStart`, those of the slots a starting cycle replaces too: the
+ * ones nobody produced and the ones that failed go back to the queue the moment
+ * its slots are installed (install_plan_slots).
+ */
+export async function plannableSubjects(campaignId: string, { atCycleStart }: { atCycleStart: boolean }): Promise<PlannableSubject[]> {
+  type Row = StoredSubject & { slots: Array<{ status: string }> }
+  const { data, error } = await createServiceClient()
+    .from('keyword_subjects')
+    .select('id, main_keyword, intent, volume_low, volume_high, volume_source, score, status, slots:editorial_calendar(status)')
+    .eq('campaign_id', campaignId)
+    .in('status', ['proposed', 'validated', 'planned'])
+    .order('score', { ascending: false })
+    .order('main_keyword_normalized', { ascending: true })
+    .limit(1000)
+    .overrideTypes<Row[], { merge: false }>()
+  if (error) fail('sujets illisibles', error.message)
+
+  const replaced = (row: Row) =>
+    atCycleStart && row.slots.every(({ status }) => status === 'planned' || status === 'failed' || status === 'skipped')
+  const rows = (data ?? []).filter((row) => row.status !== 'planned' || replaced(row))
+  if (rows.length === 0) return []
+
+  const variants = new Map<string, string[]>()
+  for (const { subject_id: id, keyword } of await listSubjectKeywords(campaignId)) {
+    if (id) variants.set(id, [...(variants.get(id) ?? []), keyword])
+  }
+  return rows.map((row) => ({
+    id: row.id,
+    main_keyword: row.main_keyword,
+    intent: row.intent,
+    volume_low: row.volume_low,
+    volume_high: row.volume_high,
+    volume_source: row.volume_source,
+    score: row.score,
+    variants: (variants.get(row.id) ?? []).filter((keyword) => keyword !== row.main_keyword),
+    validated: row.status !== 'proposed',
+  }))
+}
+
+export interface QueueCounts {
+  /** Validated, waiting for a day of the calendar. */
+  validated: number
+  /** Waiting for the operator's decision. */
+  proposed: number
+}
+
+export async function countQueue(campaignId: string): Promise<QueueCounts> {
+  const count = async (status: SubjectStatus) => {
+    const { count: rows, error } = await createServiceClient()
+      .from('keyword_subjects')
+      .select('id', { count: 'exact', head: true })
+      .eq('campaign_id', campaignId)
+      .eq('status', status)
+    if (error) fail('sujets illisibles', error.message)
+    return rows ?? 0
+  }
+  const [validated, proposed] = await Promise.all([count('validated'), count('proposed')])
+  return { validated, proposed }
+}
+
+/** A page of the site carries this subject: it leaves the queue, whichever campaign asks. False when it had already left. */
+export async function coverSubject(campaignId: string, subjectId: string, path: string | null, evidence: readonly string[]): Promise<boolean> {
+  const { data, error } = await createServiceClient().rpc('keyword_cover_subject', {
+    p_campaign_id: campaignId,
+    p_subject_id: subjectId,
+    p_path: path,
+    p_evidence: [...evidence],
+  })
+  if (error) fail('sujet couvert non enregistré', error.message)
+  return data === true
 }

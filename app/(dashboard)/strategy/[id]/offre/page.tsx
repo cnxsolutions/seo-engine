@@ -212,7 +212,8 @@ export default function OfferPage() {
         return
       }
       if (validate) {
-        router.push(backHref)
+        // The first validation opens the next step: choosing what to write about.
+        router.push(saved?.validatedAt ? backHref : `/strategy/${id}/mots-cles`)
         router.refresh()
         return
       }

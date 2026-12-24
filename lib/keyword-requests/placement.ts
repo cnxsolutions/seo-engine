@@ -5,29 +5,32 @@
 //
 // Right after the analysis wrote « kept for the next period », the same task
 // tries the cycle in progress. The domain says whether a slot can be replaced
-// and which ones (placement.ts); the brief is written by THE SAME function as
-// a plan's briefs (writePlanBriefs), against the same knowledge of the site
-// plus the cycle's own briefs, so that it competes with none of them; then
-// swap_plan_item (026) puts it in the plan, the slot and the request at once.
+// and which ones (placement.ts); the request is judged and its brief written by
+// THE SAME functions as a plan's (decideRequest, writePlanBriefs), against the
+// same knowledge of the site plus the cycle's own briefs, so that it competes
+// with none of them; then swap_plan_item (026, 047) puts it in the plan, the
+// slot and the request at once. The subject it takes the place of goes back to
+// the queue.
 //
 // Nothing here may lose a request: every way out that is not « placed » or
 // « covered » leaves it kept for the next period, where the L4b consumes it.
 // A brief is paid for only when a slot is there to take it.
 
 import { getCampaignByIdSafe } from '@/lib/db'
-import { isNationalCampaign, targetCommunes } from '@/lib/geo/scope'
+import { coverSubject, plannableSubjects } from '@/lib/keywords/campaign-store'
 import {
-  decideForSlot,
+  coveredRequestChange,
+  decideRequest,
   loadPlanningKnowledge,
+  planningReader,
   withCycleBriefs,
   writePlanBriefs,
-  type PlannedSubject,
+  type PlannedPage,
   type PlanningKnowledge,
-  type PlanSlot,
 } from '@/lib/planning/brief-plan'
-import { NEW_PAGE_TYPE, type Campaign, type PlanItemBrief } from '@/lib/types'
+import type { PlannableSubject } from '@/lib/planning/subject-queue'
+import type { Campaign, PlanItemBrief } from '@/lib/types'
 import { parisDay } from '@/src/core/domain/client-space/overview'
-import { requestCity } from '@/src/core/domain/keyword-requests/consumption'
 import { placementCandidates, type NoPlacementReason } from '@/src/core/domain/keyword-requests/placement'
 import {
   advanceRequests,
@@ -67,14 +70,16 @@ export interface PlacementReport {
 export interface PlacementDeps {
   loadCampaign(id: string): Promise<Campaign | null>
   loadKnowledge(campaign: Campaign): Promise<PlanningKnowledge>
-  writeBrief(knowledge: PlanningKnowledge, subject: PlannedSubject): Promise<PlanItemBrief | null>
+  loadQueue(campaignId: string): Promise<PlannableSubject[]>
+  writeBrief(knowledge: PlanningKnowledge, page: PlannedPage): Promise<PlanItemBrief | null>
   now(): Date
 }
 
 export const defaultPlacementDeps: PlacementDeps = {
   loadCampaign: getCampaignByIdSafe,
-  loadKnowledge: (campaign) => loadPlanningKnowledge({ campaign }),
-  writeBrief: async (knowledge, subject) => (await writePlanBriefs(knowledge, [subject]))[0] ?? null,
+  loadKnowledge: (campaign) => loadPlanningKnowledge(campaign),
+  loadQueue: (campaignId) => plannableSubjects(campaignId, { atCycleStart: false }),
+  writeBrief: async (knowledge, page) => (await writePlanBriefs(knowledge, [page]))[0] ?? null,
   now: () => new Date(),
 }
 
@@ -137,26 +142,24 @@ async function placeOne(
   if (!plan) return { outcome: 'kept', reason: 'NO_RUNNING_CYCLE' }
 
   const knowledge = withCycleBriefs(await knowledgeOf(), plan.items)
-  const first = placement.slots[0]
-  const replaced = plan.items.find((item) => item.id === first.itemId)
-  const subject: PlannedSubject = {
-    ...decideForSlot(seedSlot(request, campaign, first.scheduledDate, replaced), knowledge),
-    requestId: request.id,
+  const decision = decideRequest({
+    request,
+    day: placement.slots[0].scheduledDate,
+    queue: await deps.loadQueue(campaign.id),
+    taken: knowledge.takenKeywords,
+    knowledge,
+    reader: planningReader(knowledge),
+  })
+  if (decision.kind === 'taken') return covered(request, [`Une page du cycle en cours répond déjà à cette recherche : « ${decision.by} ».`])
+  if (decision.kind === 'covered') {
+    const { subject } = decision
+    if (subject) await coverSubject(campaign.id, subject.subject.id, subject.path, subject.evidence)
+    return covered(request, decision.reasons)
   }
 
-  const brief = await deps.writeBrief(knowledge, subject)
+  const brief = await deps.writeBrief(knowledge, decision.page)
   if (!brief) return { outcome: 'kept', reason: 'BRIEF_UNAVAILABLE' }
-
-  if (brief.action?.kind === 'skip') {
-    const written = await advanceRequests([{
-      id: request.id,
-      from: 'deferred',
-      status: 'covered',
-      reason_code: 'PLAN_GUARD',
-      reasons: [...brief.action.reasons],
-    }])
-    return written.length > 0 ? { outcome: 'covered', reason: null } : { outcome: 'kept', reason: 'SLOTS_TAKEN' }
-  }
+  if (brief.action?.kind === 'skip') return covered(request, brief.action.reasons)
 
   for (const candidate of placement.slots) {
     const previous = plan.items.find((item) => item.id === candidate.itemId)
@@ -175,6 +178,12 @@ async function placeOne(
     if (outcome !== 'slot_taken') return { outcome: 'kept', reason: 'SLOTS_TAKEN' }
   }
   return { outcome: 'kept', reason: 'SLOTS_TAKEN' }
+}
+
+/** A page answers it already: the request learns it now. Kept, when it moved meanwhile. */
+async function covered(request: PlaceableRequest, reasons: readonly string[]): Promise<Placed> {
+  const written = await advanceRequests([coveredRequestChange({ id: request.id, reasons })])
+  return written.length > 0 ? { outcome: 'covered', reason: null } : { outcome: 'kept', reason: 'SLOTS_TAKEN' }
 }
 
 /** Requests CNX asked into the cycle in progress, per pass of the requests task. */
@@ -212,23 +221,4 @@ export async function placeRequestedByOperator(deps: PlacementDeps = defaultPlac
     reasons: [KEPT_REASONS[result.reason ?? 'SLOTS_TAKEN']],
   })))
   return report
-}
-
-/**
- * The slot as the planner would seed it for this request: the client's
- * search, their town (else the one the keyword names, else the replaced
- * page's) — the same rules as the next plan's consumption (consumption.ts).
- * A page, like every new slot (M2, TYP-1).
- */
-function seedSlot(request: PlaceableRequest, campaign: Campaign, day: string, replaced: PlanItemBrief | undefined): PlanSlot {
-  const national = isNationalCampaign(campaign)
-  const city = national ? '' : requestCity(request, targetCommunes(campaign.communes)) ?? replaced?.target_city ?? ''
-  return {
-    campaign_id: campaign.id,
-    scheduled_date: day,
-    page_type: NEW_PAGE_TYPE,
-    target_keyword: request.keyword,
-    target_city: city,
-    status: 'planned',
-  } as PlanSlot
 }

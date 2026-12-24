@@ -52,21 +52,3 @@ export interface RankingPageMeasurement {
   hasFaq: boolean
   hasSchema: boolean
 }
-
-/**
- * Everything the planner learns from one query. Every field is optional-by-value
- * (empty array, null) because the whole module degrades rather than fails.
- */
-export interface SerpEvidence {
-  query: string
-  fetchedAt: string
-  competitors: RankingPageMeasurement[]
-  peopleAlsoAsk: string[]
-  relatedSearches: string[]
-  /** Median word count of the pages that actually rank. Null when none could be measured. */
-  medianWordCount: number | null
-  /** H2 wordings shared by at least two ranking pages: the sections the SERP expects. */
-  commonSections: string[]
-  /** Share of ranking pages carrying a FAQ block, 0 to 1. */
-  faqShare: number
-}

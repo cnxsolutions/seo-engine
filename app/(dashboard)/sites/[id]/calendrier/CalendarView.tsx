@@ -752,7 +752,7 @@ function SlotDetail({
   /**
    * Only a `planned` slot may move. The scheduler owns `status` and
    * `attempt_count` through compare-and-swap claims, and PATCH /api/calendar/:id
-   * refuses everything but the four editorial fields — rescheduling a slot that
+   * refuses everything but its date — rescheduling a slot that
    * is already running would fight the runner that holds it.
    */
   const reschedule = async () => {

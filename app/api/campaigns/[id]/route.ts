@@ -28,9 +28,9 @@ const SCHEDULE_FREQUENCIES: ScheduleFrequency[] = ['manual', 'daily', 'every_2_d
 const PUBLISH_STATUSES: PublishStatus[] = ['publish', 'draft', 'pending']
 
 /**
- * Duplicated from app/api/analysis-runs/[id]/plan/route.ts, which keeps its
+ * Duplicated from app/api/analysis-runs/[id]/campaign/route.ts, which keeps its
  * copy private. The two must agree: a campaign whose frequency is edited here
- * must land on the same `frequency_hours` the plan would have given it, or the
+ * must land on the same `frequency_hours` the wizard would have given it, or the
  * scheduler treats « weekly » differently depending on which screen set it.
  */
 const FREQUENCY_TO_HOURS: Record<ScheduleFrequency, number> = {

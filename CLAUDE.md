@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 583 tests (216 fichiers), tous verts
+npm test             # Vitest          — 2 543 tests (217 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -53,7 +53,7 @@ La base de developpement est un **Supabase local** (Docker Desktop doit tourner)
 ```bash
 npm run db:local:start   # API :54321 · Postgres :54322 · Studio :54323 · Mailpit :54324
 npm run db:local:reset   # baseline + migrations + demonstration (sites fictifs, campagnes inactives)
-npm run test:db          # tests d'integration *.db.test.ts (249) — rejoues en CI dans le job « base »
+npm run test:db          # tests d'integration *.db.test.ts (266) — rejoues en CI dans le job « base »
 ```
 
 `.env.local` pointe sur cette base ; il ne contient **aucun** acces a la
@@ -114,7 +114,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `046`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `047`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`). Une
@@ -332,7 +332,7 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
 ## Recherche de mots-cles
 
 Une page part d'un sujet que des gens cherchent, jamais d'un mot-cle devine. La
-chaine (M3, M4) vit dans `lib/keywords/` et `src/core/domain/keywords/` ; les
+chaine (M3 a M5) vit dans `lib/keywords/` et `src/core/domain/keywords/` ; les
 reglages du planificateur Google Ads sont au § 8.6 de `docs/deploiement.md`.
 
 - **Une recherche** (`campaign-research.ts`) se demande depuis
@@ -354,6 +354,14 @@ reglages du planificateur Google Ads sont au § 8.6 de `docs/deploiement.md`.
   ecarte ou fusionne (`merged`) garde tous ses mots-cles ; pendant un
   rangement, elles refusent (55006) : une decision prise a ce moment-la serait
   ecrasee.
+- **Le calendrier part des sujets valides** (`lib/planning/brief-plan.ts`, M5b),
+  du meilleur score au moins bon ; les demandes des clients passent avant, un
+  tiers des jours au plus. Le code fixe le mot-cle, la ville, l'intention et la
+  longueur ; le modele n'ecrit que le titre, l'adresse et le plan de la page.
+  **File vide : aucun plan**, et le cycle termine reste en place ; aucun sujet
+  n'est invente. Un creneau porte `subject_id`, et l'etat du sujet suit son
+  creneau par declencheur (047) : aucun chemin d'ecriture n'a a y penser. Une
+  page ne se lance plus a la main : elle a toujours un creneau.
 - **Les questions de Google sont triees avant la redaction**
   (`lib/serp/question-filter.ts`, M5) : un appel court ecarte celles qui ne
   concernent ni la page ni l'offre ; sans reponse du modele, toutes restent. La

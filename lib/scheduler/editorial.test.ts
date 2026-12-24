@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PlanItemBrief } from '@/lib/types'
+import type { Campaign, PlanItemBrief } from '@/lib/types'
 
 // ─── Double Supabase ─────────────────────────────────────────────────────────
 //
@@ -26,11 +26,19 @@ function queryDouble(): Record<string, unknown> {
   return builder
 }
 
+let rpcReply: { data: string[] | null; error: { message: string } | null } = { data: [], error: null }
+
 vi.mock('@/lib/supabase', () => ({
-  createServiceClient: () => ({ from: () => queryDouble() }),
+  createServiceClient: () => ({
+    from: () => queryDouble(),
+    rpc: async (...args: unknown[]) => {
+      calls.push({ method: 'rpc', args })
+      return rpcReply
+    },
+  }),
 }))
 
-const { generateEditorialCalendar, listDueEditorialSlots, planItemActionKind, slotsFromPlan, subjectOfSlot } = await import('./editorial')
+const { calendarDays, installPlanSlots, listDueEditorialSlots, planItemActionKind, slotsFromPlan } = await import('./editorial')
 
 beforeEach(() => {
   calls.length = 0
@@ -56,7 +64,7 @@ function item(id: string, action?: PlanItemBrief['action']): PlanItemBrief {
 
 describe('slotsFromPlan', () => {
   it('ne cree un creneau que pour les creations', () => {
-    const slots = slotsFromPlan('c1', [
+    const slots = slotsFromPlan([
       item('creer', { kind: 'create' } as PlanItemBrief['action']),
       item('rafraichir', { kind: 'refresh' } as PlanItemBrief['action']),
       item('ecarter', { kind: 'skip', reasons: ['bloque'] } as PlanItemBrief['action']),
@@ -66,27 +74,32 @@ describe('slotsFromPlan', () => {
   })
 
   it('garde les plans ecrits avant `action` : ce sont des creations', () => {
-    expect(slotsFromPlan('c1', [item('ancien')])).toHaveLength(1)
+    expect(slotsFromPlan([item('ancien')])).toHaveLength(1)
     expect(planItemActionKind(item('ancien'))).toBe('create')
   })
 
   it("ecrit une page, quel que soit le type qu'un plan d'avant M2 avait choisi", () => {
     const old = { ...item('ancien-plan'), page_type: 'alternative' } as PlanItemBrief
-    expect(slotsFromPlan('c1', [old])[0].page_type).toBe('child')
+    expect(slotsFromPlan([old])[0].page_type).toBe('child')
   })
 
   it('recopie le sujet dans le creneau', () => {
-    const [slot] = slotsFromPlan('c1', [item('creer')])
+    const [slot] = slotsFromPlan([item('creer')])
 
     expect(slot).toEqual({
-      campaign_id: 'c1',
       plan_item_id: 'creer',
       scheduled_date: '2026-10-12',
       page_type: 'child',
       target_keyword: 'taxi troyes',
       target_city: 'Troyes',
-      status: 'planned',
+      subject_id: null,
+      client_request_id: null,
     })
+  })
+
+  it('dit quel sujet valide et quelle demande le creneau sert', () => {
+    const [slot] = slotsFromPlan([{ ...item('creer'), subject_id: 'subject-1', client_request_id: 'request-1' }])
+    expect(slot).toMatchObject({ subject_id: 'subject-1', client_request_id: 'request-1' })
   })
 })
 
@@ -103,92 +116,46 @@ describe('listDueEditorialSlots', () => {
   })
 })
 
-// ─── Une campagne nationale n'a pas de ville ─────────────────────────────────
-//
-// Flowyne, une application vendue dans toute la France, avait ete saisie avec
-// « tous » comme commune : chaque creneau visait une ville nommee « tous », et
-// trois d'entre eux etaient des local packs.
+// ─── Les creneaux d'un cycle qui commence ────────────────────────────────────
 
-describe('generateEditorialCalendar — portee', () => {
-  const base = {
-    id: 'c1',
-    business_type: 'application de reservation',
-    keywords: ['application de reservation', 'agenda en ligne'],
-    schedule_frequency: 'every_3_days',
-    // Ce que la campagne avait coche avant M2 : plus rien ne le lit.
-    page_types: ['pillar', 'child', 'local_pack', 'alternative', 'comparative'],
-  }
-  const calendar = (overrides: Record<string, unknown>) =>
-    generateEditorialCalendar({
-      campaign: { ...base, ...overrides } as unknown as Parameters<typeof generateEditorialCalendar>[0]['campaign'],
-      startDate: new Date('2026-10-22T00:00:00'),
-      slotCount: 12,
-    })
-
-  it('ne vise aucune ville pour une campagne nationale', () => {
-    for (const communes of [['tous'], []]) {
-      const slots = calendar({ communes, department: 'Aube' })
-      expect(slots).toHaveLength(12)
-      expect(new Set(slots.map((slot) => slot.target_city))).toEqual(new Set(['']))
-    }
+describe('installPlanSlots', () => {
+  it("rend les items qui ont eu leur creneau : un sujet pris entre-temps n'y est pas", async () => {
+    rpcReply = { data: ['creer'], error: null }
+    const slots = slotsFromPlan([item('creer'), item('pris')])
+    expect(await installPlanSlots('c1', slots)).toEqual(new Set(['creer']))
+    expect(calls).toEqual([{ method: 'rpc', args: ['install_plan_slots', { p_campaign_id: 'c1', p_slots: slots }] }])
   })
 
-  it("garde les communes d'une campagne locale", () => {
-    const slots = calendar({ communes: ['Troyes', 'tous'], department: 'Aube' })
-    expect(new Set(slots.map((slot) => slot.target_city))).toEqual(new Set(['Troyes']))
-  })
-
-  // M2, TYP-1 : la rotation faisait deux creneaux sur trois « alternative » ou
-  // « comparatif », avant de savoir ce que les gens cherchent.
-  it('ne fait plus tourner aucun type : chaque creneau est une page', () => {
-    const slots = calendar({ communes: ['Troyes'], department: 'Aube' })
-    expect(new Set(slots.map((slot) => slot.page_type))).toEqual(new Set(['child']))
+  it('un refus de la base remonte : le cycle ne demarre pas sans calendrier', async () => {
+    rpcReply = { data: null, error: { message: 'sujet deja au calendrier' } }
+    await expect(installPlanSlots('c1', [])).rejects.toThrow('sujet deja au calendrier')
   })
 })
 
-describe('generateEditorialCalendar — une ville differente a chaque creneau', () => {
-  // La campagne du 02/12 : sept communes, six mots-cles, un cycle de sept creneaux.
-  const communes = ['Troyes', 'Reims', 'Châlons-en-Champagne', 'Épernay', 'Sens', 'Auxerre', 'Romilly-sur-Seine']
-  const keywords = ['agence IA', 'automatisation', 'agents IA', 'chatbot', 'automatisation des taches', 'intelligence artificielle PME']
+// ─── Les jours de publication d'un cycle ─────────────────────────────────────
 
-  it('vise les sept communes en sept creneaux, plus six fois Troyes', () => {
-    const slots = generateEditorialCalendar({
-      campaign: {
-        id: 'c1',
-        business_type: 'agence IA',
-        keywords,
-        communes,
-        department: '',
-        schedule_frequency: 'every_2_days',
-        page_types: ['pillar', 'child', 'local_pack'],
-      } as unknown as Parameters<typeof generateEditorialCalendar>[0]['campaign'],
-      startDate: new Date('2026-12-03T00:00:00'),
-      slotCount: 7,
-    })
-    expect(slots.map((slot) => slot.target_city)).toEqual(communes)
-    // Le mot-cle change avec la ville : pas sept fois « agence IA ».
-    expect(new Set(slots.map((slot) => slot.target_keyword)).size).toBe(keywords.length)
+describe('calendarDays', () => {
+  // Un mardi.
+  const start = new Date('2026-12-01T00:00:00')
+  const campaign = (schedule_frequency: Campaign['schedule_frequency'], schedule_days: number[] = []) => ({ schedule_frequency, schedule_days })
+
+  it('un jour sur deux pendant deux semaines : sept pages, du premier jour', () => {
+    const days = calendarDays(campaign('every_2_days'), start, 14)
+    expect(days).toEqual(['2026-12-01', '2026-12-03', '2026-12-05', '2026-12-07', '2026-12-09', '2026-12-11', '2026-12-13'])
   })
 
-  it('couvre chaque couple (ville, mot-cle) une fois en C × K creneaux', () => {
-    for (const [c, k] of [[7, 6], [2, 4], [3, 3], [4, 2]]) {
-      const towns = communes.slice(0, c)
-      const words = keywords.slice(0, k)
-      const pairs = Array.from({ length: c * k }, (_, i) => {
-        const { city, keyword } = subjectOfSlot(i, towns, words)
-        return `${city}|${keyword}`
-      })
-      expect(new Set(pairs).size).toBe(c * k)
-    }
+  it("une campagne manuelle, ou un cycle plus court que sa frequence, n'a aucun jour", () => {
+    expect(calendarDays(campaign('manual'), start, 14)).toEqual([])
+    expect(calendarDays(campaign('monthly'), start, 14)).toEqual([])
+    expect(calendarDays(campaign('monthly'), start, 30)).toEqual(['2026-12-01'])
   })
 
-  it("garde l'ordre des mots-cles d'une campagne a une seule commune", () => {
-    const order = [0, 1, 2, 3].map((i) => subjectOfSlot(i, ['Troyes'], ['a', 'b', 'c']))
-    expect(order).toEqual([
-      { city: 'Troyes', keyword: 'a' },
-      { city: 'Troyes', keyword: 'b' },
-      { city: 'Troyes', keyword: 'c' },
-      { city: 'Troyes', keyword: 'a' },
-    ])
+  it('une frequence choisie garde ses jours de semaine, dans le cycle seulement', () => {
+    // Lundi et jeudi.
+    expect(calendarDays(campaign('custom', [1, 4]), start, 14)).toEqual(['2026-12-03', '2026-12-07', '2026-12-10', '2026-12-14'])
+  })
+
+  it('jamais plus de soixante pages, si long que soit le cycle', () => {
+    expect(calendarDays(campaign('daily'), start, 90)).toHaveLength(60)
   })
 })

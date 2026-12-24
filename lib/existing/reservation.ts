@@ -28,8 +28,7 @@
 // une exception ferait de l'arbitrage une panne, alors que c'est une decision.
 //
 // PRECONDITION. `generationId` designe une ligne generations DEJA EXISTANTE.
-// Sur le chemin planifie, openGeneration ouvre la ligne avant le run ; sur le
-// chemin manuel, runCampaignNow appelle createGeneration avant d'arriver ici.
+// openGeneration (lib/scheduler/cron.ts) ouvre la ligne avant le run.
 // Le chemin cluster (app/api/cluster/route.ts) n'utilise PAS ce module : il
 // genere toutes les pages d'un bloc PUIS cree les lignes, il n'a donc rien a
 // reserver et se sert de resolveFreeSlug directement, contre un Set mutable.

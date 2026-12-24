@@ -43,13 +43,15 @@ export function namedPlaces(campaign: ZoneCampaign, offerAreas: readonly string[
 export interface ZoneTowns {
   /** The named places, then the towns of every department among them. */
   names: string[]
+  /** Those a page can be written for: a commune, never « Marne » or « Grand Est ». */
+  cities: string[]
   /** False when the referential did not answer for the whole zone. */
   complete: boolean
 }
 
 export async function zoneTowns(campaign: ZoneCampaign, offerAreas: readonly string[]): Promise<ZoneTowns> {
   const places = namedPlaces(campaign, offerAreas)
-  if (places.length === 0) return { names: [], complete: true }
+  if (places.length === 0) return { names: [], cities: [], complete: true }
 
   const [departments, resolved] = await Promise.all([listDepartments(), resolveCommuneDepartments(campaign)])
   // « Vienne » typed among the communes is the town of Isère, not the department around Poitiers.
@@ -59,9 +61,19 @@ export async function zoneTowns(campaign: ZoneCampaign, offerAreas: readonly str
   const codes = (departments ?? []).filter((department) => named.has(communeKey(department.nom))).map((department) => department.code)
   const towns = await Promise.all(codes.map(listTowns))
 
-  const known = new Set(places.map(communeKey))
-  const added = towns.flatMap((names) => names ?? []).filter((town) => !known.has(communeKey(town)))
-  return { names: [...places, ...new Set(added)], complete: departments !== null && towns.every((names) => names !== null) }
+  const listed = towns.flatMap((names) => names ?? [])
+  return {
+    names: distinctPlaces([...places, ...listed]),
+    cities: distinctPlaces([...targetCommunes(campaign.communes), ...listed]),
+    complete: departments !== null && towns.every((names) => names !== null),
+  }
+}
+
+/** Each place once, under its first spelling. */
+function distinctPlaces(names: readonly string[]): string[] {
+  const seen = new Map<string, string>()
+  for (const name of names) if (!seen.has(communeKey(name))) seen.set(communeKey(name), name)
+  return [...seen.values()]
 }
 
 interface Department {

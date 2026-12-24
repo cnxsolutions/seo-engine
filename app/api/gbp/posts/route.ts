@@ -239,8 +239,7 @@ export async function GET(req: NextRequest) {
  * modele — jamais par le modele, qui n'a aucun moyen de savoir ce que la fiche a
  * deja dit.
  *
- * Synchrone, comme POST /api/generate et pour la meme raison : outil
- * mono-operateur, l'humain vient de cliquer et regarde.
+ * Synchrone : outil mono-operateur, l'humain vient de cliquer et regarde.
  *
  * LES REFUS EXPLICITES, ET AUCUN N'EST UNE EXCEPTION. Deux sont decides ici, sur
  * des colonnes, parce qu'ils meritent un code HTTP qui leur soit propre : campagne

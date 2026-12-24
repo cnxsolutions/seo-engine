@@ -8,7 +8,7 @@ import cron from 'node-cron'
 import { createServiceClient } from '@/lib/supabase'
 import { generateSeoPage, type GeneratedSeoPage, type PageTypeGenerateOptions } from '@/lib/ai/page-types'
 import { reviseMissingSections } from '@/lib/ai/section-revision'
-import { createGeneration, getPlanItemBrief, listDueCampaigns, listPendingPublishGenerations, updateCampaignSchedule, updateGeneration } from '@/lib/db'
+import { createGeneration, getPlanItemBrief, listPendingPublishGenerations, updateCampaign, updateGeneration } from '@/lib/db'
 import { loadSiteInventory, nearestExistingEntries } from '@/lib/existing/inventory'
 import { runGbpPostNow } from '@/lib/gbp/posts/run'
 import {
@@ -40,7 +40,7 @@ import {
 } from '@/lib/pipeline'
 import { isRegenerable } from '@/lib/pipeline/regeneration'
 import { KEPT_REASON_LABELS, replaceTakenSubject, subjectTakenBeforeWriting, type ReplacementOutcome } from '@/lib/planning/replacement'
-import { SUBJECT_TAKEN_CODES, subjectTakenCodes, type TakenSubject } from '@/lib/planning/replacement-subject'
+import { SUBJECT_TAKEN_CODES, subjectTakenCodes, takenSubjectReason, type TakenSubject } from '@/lib/planning/replacement-subject'
 import { planTargetedRevision } from '@/lib/pipeline/targeted-revision'
 import { publishPage } from '@/lib/publishing/publish'
 import type { PublishOutcome } from '@/lib/publishing/outcome'
@@ -59,7 +59,6 @@ import { purgeProspects } from '@/lib/leads/tracking'
 import {
   claimEditorialSlot,
   claimGenerationForPublishing,
-  computeNextRunAt,
   failEditorialSlot,
   getGenerationOutcomes,
   listDueEditorialSlots,
@@ -103,7 +102,7 @@ interface JobConfig {
 }
 
 const JOB_CONFIGS: Record<string, JobConfig> = {
-  // The editorial and campaign timeouts are generous on purpose: giving up on a
+  // The editorial timeout is generous on purpose: giving up on a
   // live generation is precisely what used to produce duplicates.
   //
   // 15 minutes, because one run is now up to THREE generations. Since
@@ -115,7 +114,6 @@ const JOB_CONFIGS: Record<string, JobConfig> = {
   // STALE_GENERATING_MINUTES below must stay above this figure.
   editorial: { maxAttempts: 3, timeoutMs: 900000, concurrency: 2 },
   publish: { maxAttempts: 1, timeoutMs: 60000, concurrency: 3 },
-  campaign: { maxAttempts: 1, timeoutMs: 900000, concurrency: 1 },
   gscSync: { maxAttempts: 1, timeoutMs: 300000, concurrency: 1 },
   gbpSync: { maxAttempts: 1, timeoutMs: 300000, concurrency: 1 },
 }
@@ -133,7 +131,6 @@ const JOB_CONFIGS: Record<string, JobConfig> = {
 // like "there was nothing left to do".
 
 const MAX_CATCHUP_SLOTS_PER_RUN = 10
-const MAX_CAMPAIGNS_PER_RUN = 10
 
 /** Mirrors the LIMIT inside listPendingPublishGenerations (lib/db.ts). */
 const PUBLISH_PAGE_SIZE = 10
@@ -245,7 +242,6 @@ export function initScheduler(): void {
       await Promise.allSettled([
         runDueEditorialSlots(),
         publishPendingGenerations(),
-        runDueCampaigns(),
         checkCycleCompletion(),
       ])
     })
@@ -888,7 +884,6 @@ async function tryReplaceSubject(
         campaignId: campaign.id,
         abandoned: taken.keyword,
         pages: taken.pages,
-        source: outcome.source,
       })
     } else {
       log('WARN', 'editorial_slot', `Slot ${slot.id} : sujet garde — ${KEPT_REASON_LABELS[outcome.reason]}`, {
@@ -905,6 +900,43 @@ async function tryReplaceSubject(
     }, error instanceof Error ? error : new Error(String(error)))
     return null
   }
+}
+
+/**
+ * What becomes of a slot whose subject is taken, before anything was written.
+ *
+ * Replaced, it already carries its new subject for the next tick. Without
+ * another validated subject the day is skipped (PLAN-4): a page on a subject
+ * the site already covers is never written to fill a day. A breakdown is not a
+ * decision: the slot goes back to the pool while it has attempts left.
+ */
+async function settleTakenSlot(
+  slot: EditorialSlot,
+  campaign: Campaign,
+  taken: TakenSubject,
+  outcome: ReplacementOutcome | null,
+  attempt: number,
+  config: JobConfig
+): Promise<void> {
+  const brokeDown = outcome === null || (outcome.kind === 'kept' && outcome.reason === 'NO_BRIEF')
+  const why = outcome?.kind === 'kept' ? KEPT_REASON_LABELS[outcome.reason] : 'le remplacement du sujet a échoué'
+  const message = outcome?.kind === 'replaced' ? outcome.note : `${takenSubjectReason(taken)} Aucune page écrite : ${why}.`
+  const retried = brokeDown && attempt < config.maxAttempts
+
+  if (retried) await releaseEditorialSlot(slot.id, message).catch(() => null)
+  else if (brokeDown) await failEditorialSlot(slot.id, message).catch(() => null)
+  else if (outcome.kind === 'kept' && outcome.reason !== 'SLOT_MOVED') {
+    await updateEditorialSlot(slot.id, { status: 'skipped', error_message: message }).catch(() => null)
+  }
+
+  await logJobExecution({
+    job_type: 'editorial_slot',
+    job_id: slot.id,
+    campaign_id: campaign.id,
+    status: brokeDown ? 'failed' : 'skipped',
+    error_message: message,
+    duration_ms: 0,
+  })
 }
 
 /**
@@ -954,14 +986,10 @@ async function processEditorialSlot(slot: EditorialSlot, config: JobConfig): Pro
   // `target_keyword` est nullable depuis la migration 019 : un creneau
   // 'gbp_post' n'en porte aucun. Ce chemin ne traite QUE des pages — la
   // reclamation d'un creneau de post passe par lib/gbp/posts/run.ts — donc la
-  // nullabilite se traduit ici en absence plutot qu'en `null` : `RunOverride`
-  // sait deja se passer d'un mot-cle, il ne sait pas lire un `null`. Le
+  // nullabilite se traduit ici en absence plutot qu'en `null`. Le
   // `page_type` du creneau n'est plus lu (M2, TYP-1) : un ancien creneau
   // « comparatif » s'ecrit comme une page.
-  const override = {
-    targetKeyword: slot.target_keyword ?? undefined,
-    targetCity: slot.target_city,
-  }
+  const target = { targetKeyword: slot.target_keyword ?? '', targetCity: slot.target_city }
 
   const planBrief = await getPlanItemBrief(campaign.id, slot.plan_item_id, campaign.current_cycle_id).catch(() => null)
 
@@ -987,45 +1015,31 @@ async function processEditorialSlot(slot: EditorialSlot, config: JobConfig): Pro
     return
   }
 
-  // ─── Le sujet est-il deja pris ? (L13) ─────────────────────────────────
+  // ─── Le sujet est-il deja pris ? (L13, R4) ─────────────────────────────
   //
   // Une lecture de l'inventaire, avant d'ouvrir la moindre generation : des
   // pages ont pu paraitre depuis le plan, souvent celles du meme cycle. Un
-  // sujet deja couvert change ici de sujet au lieu de payer trois generations
-  // refusees. Sans requete libre, la page s'ecrit quand meme : le controle
-  // apres redaction juge la page reelle, et la fiche de recherche qu'il aura
-  // lue offre d'autres requetes.
+  // sujet deja couvert cede ici sa place au sujet valide suivant au lieu de
+  // payer trois generations refusees. Seule la demande d'un client s'ecrit
+  // quand meme : le controle apres redaction juge la page reelle.
   //
-  // L'inventaire lu ici est celui que la redaction reprend (RunOverride) :
+  // L'inventaire lu ici est celui que la redaction reprend (PageRun) :
   // loadSiteInventory ne jette jamais, un site illisible revient aveugle.
   const inventory = campaign.site_id ? await loadSiteInventory(campaign.site_id) : undefined
   if (planBrief && inventory) {
     const taken = subjectTakenBeforeWriting(campaign, planBrief, inventory, slot.generation_id ?? null)
     if (taken) {
       const outcome = await tryReplaceSubject(campaign, slot, planBrief, taken, 'generating', slot.generation_id ?? null)
-      if (outcome?.kind === 'replaced') {
-        await logJobExecution({
-          job_type: 'editorial_slot',
-          job_id: slot.id,
-          campaign_id: campaign.id,
-          status: 'skipped',
-          error_message: outcome.note,
-          duration_ms: 0,
-        })
+      if (outcome?.kind !== 'kept' || outcome.reason !== 'CLIENT_REQUEST') {
+        await settleTakenSlot(slot, campaign, taken, outcome, attempt, config)
         return
       }
-      log('WARN', 'editorial_slot', `Slot ${slot.id} : sujet deja couvert, aucun remplacement — la page s'ecrit quand meme`, {
-        campaignId: campaign.id,
-        keyword: taken.keyword,
-        pages: taken.pages,
-        reason: outcome?.kind === 'kept' ? KEPT_REASON_LABELS[outcome.reason] : 'remplacement impossible',
-      })
     }
   }
 
   let generationId: string
   try {
-    generationId = await openGeneration(campaign, override)
+    generationId = await openGeneration(campaign, slot.target_city)
     // Linked immediately, not at the end: the reaper needs this pointer to tell
     // an abandoned run that produced nothing from one that already published.
     await updateEditorialSlot(slot.id, { generation_id: generationId })
@@ -1042,7 +1056,7 @@ async function processEditorialSlot(slot: EditorialSlot, config: JobConfig): Pro
 
   try {
     const result = await withTimeout(
-      runCampaignNow(campaign, { ...override, planBrief: planBrief || undefined, generationId, inventory }),
+      runCampaignNow(campaign, { ...target, planBrief: planBrief || undefined, generationId, inventory }),
       config.timeoutMs,
       'editorial_slot'
     )
@@ -1715,64 +1729,21 @@ async function publishGeneration(gen: PendingPublishGeneration, config: JobConfi
   })
 }
 
-// ─── Campaign Job ────────────────────────────────────────────────────────────────
-
-async function runDueCampaigns(): Promise<void> {
-  const config = JOB_CONFIGS.campaign
-  const allCampaigns = await listDueCampaigns()
-
-  log('INFO', 'campaign', `Found ${allCampaigns.length} due campaigns`)
-
-  // Oldest due date first, so a backlog drains in the order it accumulated.
-  const campaigns = [...allCampaigns]
-    .sort((a, b) => (a.next_run_at || '').localeCompare(b.next_run_at || ''))
-    .slice(0, MAX_CAMPAIGNS_PER_RUN)
-
-  if (allCampaigns.length > campaigns.length) {
-    log('WARN', 'campaign', `Catch-up capped: ${campaigns.length}/${allCampaigns.length} campaigns this run`, {
-      deferredToNextTick: allCampaigns.length - campaigns.length,
-      cap: MAX_CAMPAIGNS_PER_RUN,
-    })
-  }
-
-  // Kept sequential — campaign concurrency is 1 by configuration — but each
-  // campaign is isolated. A failed run used to throw its way out of this loop
-  // and skip every campaign queued behind the failing one: one broken site
-  // silently froze all the others.
-  //
-  // One attempt per tick, like the editorial slots and for the same reason: a
-  // generation cannot be cancelled, so an in-tick retry races the attempt it was
-  // meant to replace. A failed run leaves `next_run_at` untouched, so the
-  // campaign simply stays due and is picked up again at the next tick.
-  for (const campaign of campaigns) {
-    try {
-      await runWithConcurrencyControl(`campaign_${campaign.id}`, async () => {
-        const generationId = await openGeneration(campaign)
-        await withTimeout(runCampaignNow(campaign, { generationId }), config.timeoutMs, `campaign_${campaign.id}`)
-      })
-    } catch (error) {
-      log('ERROR', 'campaign', `Campaign ${campaign.id} failed — remaining campaigns unaffected, retried next tick`, {
-        campaignId: campaign.id,
-      }, error instanceof Error ? error : new Error(String(error)))
-    }
-  }
-}
-
 // ─── Main Campaign Runner ───────────────────────────────────────────────────────
 
-interface RunOverride {
-  targetKeyword?: string
+/** What one page is about. Every page comes from a slot of the calendar (R1): nothing here is guessed. */
+interface PageRun {
+  targetKeyword: string
   targetCity?: string
   planBrief?: PlanItemBrief
   /**
-   * Write into this `generations` row instead of creating one.
+   * The `generations` row to write into.
    *
    * The scheduler opens the row itself, before starting the run: it needs the id
    * to link the slot even when the run never returns, and it must be the one
-   * deciding how many rows a slot may create. Left out, this function creates its
-   * own row — the manual "run now" path.
+   * deciding how many rows a slot may create.
    */
-  generationId?: string
+  generationId: string
   /**
    * The site as the scheduler just read it, to check the slot's subject before
    * opening the row (L13). Handed down so the run does not read it twice.
@@ -1787,9 +1758,9 @@ interface RunOverride {
  * department, never « Aube ». Every run writes a page (M2, TYP-1): the type a
  * slot or a campaign still carries is history, not an instruction.
  */
-function resolveRunTarget(campaign: Campaign, override?: RunOverride): { city: string; pageType: PageType } {
+function resolveRunTarget(campaign: Campaign, targetCity: string | undefined): { city: string; pageType: PageType } {
   return {
-    city: resolveTargetCity(campaign, override?.targetCity),
+    city: resolveTargetCity(campaign, targetCity),
     pageType: NEW_PAGE_TYPE,
   }
 }
@@ -1801,8 +1772,8 @@ function resolveRunTarget(campaign: Campaign, override?: RunOverride): { city: s
  * can be linked to it immediately, and a run that dies mid-flight still leaves a
  * traceable row instead of a new one on every attempt.
  */
-async function openGeneration(campaign: Campaign, override?: RunOverride): Promise<string> {
-  const { city, pageType } = resolveRunTarget(campaign, override)
+async function openGeneration(campaign: Campaign, targetCity: string | undefined): Promise<string> {
+  const { city, pageType } = resolveRunTarget(campaign, targetCity)
 
   const generation = await createGeneration({
     campaign_id: campaign.id,
@@ -1890,15 +1861,10 @@ function withAttemptCount(reasons: readonly string[], attempts: number): string[
 
 /**
  * What a refusal says about the SUBJECT, when it says it is taken (L13): the
- * planned keyword, the identity codes, the pages that hold it, and the
- * research sheet already read — the first place to look for another query.
- * Undefined for a refusal about how the page was written.
+ * planned keyword, the identity codes and the pages that hold it. Undefined for
+ * a refusal about how the page was written.
  */
-function takenSubjectOf(
-  keyword: string,
-  report: Pick<PipelineReport, 'reasons' | 'duplicateVerdict'>,
-  research: SearchResearch
-): TakenSubject | undefined {
+function takenSubjectOf(keyword: string, report: Pick<PipelineReport, 'reasons' | 'duplicateVerdict'>): TakenSubject | undefined {
   const codes = subjectTakenCodes(report.reasons)
   if (codes.length === 0) return undefined
 
@@ -1907,16 +1873,7 @@ function takenSubjectOf(
     .map((match) => match.entryPath)
     .filter(Boolean)
 
-  return {
-    keyword,
-    codes,
-    pages: [...new Set(pages)],
-    research: {
-      relatedSearches: research.relatedSearches,
-      suggestions: research.suggestions,
-      questions: research.questions.map((question) => question.text),
-    },
-  }
+  return { keyword, codes, pages: [...new Set(pages)] }
 }
 
 /**
@@ -1954,12 +1911,7 @@ async function refuseBeforeGenerating(
     reason: message,
   })
 
-  // The schedule still advances: this run happened, it decided, and leaving the
-  // campaign due would replay the same refusal on the next tick.
-  await updateCampaignSchedule(campaign.id, {
-    last_run_at: new Date().toISOString(),
-    next_run_at: computeNextRunAt(campaign) || undefined,
-  }).catch(() => null)
+  await updateCampaign(campaign.id, { last_run_at: new Date().toISOString() }).catch(() => null)
 
   await logJobExecution({
     job_type: 'campaign',
@@ -1975,9 +1927,9 @@ async function refuseBeforeGenerating(
 
 export async function runCampaignNow(
   campaign: Campaign,
-  override?: RunOverride
+  run: PageRun
 ): Promise<RunCampaignResult> {
-  const { city, pageType } = resolveRunTarget(campaign, override)
+  const { city, pageType } = resolveRunTarget(campaign, run.targetCity)
   const startTime = Date.now()
 
   // ONE read of what the site already carries, before anything is spent.
@@ -1986,27 +1938,18 @@ export async function runCampaignNow(
   // generation over the wire to extract three arrays of strings. It never
   // throws: an unreadable site comes back blind, and a blind inventory still
   // generates — it just says so, and pays for a probe below.
-  const inventory: SiteInventory = override?.inventory ?? (campaign.site_id
+  const inventory: SiteInventory = run.inventory ?? (campaign.site_id
     ? await loadSiteInventory(campaign.site_id)
     : blindInventory('', 'jamais-analyse'))
 
-  // The scheduler opens the row itself (see openGeneration); only the manual
-  // "run now" path arrives here without one.
-  const generationId = override?.generationId ?? (await createGeneration({
-    campaign_id: campaign.id,
-    site_id: campaign.site_id,
-    city,
-    page_type: pageType,
-    status: 'generating',
-    ai_model: campaign.ai_model,
-  })).id
+  const { generationId } = run
 
   /** Set once the page is in the row: from there on, a failure must not give the address back. */
   let contentStored = false
 
   try {
-    const mainKeyword = override?.planBrief?.target_keyword
-      || override?.targetKeyword
+    const mainKeyword = run.planBrief?.target_keyword
+      || run.targetKeyword
       || `${campaign.business_type} ${city}`
 
     // ─── The address, decided BEFORE the first token ──────────────────────
@@ -2022,9 +1965,9 @@ export async function runCampaignNow(
       generationId,
       city,
       slugInput: {
-        proposed: override?.planBrief?.proposed_slug,
+        proposed: run.planBrief?.proposed_slug,
         focusKeyword: mainKeyword,
-        title: override?.planBrief?.proposed_title,
+        title: run.planBrief?.proposed_title,
         city,
         businessType: campaign.business_type,
       },
@@ -2036,7 +1979,7 @@ export async function runCampaignNow(
       // Never the search intent: « informationnelle » is a label of the brief,
       // not a word anyone types, and it gave /informationnelle-demoussage-… (30/11).
       disambiguators: [
-        override?.planBrief?.required_entities?.[0] ?? '',
+        run.planBrief?.required_entities?.[0] ?? '',
         campaign.business_type,
       ].filter(Boolean),
     })
@@ -2136,8 +2079,8 @@ export async function runCampaignNow(
       department,
       businessType: campaign.business_type,
       businessName: campaign.business_name,
-      keywords: override?.targetKeyword
-        ? [override.targetKeyword, ...campaign.keywords]
+      keywords: run.targetKeyword
+        ? [run.targetKeyword, ...campaign.keywords]
         : campaign.keywords,
       siteUrl: campaign.site?.url || '',
       targetLength: campaign.target_length,
@@ -2151,7 +2094,7 @@ export async function runCampaignNow(
       // planner, not by the runner, and it never reaches the generator without
       // a human having asked for it.
       action: { kind: 'create' },
-      planBrief: override?.planBrief,
+      planBrief: run.planBrief,
       googleContext,
       // Without these two the RAG context is never built: generateSeoPage gates
       // the whole retrieval step on `siteId` being present. Omitting them here
@@ -2203,7 +2146,7 @@ export async function runCampaignNow(
       siteId: campaign.site_id,
       siteUrl: campaign.site?.url || '',
       campaign,
-      planBrief: override?.planBrief,
+      planBrief: run.planBrief,
       city,
       // Whether a phone number and a street address may appear at all: without
       // a profile, the generator was told to write none, and the audit holds it
@@ -2445,12 +2388,7 @@ export async function runCampaignNow(
         return null
       })
 
-      // The schedule still advances: this run happened and was paid for, and a
-      // campaign left due would generate the same page again on the next tick.
-      await updateCampaignSchedule(campaign.id, {
-        last_run_at: new Date().toISOString(),
-        next_run_at: computeNextRunAt(campaign) || undefined,
-      }).catch(() => null)
+      await updateCampaign(campaign.id, { last_run_at: new Date().toISOString() }).catch(() => null)
 
       await logJobExecution({
         job_type: 'campaign',
@@ -2467,7 +2405,7 @@ export async function runCampaignNow(
         rejected: {
           reasons,
           status: outcome?.status ?? 'rejected',
-          subjectTaken: takenSubjectOf(mainKeyword, report, searchResearch),
+          subjectTaken: takenSubjectOf(mainKeyword, report),
         },
       }
     }
@@ -2559,8 +2497,6 @@ export async function runCampaignNow(
     // The status is only rewritten when this run owns the row: the content write
     // above already left it in `generated`, and overwriting a status held by
     // whoever won the publishing claim would release their claim mid-push.
-    const nextRunAt = computeNextRunAt(campaign)
-
     try {
       // Only when nothing wrote the row already. `publishPage` owns the status,
       // the publication date and the indexing whenever it ran; rewriting them
@@ -2573,10 +2509,7 @@ export async function runCampaignNow(
         })
       }
 
-      await updateCampaignSchedule(campaign.id, {
-        last_run_at: new Date().toISOString(),
-        next_run_at: nextRunAt || undefined,
-      })
+      await updateCampaign(campaign.id, { last_run_at: new Date().toISOString() })
     } catch (bookkeepingError) {
       log('ERROR', 'campaign', 'Page produced but its status could not be recorded', {
         generationId,
@@ -2694,9 +2627,6 @@ export async function triggerJob(jobName: string, options?: Record<string, unkno
       break
     case 'publish':
       await publishPendingGenerations()
-      break
-    case 'campaigns':
-      await runDueCampaigns()
       break
     case 'gsc':
       await syncAllGsc()

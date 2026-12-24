@@ -11,8 +11,10 @@ import type { Client } from 'pg'
 import { createHash, randomUUID } from 'node:crypto'
 import { getCampaignByIdSafe } from '@/lib/db'
 import type { PlacementDeps } from '@/lib/keyword-requests/placement'
-import { loadPlanningKnowledge, normalizeBriefs } from '@/lib/planning/brief-plan'
-import type { Campaign, PlanItemBrief } from '@/lib/types'
+import { loadSiteInventory } from '@/lib/existing/inventory'
+import { plannableSubjects } from '@/lib/keywords/campaign-store'
+import { briefItem } from '@/lib/planning/planning.fixture'
+import { townsOf } from '@/src/core/domain/keywords/towns'
 
 export function seedId(seed: string): string {
   const hex = createHash('md5').update(seed).digest('hex')
@@ -106,10 +108,11 @@ export async function request(
   stamp: string,
   campaign: string,
   keyword: string,
-  options: { status?: string; reasonCode?: string; desiredBy?: string | null } = {},
+  /** `exact`: the keyword as it is, to meet a search of the plan. Its campaign is enough to delete it. */
+  options: { status?: string; reasonCode?: string; desiredBy?: string | null; exact?: boolean } = {},
 ): Promise<TestRequest> {
   const id = randomUUID()
-  const text = `${keyword} ${stamp}`
+  const text = options.exact ? keyword : `${keyword} ${stamp}`
   await db.query(
     `insert into public.keyword_requests (id, client_id, site_id, campaign_id, keyword, keyword_normalized, status, reason_code, desired_by)
      values ($1, $2, $3, $4, $5, $5, $6, $7, $8)`,
@@ -118,26 +121,34 @@ export async function request(
   return { id, campaign_id: campaign, keyword: text, city: null, desired_by: options.desiredBy ?? null }
 }
 
-/** The real planner guards, the model stood in for by `raw` (what it would have answered). */
-export function placementDeps(raw: Partial<PlanItemBrief> = {}, during?: () => Promise<void>): PlacementDeps & { written: number } {
-  const stub = {
+/**
+ * The request judged for real — the campaign's subjects, the site's own pages,
+ * the cycle's — with only what leaves the machine stood in for: the model that
+ * writes the brief, the referential of the towns.
+ */
+export function placementDeps(during?: () => Promise<void>): PlacementDeps & { written: number } {
+  const towns = ['Troyes', 'Sainte-Savine']
+  const stub: PlacementDeps & { written: number } = {
     written: 0,
-    loadCampaign: (id: string) => getCampaignByIdSafe(id) as Promise<Campaign | null>,
-    loadKnowledge: (campaign: Campaign) => loadPlanningKnowledge({ campaign, gscSignals: null, serpEvidence: [], searchSuggestions: [], clientRequests: [] }),
-    async writeBrief(knowledge: Parameters<PlacementDeps['writeBrief']>[0], subject: Parameters<PlacementDeps['writeBrief']>[1]) {
+    loadCampaign: getCampaignByIdSafe,
+    loadKnowledge: async (campaign) => {
+      const inventory = await loadSiteInventory(MARTIN)
+      return {
+        campaign, inventory, stats: null, towns: townsOf(towns), cities: towns, offer: null,
+        takenPaths: new Set(inventory.takenPaths), takenKeywords: [],
+      }
+    },
+    loadQueue: (campaignId) => plannableSubjects(campaignId, { atCycleStart: false }),
+    async writeBrief(_knowledge, page) {
       stub.written++
       await during?.()
-      return normalizeBriefs({
-        subjects: [subject],
-        rawItems: [raw],
-        campaign: knowledge.campaign,
-        takenPaths: knowledge.takenPaths,
-        inventory: knowledge.inventory,
-        signals: knowledge.signals,
-        existingKeywords: knowledge.existingKeywords,
-        // Une demande porte son propre mot-cle : aucune autre recherche n'est exigee (TYP-7).
-        realQueries: [],
-      })[0]
+      return briefItem(page.keyword, {
+        id: randomUUID(),
+        scheduled_date: page.day,
+        target_city: page.city,
+        client_request_id: page.requestId,
+        ...(page.subject ? { subject_id: page.subject.id } : {}),
+      })
     },
     now: () => new Date(),
   }

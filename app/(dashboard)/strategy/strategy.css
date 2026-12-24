@@ -54,95 +54,6 @@
   gap: var(--space-1);
 }
 
-/* ── La provenance d'un plan : ce qui a réellement été mesuré ── */
-
-.provenance--measured { --provenance-color: var(--status-good); }
-.provenance--partial { --provenance-color: var(--status-warning); }
-.provenance--blind { --provenance-color: var(--status-critical); }
-.provenance--unknown { --provenance-color: var(--ink-faint); }
-
-.inset.provenance {
-  display: grid;
-  gap: var(--space-3);
-  border-left: 3px solid var(--provenance-color);
-}
-
-.provenance__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.provenance__icon {
-  color: var(--provenance-color);
-}
-
-.provenance__title {
-  font-size: var(--fs-sm);
-}
-
-.provenance__sources {
-  display: grid;
-  gap: var(--space-3);
-  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-}
-
-.source-block__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-1);
-}
-
-.source-block__title {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-
-.meta.source-block__list {
-  margin: 0;
-  padding-left: 1.1rem;
-}
-
-.source-block__item {
-  margin-bottom: var(--space-1);
-}
-
-/* La requête citée, entre guillemets, au-dessus du gris de la ligne. */
-.query-quote {
-  color: var(--ink-primary);
-}
-
-.conflicts__title {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  margin-bottom: var(--space-1);
-}
-
-.conflicts__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--space-2);
-}
-
-.meta.conflicts__note {
-  margin: var(--space-2) 0 0;
-}
-
-.conflict__line {
-  font-size: var(--fs-sm);
-  color: var(--ink-secondary);
-  line-height: var(--lh-snug);
-}
-
-.meta.conflict__losers {
-  margin: var(--space-1) 0 0;
-  padding-left: 1.1rem;
-}
-
 /* ── La source des SERP, en une ligne ── */
 
 .meta.serp-status {
@@ -303,21 +214,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-}
-
-.wizard-plan__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.meta.wizard-plan__lede {
-  margin: var(--space-1) 0 0;
-}
-
-.meta.wizard-plan__collisions {
-  color: var(--status-critical-text);
 }
 
 @media (max-width: 720px) {

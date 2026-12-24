@@ -15,13 +15,11 @@ import type { EditorialSlot } from '@/lib/types'
  *
  * `campaign_id` and `generation_id` are excluded for the same reason: they are
  * the links the reaper follows to decide whether a page was already published.
+ *
+ * Its keyword and its town are those of the subject it was planned on (M5b):
+ * another page is another subject, chosen in « Mots-clés ».
  */
-const EDITABLE_FIELDS = [
-  'scheduled_date',
-  'page_type',
-  'target_keyword',
-  'target_city',
-] as const satisfies readonly (keyof EditorialSlot)[]
+const EDITABLE_FIELDS = ['scheduled_date'] as const satisfies readonly (keyof EditorialSlot)[]
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {

@@ -1,17 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createCyclePlan, getActiveCyclePlan, getCampaignById, getCyclePlanById, getLatestCyclePlan, updateCyclePlan } from '@/lib/db'
-import { startCycle } from '@/lib/scheduler/cycle-manager'
-import { generateBriefPlanWithSignals } from '@/lib/planning/brief-plan'
+import { countQueue } from '@/lib/keywords/campaign-store'
+import { generateBriefPlan, type BriefPlan } from '@/lib/planning/brief-plan'
+import { planTotals, startCycle } from '@/lib/scheduler/cycle-manager'
+import { planItemActionKind } from '@/lib/scheduler/editorial'
+import type { PlanItemBrief } from '@/lib/types'
+
+/**
+ * /api/campaigns/<id>/plan — the cycle plan of a campaign.
+ *
+ *   GET     { plan, queue }   the plan, and how many subjects wait behind it
+ *   POST    { plan, days }    writes a draft from the validated subjects (M5).
+ *                             `days`: how many the calendar had to fill.
+ *   PATCH   { action }        'confirm' starts the cycle, 'reject' drops the draft
+ */
+
+/** Why there is no plan, in the words of the « Stratégie » tab. */
+const NO_PLAN: Readonly<Record<Exclude<BriefPlan['kind'], 'planned'>, string>> = {
+  no_day: 'Aucun jour de publication dans ce cycle : choisissez une autre fréquence, ou un cycle plus long.',
+  no_subject: 'Aucun sujet validé n’attend sa page : choisissez-en dans « Mots-clés », ou relancez la recherche.',
+}
 
 export async function GET(_req: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await context.params
-    const plan = await getActiveCyclePlan(id)
-    if (!plan) {
-      const latest = await getLatestCyclePlan(id)
-      return NextResponse.json({ plan: latest })
-    }
-    return NextResponse.json({ plan })
+    const [plan, queue] = await Promise.all([
+      getActiveCyclePlan(id).then((active) => active ?? getLatestCyclePlan(id)),
+      countQueue(id),
+    ])
+    return NextResponse.json({ plan, queue })
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Erreur' }, { status: 500 })
   }
@@ -28,59 +45,45 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
       return NextResponse.json({ error: 'Campagne introuvable' }, { status: 404 })
     }
 
-    // Planning is the slowest interactive action in the product — reading the
-    // SERP and crawling competitors takes a minute or more — and it used to run
-    // in complete silence. A spinner with no trace is indistinguishable from a
-    // hang, so each phase announces itself.
     const startedAt = Date.now()
-    console.log(
-      `\n[plan] ─── ${campaign.name} — cycle de ${cycleDays} jours ───\n` +
-        `[plan] modele=${campaign.ai_model} mots-cles=${campaign.keywords.length} communes=${campaign.communes.length}`
-    )
+    console.log(`[plan] campagne ${id} : cycle de ${cycleDays} jours demande`)
 
-    // The proofs travel with the plan: until 2026-11-08 only the plan did, and
-    // the Stratégie tab said « origine des mesures inconnue » under every plan
-    // it had just built — even one built on SERP really read.
-    const { items: planItems, serpEvidence, signals, suggestions } = await generateBriefPlanWithSignals({
-      campaign,
-      cycleDays,
-    })
-
-    if (planItems.length === 0) {
-      console.warn(`[plan] aucun creneau produit — frequence "manual" ou cycle trop court ?`)
-      return NextResponse.json({ error: 'Impossible de generer un plan (frequence manuelle?)' }, { status: 422 })
+    const written = await generateBriefPlan({ campaign, cycleDays })
+    if (written.kind !== 'planned') {
+      console.warn(`[plan] campagne ${id} : aucun plan (${written.kind})`)
+      return NextResponse.json({ error: NO_PLAN[written.kind] }, { status: 422 })
     }
 
-    const totalWords = planItems.reduce((sum, item) => sum + item.estimated_word_count, 0)
+    const { items, days } = written
     const latest = await getLatestCyclePlan(id)
-    const cycleNumber = latest ? latest.cycle_number + 1 : 1
-
     const plan = await createCyclePlan({
       campaign_id: id,
-      cycle_number: cycleNumber,
+      cycle_number: latest ? latest.cycle_number + 1 : 1,
       status: 'draft',
       cycle_duration_days: cycleDays,
-      plan_data: planItems,
-      total_pages: planItems.length,
-      total_estimated_words: totalWords,
+      plan_data: items,
+      ...planTotals(items),
     })
 
     console.log(
-      `[plan] ✓ cycle ${cycleNumber} — ${planItems.length} pages, ~${totalWords.toLocaleString('fr-FR')} mots, ` +
-        `${((Date.now() - startedAt) / 1000).toFixed(1)}s\n`
+      `[plan] ✓ campagne ${id}, cycle ${plan.cycle_number} : ${items.length} page(s) pour ${days} jour(s), ` +
+        `${((Date.now() - startedAt) / 1000).toFixed(1)}s`
     )
-
-    return NextResponse.json({ plan, serpEvidence, signals, suggestions })
+    return NextResponse.json({ plan, days })
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Erreur' }, { status: 500 })
   }
 }
 
+/** A draft written before M5 plans pages nobody chose: neither a subject nor a client asked for them. */
+function plansUnchosenPage(items: readonly PlanItemBrief[]): boolean {
+  return items.some((item) => planItemActionKind(item) === 'create' && !item.subject_id && !item.client_request_id)
+}
+
 export async function PATCH(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await context.params
-    const body = await req.json()
-    const { action, plan_id, plan_data } = body
+    const { action, plan_id } = await req.json()
 
     const campaign = await getCampaignById(id)
     if (!campaign) {
@@ -96,24 +99,19 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     }
 
     if (action === 'confirm') {
-      const items = plan_data || plan.plan_data
-      await startCycle(campaign, plan, items)
+      if (plansUnchosenPage(plan.plan_data)) {
+        return NextResponse.json(
+          { error: 'Ce plan date d’avant le choix des sujets : régénérez-le, il partira des sujets validés.' },
+          { status: 409 }
+        )
+      }
+      await startCycle(campaign, plan, plan.plan_data)
       return NextResponse.json({ success: true, message: 'Cycle demarré' })
     }
 
     if (action === 'reject') {
       await updateCyclePlan(plan.id, { status: 'cancelled' })
       return NextResponse.json({ success: true, message: 'Plan annulé' })
-    }
-
-    if (action === 'update' && plan_data) {
-      const totalWords = plan_data.reduce((sum: number, item: { estimated_word_count: number }) => sum + item.estimated_word_count, 0)
-      await updateCyclePlan(plan.id, {
-        plan_data,
-        total_pages: plan_data.length,
-        total_estimated_words: totalWords,
-      })
-      return NextResponse.json({ success: true, plan: { ...plan, plan_data } })
     }
 
     return NextResponse.json({ error: 'Action inconnue' }, { status: 400 })

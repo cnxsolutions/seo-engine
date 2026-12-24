@@ -9,8 +9,8 @@
 //
 // Les requêtes « inattendues » — celles sur lesquelles Google montre une page
 // sans qu'elle les ait choisies — sont la moitié la plus utile : celles qu'aucune
-// page du site ne porte reviennent au planificateur comme sujets mesurés
-// (`emergingQueries`, section E du prompt).
+// page du site ne porte entrent dans la prochaine recherche de mots-clés
+// (lib/keywords/candidates.ts), qui en fait des sujets à valider.
 //
 // Composant serveur : la lecture se fait avec la clé de service, rien ne
 // traverse vers le client.
@@ -276,7 +276,7 @@ function pageName(url: string): string {
   return shortenUrl(url)
 }
 
-/** Ce que le planificateur fera de la requête — la règle de selectEmergingQueries, dite en clair. */
+/** Ce que devient la requête, dit en clair. */
 function fateOf(query: UnexpectedQuery): string {
   const page = query.heldBy ? pageName(query.heldBy.url) : 'une autre page du site'
   switch (query.fate) {
@@ -289,6 +289,6 @@ function fateOf(query: UnexpectedQuery): string {
     case 'rare':
       return `À surveiller : moins de ${EMERGING_MIN_IMPRESSIONS} impressions, pas encore une demande.`
     case 'candidate':
-      return 'Proposée comme sujet d’une page neuve aux prochains plans, si elle relève de l’activité de la campagne.'
+      return 'Reprise par la prochaine recherche de mots-clés, si elle relève de l’activité de la campagne.'
   }
 }

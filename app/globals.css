@@ -1237,8 +1237,6 @@ textarea.input {
 /* Le verdict d'une adresse : une couleur ET un mot, jamais la couleur seule. */
 .verdict--good     { color: var(--status-good-text); }
 .verdict--info     { color: var(--accent-text); }
-.verdict--warning  { color: var(--status-warning-text); }
-.verdict--critical { color: var(--status-critical-text); }
 .verdict--muted    { color: var(--ink-muted); }
 
 /* Collé en haut pendant que la liste défile : le brief ouvert reste sous les
@@ -1277,14 +1275,6 @@ textarea.input {
   padding-left: 1.25rem;
   display: grid;
   gap: var(--space-1);
-}
-
-.plan-brief-detail__actions {
-  display: grid;
-  gap: var(--space-2);
-  justify-items: start;
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--line);
 }
 
 /* Sur un téléphone, la date et le « Ouvrir › » mangeraient la moitié de la

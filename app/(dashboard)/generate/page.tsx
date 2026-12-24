@@ -4,8 +4,7 @@ import { SitePicker } from '../SitePicker'
 export const dynamic = 'force-dynamic'
 
 /**
- * Le flux de génération et le lancement manuel vivent dans chaque site, sous
- * l'onglet « Publication », canal « Génération ». Cette adresse n'est plus
+ * Le flux de génération vit dans chaque site, sous l'onglet « Publication », canal « Génération ». Cette adresse n'est plus
  * qu'un sélecteur de site — voir ../SitePicker.tsx.
  */
 export default async function GeneratePicker({
@@ -20,7 +19,7 @@ export default async function GeneratePicker({
       tabQuery={{ canal: 'generation' }}
       title="Génération"
       icon={Wand2}
-      description="Ce que le moteur a produit — y compris ce qu’il a refusé — et le lancement manuel se trouvent dans la page de chaque site, onglet Publication."
+      description="Ce que le moteur a produit, y compris ce qu’il a refusé, se trouve dans la page de chaque site, onglet Publication."
     />
   )
 }

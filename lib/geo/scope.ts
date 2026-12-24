@@ -57,6 +57,11 @@ export function campaignDepartment(campaign: ScopedCampaign): string {
   return isNationalCampaign(campaign) ? '' : (campaign.department ?? '').trim()
 }
 
+/** The communes of a campaign and its department: what is taken out of a keyword to read its subject. */
+export function campaignCityNames(campaign: ScopedCampaign): string[] {
+  return [...new Set([...targetCommunes(campaign.communes), campaignDepartment(campaign)].filter(Boolean))]
+}
+
 /**
  * The town a page targets: `''` on a national campaign, whatever the slot,
  * the brief or the model says.

@@ -122,14 +122,13 @@ export interface TrackedPage {
 }
 
 /**
- * What the planner will do with an unexpected query — the rule of
- * `selectEmergingQueries`, applied here so that the screen and the plan agree.
+ * What becomes of an unexpected query.
  *
  *   carried    a page of the site ranks 20 or better on it: reinforce, never double
  *   disputed   several pages of the site already compete on it (cannibalized)
  *   covered    another page of the site claims it (keyword, title or address)
  *   rare       under EMERGING_MIN_IMPRESSIONS: one person's search, not a demand
- *   candidate  proposed to the next plans as the subject of a new page
+ *   candidate  no page answers it: the next keyword research takes it (lib/keywords/candidates.ts)
  */
 export type UnexpectedFate = 'carried' | 'disputed' | 'covered' | 'rare' | 'candidate'
 
@@ -282,7 +281,7 @@ export function siteQueryContext(rows: readonly GscRawRow[], generations: readon
   }
 }
 
-/** The unexpected queries of every page, merged by query, each with what the planner will make of it. */
+/** The unexpected queries of every page, merged by query, each with what becomes of it. */
 export function collectUnexpected(pages: readonly TrackedPage[], site?: SiteQueryContext): UnexpectedQuery[] {
   const byQuery = new Map<string, Omit<UnexpectedQuery, 'fate' | 'heldBy'>>()
 

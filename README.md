@@ -33,12 +33,15 @@ Le cycle complet, du site connecte a la page en ligne :
    d'application) ou Next.js (depot GitHub + jeton). Optionnellement, brancher
    Google Search Console et Google Business Profile pour nourrir la redaction de
    donnees reelles.
-2. **Creer une campagne.** Metier, zone geographique, mots-cles, types de pages,
-   longueur cible, modele IA, recurrence, publication automatique ou brouillon.
-3. **Generer un plan de briefs.** Le moteur analyse le site existant, evite les
-   doublons, et produit une liste de briefs — un par page a ecrire.
-4. **Derouler un calendrier editorial.** Chaque brief recoit une date, un type de
-   page, un mot-cle et une commune.
+2. **Creer une campagne.** Metier, zone geographique, mots-cles de depart,
+   longueur cible, modele IA, recurrence, publication automatique ou brouillon ;
+   puis remplir et valider sa fiche offre.
+3. **Chercher et choisir les sujets.** Le moteur demande au planificateur de
+   mots-cles de Google ce que les gens cherchent, range les recherches en
+   sujets et leur donne un score ; l'operateur valide ceux qui meritent une page.
+4. **Derouler un calendrier editorial.** Chaque jour de publication prend le
+   meilleur sujet valide que le site ne traite pas encore ; un brief est redige
+   pour chacun. Sans sujet valide, rien n'est planifie.
 5. **Le jour J, generer.** Le planificateur repere les creneaux echus, construit
    un contexte (taxonomies du site, concurrents, donnees Google, recherche
    vectorielle sur le contenu existant), et fait rediger l'IA en respectant le
@@ -102,7 +105,7 @@ Next.js et n'est pas a configurer) :
 
 | Variable | Statut | Sans elle |
 |---|---|---|
-| `OPENAI_API_KEY` | **obligatoire** | `/api/generate` repond 500 ; les embeddings du magasin vectoriel echouent, donc tout le RAG |
+| `OPENAI_API_KEY` | **obligatoire** | aucune page ne s'ecrit sans relais Claude ; les embeddings du magasin vectoriel echouent, donc tout le RAG |
 | `NEXT_PUBLIC_SUPABASE_URL` | **obligatoire** | chaque appel base leve « NEXT_PUBLIC_SUPABASE_URL is required. » — tableau de bord, API et cron sont morts |
 | `SUPABASE_SERVICE_ROLE_KEY` | **obligatoire** | idem : plus aucune lecture ni ecriture |
 | `ANTHROPIC_API_KEY` | obligatoire si un modele `claude-*` est utilise | les campagnes en `claude-*` passent en `failed` ; celles en `gpt-*` continuent |
@@ -417,15 +420,19 @@ sont exposes par aucune route HTTP : ils disparaissent a chaque redemarrage.
       │  ou Next.js (depot GitHub + jeton)
       ▼
   Campagne                    table `campaigns`
-      │  metier, communes, mots-cles, types de pages, longueur,
+      │  metier, communes, mots-cles de depart, longueur,
       │  modele IA, recurrence, publication auto ou brouillon
       ▼
-  Plan de briefs              tables `analysis_runs`, `cycle_plans`
-      │  crawl du site + analyse concurrentielle → un brief par page,
-      │  deduplique contre les slugs et mots-cles deja utilises
+  Sujets                      tables `keyword_researches`, `keyword_subjects`
+      │  ce que les gens cherchent, range en pages possibles (volume, score) ;
+      │  l'operateur valide (/strategy/<id>/mots-cles)
+      ▼
+  Plan de briefs              table `cycle_plans`
+      │  les meilleurs sujets valides, moins ceux qu'une page du site porte
+      │  deja → un brief par page (lib/planning/brief-plan.ts)
       ▼
   Calendrier editorial        table `editorial_calendar`
-      │  un creneau par brief : date, type de page, mot-cle, commune
+      │  un creneau par brief : date, sujet, mot-cle, commune
       ▼
   ── Jour J ─────────────────── cron toutes les 15 min ──────────────
       │
@@ -461,7 +468,8 @@ sont exposes par aucune route HTTP : ils disparaissent a chaque redemarrage.
 
 Le cycle est renouvelable : `cycle-manager.ts` detecte la fin d'un cycle,
 recrawle le site pour tenir compte des pages fraichement publiees, et regenere
-un plan pour le cycle suivant.
+un plan pour le cycle suivant. Sans sujet valide ni demande de client, le cycle
+termine reste en place : le suivant commence au premier sujet valide.
 
 ### Les repertoires qui comptent
 
