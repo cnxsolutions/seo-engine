@@ -41,7 +41,7 @@ import { townsOf } from '@/src/core/domain/keywords/towns'
 import type { OfferProfileFields } from '@/src/core/domain/offer/profile'
 import { supabaseCampaignResearchStore, type CampaignResearch, type CampaignResearchStore, type ResearchRun } from './campaign-store'
 import { collectCandidates, siteQueries, tradeTest } from './candidates'
-import { buildGroupingPrompt, readGrouping } from './grouping'
+import { sortByIntent } from './grouping'
 import { countPendingRuns, readKeywordMetrics } from './store'
 import { buildSubjects } from './subjects'
 
@@ -83,7 +83,7 @@ export function defaultCampaignResearchDeps(): CampaignResearchDeps {
       return new Map((await readKeywordMetrics(normalized)).map((row) => [row.keywordNormalized, row]))
     },
     pendingRuns: countPendingRuns,
-    // 300 numbers and their groups: about 3 000 tokens. Room for a model that reasons before it answers.
+    // 60 searches and their verdicts, or the groups of the ones kept: 3 000 tokens at most. Room for a model that reasons first.
     ask: ({ systemPrompt, userPrompt }) =>
       generateJson({ systemPrompt, userPrompt, model: DEFAULT_PLANNING_MODEL, maxTokens: 8_000, temperature: 0.2, standIn: true }),
     now: () => new Date(),
@@ -255,11 +255,11 @@ async function build(research: CampaignResearch, runs: readonly ResearchRun[], d
   })
   if (selection.kept.length === 0) throw new ResearchError('Aucun mot-clé assez recherché : ajoutez des mots-clés à la campagne, puis relancez.')
 
-  const prompt = buildGroupingPrompt(
+  const grouping = await sortByIntent(
     { businessName: campaign.business_name, businessType: campaign.business_type, offer, places: namedPlaces(campaign, offer.areas) },
-    selection.kept
+    selection.kept,
+    async (prompt) => parseAiJsonObject(await deps.ask(prompt), 'tri des mots-cles')
   )
-  const grouping = readGrouping(parseAiJsonObject(await deps.ask(prompt), 'regroupement des mots-cles'), selection.kept)
   const payload = buildSubjects(selection, grouping, { towns, local, decided, inventory, stats, brand: campaign.business_name })
 
   await store.note(research.id, researchNote({ asked: research.run_ids.length, done: done.length, measured, inventory, zone }))
