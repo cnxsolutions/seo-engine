@@ -389,7 +389,10 @@ campagnes.
 - **Demander une recherche** : l'ecran « Mots-cles » de la campagne
   (`/strategy/<id>/mots-cles`), qui choisit les graines, attend les passages
   puis range les mots-cles en sujets, au plus tard cinq minutes apres le
-  dernier. Pour lire de simples volumes, sans campagne :
+  dernier. Ensuite elle se refait seule : chaque jour a 10 h 50, l'application
+  remet en file la plus ancienne recherche de plus de 30 jours, une campagne
+  active par jour au plus. Desactiver la campagne l'arrete. Pour lire de
+  simples volumes, sans campagne :
 
   ```bash
   curl -s https://seo.cnx-solutions.fr/api/keyword-research \

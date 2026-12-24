@@ -17,6 +17,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { CalendarClock, Compass, ExternalLink, FileText, PlugZap } from 'lucide-react'
+import { TONE_BADGE } from '@/components/tone-badge'
 import { EmptyState, formatDayLong } from '@/components/ui'
 import { EMERGING_MIN_IMPRESSIONS } from '@/lib/google/performance'
 import type { QueryKind } from '@/lib/google/query-match'
@@ -30,14 +31,6 @@ import {
 import { Panel, SourceNote } from '@/app/(dashboard)/dashboard/ui-bits'
 import { formatCount, formatPercent, formatPosition, shortenUrl } from '@/app/(dashboard)/dashboard/viz'
 import './performances.css'
-
-export const BADGE: Record<TrackingTone, string> = {
-  good: 'badge badge-success',
-  info: 'badge badge-info',
-  warning: 'badge badge-warning',
-  critical: 'badge badge-danger',
-  muted: 'badge badge-muted',
-}
 
 const KIND_LABEL: Record<QueryKind, string> = {
   target: 'mot-clé visé',
@@ -118,7 +111,7 @@ function VerdictSummary({ pages }: { pages: readonly TrackedPage[] }) {
   return (
     <div className="tracking-verdicts">
       {[...counts.values()].map((entry) => (
-        <span key={entry.label} className={BADGE[entry.tone]}>
+        <span key={entry.label} className={TONE_BADGE[entry.tone]}>
           {entry.count} · {entry.label}
         </span>
       ))}
@@ -146,7 +139,7 @@ function PageCard({ page }: { page: TrackedPage }) {
             {page.focusKeyword && <> · visée : « {page.focusKeyword} »</>}
           </p>
         </div>
-        <span className={`${BADGE[interpretation.tone]} verdict-badge`}>{interpretation.label}</span>
+        <span className={`${TONE_BADGE[interpretation.tone]} verdict-badge`}>{interpretation.label}</span>
       </header>
 
       <div className="panel__body tracking-card__body">

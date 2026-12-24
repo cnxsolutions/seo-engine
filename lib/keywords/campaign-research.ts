@@ -3,7 +3,7 @@
 // SEO Engine - Orchestration. docs/cadrage-mots-cles.md § 2, steps 2 to 4.
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// Two moments, days apart when the queue is long:
+// Two moments, days apart when the queue is long, and a third one a month later:
 //
 //   startCampaignResearch   the operator asks. The seeds are chosen, the ones a
 //                           recent search already answers are read back from it,
@@ -12,6 +12,8 @@
 //   buildReadyResearches    every few minutes. A research whose searches have
 //                           all answered is turned into subjects: rules, one
 //                           model call, coverage, score, one transaction.
+//   refreshOldestResearch   every day. A research of more than a month is asked
+//                           again, so that the calendar reads fresh volumes.
 //
 // Nothing is written on the site and nothing is planned here: a subject waits
 // for the operator (decision 4). The offer sheet must be validated: it is what
@@ -32,7 +34,7 @@ import { queryTokens } from '@/lib/google/query-match'
 import { readValidatedOffer } from '@/lib/offer/repository'
 import { fetchSuggestionsFor, relevantSuggestions } from '@/lib/serp/suggest'
 import type { SiteInventory } from '@/src/core/domain/existing/inventory'
-import { MAX_PENDING_RUNS, type KeywordMetrics } from '@/src/core/domain/keywords/planner'
+import { KEYWORD_METRICS_TTL_DAYS, MAX_PENDING_RUNS, type KeywordMetrics } from '@/src/core/domain/keywords/planner'
 import { candidateDemand, familyKey, preselect } from '@/src/core/domain/keywords/selection'
 import { planRuns, researchSeeds, type ResearchSeed } from '@/src/core/domain/keywords/seeds'
 import { townsOf } from '@/src/core/domain/keywords/towns'
@@ -135,6 +137,25 @@ function tradeWords(campaign: SafeCampaign, offer: OfferProfileFields): Set<stri
   const words = [...campaign.keywords, campaign.business_type ?? ''].flatMap(queryTokens)
   const services = offer.services.flatMap((service) => queryTokens(service.name)).filter((word) => word.length > 2)
   return new Set([...words, ...services].filter((word) => !cities.has(word)))
+}
+
+// ─── Asking again, a month later (MES-3) ─────────────────────────────────────
+
+/**
+ * The active campaign whose research is the oldest, when it is more than a
+ * month old: one a day at most, so that the passes of a day stay free for an
+ * operator who asks. The first research is always theirs; the decisions they
+ * took are kept (keyword_store_research, 044).
+ */
+export async function refreshOldestResearch(deps = defaultCampaignResearchDeps()): Promise<string | null> {
+  const before = new Date(deps.now().getTime() - KEYWORD_METRICS_TTL_DAYS * 86_400_000)
+  for (const campaignId of await deps.store.campaignsToRefresh(before)) {
+    const outcome = await startCampaignResearch(campaignId, deps)
+    if (outcome.kind === 'started') return campaignId
+    console.warn(`[mots-cles] relecture mensuelle de la campagne ${campaignId} non lancée : ${outcome.kind}`)
+    if (outcome.kind === 'queue_full') return null
+  }
+  return null
 }
 
 // ─── Building ────────────────────────────────────────────────────────────────

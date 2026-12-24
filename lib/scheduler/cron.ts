@@ -28,7 +28,8 @@ import { getValidatedOffer } from '@/lib/offer/repository'
 import { syncAllGbp, syncAllGsc } from '@/lib/google/sync'
 import { checkAllSitesIndexing } from '@/lib/indexing/check'
 import { requestIndexingForAllSites } from '@/lib/indexing/request'
-import { buildReadyResearches } from '@/lib/keywords/campaign-research'
+import { indexerFromEnv } from '@/lib/indexing/requester'
+import { buildReadyResearches, refreshOldestResearch } from '@/lib/keywords/campaign-research'
 import { processKeywordResearchQueue } from '@/lib/keywords/research-queue'
 import {
   countHtmlWords,
@@ -333,6 +334,17 @@ export function initScheduler(): void {
       })
     })
   }
+
+  // Volumes read again after a month - daily at 10:50, before the day's first pass (M6)
+  //
+  // Only puts searches in the queue above, for one campaign a day at most. Off
+  // with the indexer: nothing would ever empty that queue.
+  cron.schedule('50 10 * * *', async () => {
+    if (!indexerFromEnv()) return
+    await runWithConcurrencyControl('keywordRefresh', async () => {
+      await refreshOldestResearch()
+    })
+  })
 
   // The subjects of a campaign's keyword research - every 5 minutes (M4)
   //
@@ -2645,6 +2657,9 @@ export async function triggerJob(jobName: string, options?: Record<string, unkno
       break
     case 'keywordResearch':
       await processKeywordResearchQueue()
+      break
+    case 'keywordRefresh':
+      await refreshOldestResearch()
       break
     case 'keywordSubjects':
       await buildReadyResearches()

@@ -8,6 +8,7 @@
 // depends on THROWS: « another campaign holds nothing » must never be what an
 // unreadable table looks like (R3).
 
+import type { GscRawRow, PublishedGeneration } from '@/lib/google/performance'
 import { readPaged } from '@/lib/leads/paged'
 import { createServiceClient } from '@/lib/supabase'
 import { KEYWORD_METRICS_TTL_DAYS, PLANNER_LANGUAGE, PLANNER_ZONE, type Competition } from '@/src/core/domain/keywords/planner'
@@ -104,6 +105,8 @@ export interface CampaignResearchStore {
    * the queue, in order. Null when the campaign already has one under way.
    */
   startResearch(input: { campaignId: string; siteId: string; seeds: ResearchSeed[]; reuse: string[]; ask: string[][] }): Promise<string | null>
+  /** Active campaigns whose last research was asked before `before`, the oldest first. One never researched is not among them. */
+  campaignsToRefresh(before: Date): Promise<string[]>
   searchingResearches(): Promise<CampaignResearch[]>
   runsOf(ids: readonly string[]): Promise<ResearchRun[]>
   /** False when another pass took it. */
@@ -158,6 +161,24 @@ export const supabaseCampaignResearchStore: CampaignResearchStore = {
     if (error?.code === UNIQUE_VIOLATION) return null
     if (error) fail('création refusée', error.message)
     return data as string
+  },
+
+  async campaignsToRefresh(before) {
+    type Row = { id: string; researches: Array<{ requested_at: string }> }
+    const { data, error } = await createServiceClient()
+      .from('campaigns')
+      .select('id, researches:keyword_researches(requested_at)')
+      .eq('is_active', true)
+      .order('requested_at', { referencedTable: 'researches', ascending: false })
+      .limit(1, { referencedTable: 'researches' })
+      .order('id')
+      .limit(1000)
+      .overrideTypes<Row[], { merge: false }>()
+    if (error) fail('campagnes à relire illisibles', error.message)
+    return (data ?? [])
+      .flatMap(({ id, researches: [last] }) => (last && new Date(last.requested_at) < before ? [{ id, askedAt: last.requested_at }] : []))
+      .sort((a, b) => a.askedAt.localeCompare(b.askedAt))
+      .map(({ id }) => id)
   },
 
   async searchingResearches() {
@@ -474,4 +495,76 @@ export async function coverSubject(campaignId: string, subjectId: string, path: 
   })
   if (error) fail('sujet couvert non enregistré', error.message)
   return data === true
+}
+
+// ─── What the subjects brought (M6, migration 048) ───────────────────────────
+
+export type SubjectPage = PublishedGeneration & { subject_id: string }
+
+/** The pages written from this campaign's subjects and online, the latest first. */
+export async function publishedSubjectPages(campaignId: string, limit: number): Promise<SubjectPage[]> {
+  const { data, error } = await createServiceClient()
+    .from('generations')
+    .select('id, subject_id, title, focus_keyword, published_url, published_at, updated_at')
+    .eq('campaign_id', campaignId)
+    .eq('status', 'published')
+    .not('subject_id', 'is', null)
+    .not('published_url', 'is', null)
+    .order('published_at', { ascending: false, nullsFirst: false })
+    .order('id')
+    .limit(limit)
+  if (error) fail('pages publiées illisibles', error.message)
+  return (data ?? []) as SubjectPage[]
+}
+
+/** Sixty pages, half a year, a few searches a day each: a bound, not a page. */
+const MAX_SEARCH_ROWS = 50_000
+
+/** What Search Console reported on each of these pages since it went online. */
+export async function searchesOfPages(generationIds: readonly string[]): Promise<Map<string, GscRawRow[]>> {
+  const byPage = new Map<string, GscRawRow[]>()
+  if (generationIds.length === 0) return byPage
+  const rows = await readPaged<GscRawRow & { generation_id: string }>(MAX_SEARCH_ROWS, 'mesures des pages', (from, to) =>
+    createServiceClient()
+      .from('engine_page_searches')
+      .select('generation_id, date, page_url, query, clicks, impressions, position')
+      .in('generation_id', [...generationIds])
+      .order('id')
+      .range(from, to)
+  )
+  for (const row of rows) {
+    const known = byPage.get(row.generation_id)
+    if (known) known.push(row)
+    else byPage.set(row.generation_id, [row])
+  }
+  return byPage
+}
+
+/** The pages of one method: born from a validated subject, or not. */
+export interface MethodFigures {
+  written: number
+  published: number
+  refused: number
+  failed: number
+  /** Online for thirty days of data at least; the three below are read on those thirty days. */
+  measured: number
+  shown: number
+  impressions: number
+  clicks: number
+}
+
+export interface MethodReport {
+  before: MethodFigures
+  after: MethodFigures
+}
+
+/** MES-4: every page the engine wrote, all sites together, before and since the validated subjects. */
+export async function readMethodReport(): Promise<MethodReport> {
+  const { data, error } = await createServiceClient().rpc('page_method_report')
+  if (error) fail('avant / après illisible', error.message)
+  const rows = (data ?? []) as Array<MethodFigures & { from_subject: boolean }>
+  const before = rows.find((row) => !row.from_subject)
+  const after = rows.find((row) => row.from_subject)
+  if (!before || !after) fail('avant / après illisible', 'lignes manquantes')
+  return { before, after }
 }
