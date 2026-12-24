@@ -48,7 +48,7 @@ const page = (status: string, url: string | null) =>
 async function write(subjectId: string, pageId: string): Promise<string> {
   const slot = await one(
     `insert into public.editorial_calendar (campaign_id, scheduled_date, page_type, target_keyword, status, subject_id)
-     values ($1, '2026-09-01', 'page', $2, 'generating', $3) returning id`,
+     values ($1, '2026-09-01', 'child', $2, 'generating', $3) returning id`,
     [campaign, STAMP, subjectId],
   )
   await db.query('update public.editorial_calendar set generation_id = $2 where id = $1', [slot, pageId])
