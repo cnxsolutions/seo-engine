@@ -9,6 +9,7 @@ import { MAX_PENDING_RUNS, normalizeKeyword, type KeywordMetrics } from '@/src/c
 import type { OfferProfileFields } from '@/src/core/domain/offer/profile'
 import { buildReadyResearches, refreshOldestResearch, startCampaignResearch, type CampaignResearchDeps } from './campaign-research'
 import type { CampaignResearch, CampaignResearchStore, ResearchRun } from './campaign-store'
+import type { Prompt } from './grouping'
 import type { ResearchPayload } from './subjects'
 
 const NOW = new Date('2026-12-23T12:00:00Z')
@@ -41,7 +42,9 @@ function harness(options: {
   asked?: string[]
   completeZone?: boolean
   metrics?: KeywordMetrics[]
-  answer?: string | Error
+  /** What the model says of every search; it keeps them all, one page each, by default. */
+  verdict?: string
+  modelError?: Error
   claimed?: boolean
   suggestions?: string[]
 } = {}) {
@@ -76,9 +79,14 @@ function harness(options: {
     suggestions: vi.fn(async () => options.suggestions ?? []),
     metrics: vi.fn(async () => new Map(known.map((row) => [normalizeKeyword(row.keyword), row]))),
     pendingRuns: vi.fn(async () => options.pending ?? 0),
-    ask: vi.fn(async () => {
-      if (options.answer instanceof Error) throw options.answer
-      return options.answer ?? '{"groups":[{"k":[1],"intent":"local","parent":null},{"k":[2],"intent":"local","parent":null}],"discarded":{}}'
+    ask: vi.fn(async ({ userPrompt }: Prompt) => {
+      if (options.modelError) throw options.modelError
+      const searches = [...userPrompt.matchAll(/^- (.+) \((?:sans mesure|au moins|\d).*\)$/gm)].map(([, search]) => search)
+      return JSON.stringify(
+        userPrompt.includes('"verdicts"')
+          ? { verdicts: searches.map((search) => [search, options.verdict ?? 'garde']) }
+          : { groups: searches.map((search) => ({ k: [search], intent: 'local', parent: null })) }
+      )
     }),
     now: () => NOW,
   } satisfies CampaignResearchDeps
@@ -223,7 +231,7 @@ describe('buildReadyResearches', () => {
   })
 
   it('keeps the list of what was set aside when nothing else is left', async () => {
-    const { deps, saved } = harness({ answer: '{"groups":[],"discarded":{"hors-offre":[1,2]}}' })
+    const { deps, saved } = harness({ verdict: 'hors-offre' })
     expect((await buildReadyResearches(deps)).built).toEqual(['r1'])
     expect(saved[0]).toMatchObject({ subjects: [], summary: { discarded: { 'hors-offre': 2 } } })
   })
@@ -235,7 +243,7 @@ describe('buildReadyResearches', () => {
   })
 
   it('keeps the detail of an unexpected failure in the server’s log', async () => {
-    const { deps, store, saved } = harness({ answer: new Error('401 invalid x-api-key') })
+    const { deps, store, saved } = harness({ modelError: new Error('401 invalid x-api-key') })
     await buildReadyResearches(deps)
     expect(saved).toEqual([])
     expect(store.failResearch).toHaveBeenCalledWith('r1', expect.not.stringContaining('401'))

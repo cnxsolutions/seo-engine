@@ -341,9 +341,13 @@ reglages du planificateur Google Ads sont au § 8.6 de `docs/deploiement.md`.
   passage est la ressource rare, une graine deja demandee depuis moins de 30
   jours est relue) ; toutes les 5 min, la tache `keywordSubjects` range en
   sujets celles dont tous les passages ont repondu.
-- **Le modele juge, le code tient la forme** : il recoit des recherches
-  numerotees et repond par numeros (`grouping.ts`) ; villes, fusions, mot-cle
-  principal, couverture et score sont du code pur, teste (`subjects.ts`).
+- **Le modele juge, le code tient la forme** : il repond a deux questions
+  separees (`grouping.ts`), d'abord chaque recherche seule, gardee ou ecartee,
+  par paquets de 60, puis le regroupement de celles qui restent. Il repond par
+  le **texte** de la recherche, jamais par un numero : un petit modele se
+  decale dans ses numeros, et un texte inconnu s'ignore. Villes, fusions,
+  mot-cle principal, couverture et score sont du code pur, teste
+  (`subjects.ts`).
 - **Un volume inconnu n'est pas zero**, et les impressions Search Console sont
   un plancher : elles prouvent une demande, jamais son absence.
 - **Les decisions passent par les fonctions SQL** de la migration 044
