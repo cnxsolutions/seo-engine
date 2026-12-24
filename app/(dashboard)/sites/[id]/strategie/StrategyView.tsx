@@ -546,7 +546,7 @@ function PlanBody({
 
   const briefs = (
     <>
-      <PlanLede groups={groups} hasVerdicts={hasVerdicts} />
+      <PlanLede groups={groups} hasVerdicts={hasVerdicts} paused={!campaign.is_active} />
 
       {/* UNE SEULE LISTE, datée, où chaque ligne porte son verdict — nouvelle
           page ou sujet écarté. Les comptes vivent dans la ligne de résumé, et ce
@@ -715,7 +715,7 @@ function groupByAction(items: PlanPreviewItem[]): PlanGroups {
  * Sur un plan relu depuis la base sans aucun verdict, on ne dit rien de plus :
  * un « 0 écarté » y serait une mesure jamais faite.
  */
-function PlanLede({ groups, hasVerdicts }: { groups: PlanGroups; hasVerdicts: boolean }) {
+function PlanLede({ groups, hasVerdicts, paused }: { groups: PlanGroups; hasVerdicts: boolean; paused: boolean }) {
   if (!hasVerdicts) {
     return (
       <p className="meta">
@@ -733,7 +733,7 @@ function PlanLede({ groups, hasVerdicts }: { groups: PlanGroups; hasVerdicts: bo
         : `${groups.legacyRefresh.length} lignes de cet ancien plan prévoyaient la mise à jour de pages existantes : le moteur ne met plus à jour les pages, elles ne seront pas produites.`,
     )
   }
-  if (groups.skip.length === 0) {
+  if (groups.skip.length === 0 && !paused) {
     lines.push('Aucun sujet écarté : les créneaux de ce cycle produiront tous une page.')
   }
   if (lines.length === 0) return null
