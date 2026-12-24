@@ -11,7 +11,9 @@
 // What stays here is what is true ACROSS sites:
 //   · the sites themselves, each with its state and a way into its section;
 //   · what the engine manufactured on all of them (the Production figures,
-//     unchanged: our own rows, never a Google number).
+//     unchanged: our own rows, never a Google number);
+//   · whether writing from validated subjects does better than before (M6): the
+//     method changed for every site at once, so it is judged on all of them.
 //
 // Old links keep resolving: `?tab=performance` goes to the /analytics site
 // picker, `?site=<id>` to that site's Performances tab.
@@ -29,6 +31,7 @@ import {
 } from '@/app/api/dashboard/metrics'
 import { EmptyState, PageHeader } from '@/components/ui'
 import { DashboardFilters } from './DashboardFilters'
+import { MethodReport, MethodReportLoading } from './MethodReport'
 import { ProductionTab } from './ProductionTab'
 import './dashboard.css'
 
@@ -85,6 +88,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </Suspense>
 
           <ProductionTab metrics={await getProductionMetrics(null, days)} scopeLabel={`tous les sites (${sites.length})`} />
+
+          <div className="dashboard-grid dashboard-grid--spaced">
+            <Suspense fallback={<MethodReportLoading />}>
+              <MethodReport />
+            </Suspense>
+          </div>
         </>
       )}
     </div>

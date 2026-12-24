@@ -32,7 +32,7 @@ describe('subjectFacts', () => {
 describe('views', () => {
   it('sorts a subject by what is left to do with it', () => {
     expect(['proposed', 'validated', 'planned', 'published', 'covered', 'discarded'].map((status) => viewOf({ status } as StoredSubject)))
-      .toEqual(['proposed', 'validated', 'validated', 'validated', 'covered', 'discarded'])
+      .toEqual(['proposed', 'validated', 'validated', 'published', 'covered', 'discarded'])
     expect(isDecidable({ status: 'planned' })).toBe(false)
     expect(isDecidable({ status: 'covered' })).toBe(false)
     expect(isDecidable({ status: 'discarded' })).toBe(true)

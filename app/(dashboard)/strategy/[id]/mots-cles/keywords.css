@@ -22,6 +22,10 @@
   max-width: 68ch;
 }
 
+.meta.campaign-keywords__lede:has(+ .subject-list) {
+  margin-bottom: var(--space-4);
+}
+
 .meta.campaign-keywords__empty {
   padding: var(--space-6) 0;
 }
@@ -99,6 +103,24 @@
   margin: var(--space-2) 0;
   padding-left: var(--space-4);
   overflow-wrap: anywhere;
+}
+
+.subject-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--line);
+}
+
+/* Three months side by side must hold on a phone. */
+.subject-result .data-table :is(th, td) {
+  padding-inline: var(--space-2);
+}
+
+.subject-result__running {
+  display: block;
+  font-weight: 400;
 }
 
 .merge-choices {

@@ -29,7 +29,6 @@ import {
   getGscCoverage,
   normalizePageUrl,
   publicationDate,
-  DEFAULT_MEASUREMENT_WINDOW_DAYS,
   STRIKING_DISTANCE_MAX_POSITION,
   STRIKING_DISTANCE_MIN_POSITION,
   type GscRawRow,
@@ -50,6 +49,16 @@ export const TOO_EARLY_DAYS = 7
 /** Within four weeks, a deep position is Google testing the page, not a verdict. */
 export const SETTLING_DAYS = 28
 
+/**
+ * Two months of data without one impression: once the page is indexed, its
+ * keyword is the problem (MES-2). Sooner, Google may still be discovering it.
+ */
+export const KEYWORD_REVIEW_DAYS = 60
+
+/** A page is read again at 30, 60 and 90 days (MES-1). */
+export const MONTH_DAYS = 30
+export const FOLLOWED_MONTHS = 3
+
 /** The trend compares the last seven days of data to the seven before. */
 export const TREND_DAYS = 7
 
@@ -57,8 +66,8 @@ export const TREND_DAYS = 7
 
 export type TrackingVerdict =
   | 'too_early'          // under a week of data, nothing shown yet
-  | 'unseen'             // a week to a month of data, never shown: indexing?
-  | 'no_demand'          // a month of data, never shown: nobody searches this
+  | 'unseen'             // a week to two months of data, never shown: indexing?
+  | 'keyword_review'     // two months of data, never shown: the wrong keyword
   | 'brand_only'         // shown only to people typing the site's name
   | 'climbing'           // shown deep, but the page is young
   | 'buried'             // shown deep, and no longer young
@@ -82,6 +91,11 @@ export interface TrackingPeriod {
   clicks: number
   /** Excluding brand queries; null when the page was not shown on any other. */
   position: number | null
+}
+
+/** One of the first months of a page's life; `upcoming` until Search Console reports on its first day. */
+export interface TrackingMonth extends TrackingPeriod {
+  state: 'done' | 'running' | 'upcoming'
 }
 
 export interface TrackingInterpretation {
@@ -116,6 +130,8 @@ export interface TrackedPage {
   /** Null under two full trend windows of data. */
   recent: TrackingPeriod | null
   previous: TrackingPeriod | null
+  /** The first FOLLOWED_MONTHS months, thirty days each, from the day of publication. */
+  months: TrackingMonth[]
   queries: TrackedQuery[]
   verdict: TrackingVerdict
   interpretation: TrackingInterpretation
@@ -378,6 +394,14 @@ export function trackPage(input: {
     targetPosition: weightedPosition(targetRows),
     recent: trend ? periodOf(nonBrandRows, rows, recentStart, lastDataDate) : null,
     previous: trend ? periodOf(nonBrandRows, rows, previousStart, shiftDay(recentStart, -1)) : null,
+    months: Array.from({ length: FOLLOWED_MONTHS }, (_, index) => {
+      const start = index * MONTH_DAYS
+      const from = shiftDay(publishedDay, start)
+      return {
+        ...periodOf(nonBrandRows, rows, from, shiftDay(from, MONTH_DAYS - 1)),
+        state: dataDays <= start ? 'upcoming' : dataDays < start + MONTH_DAYS ? 'running' : 'done',
+      }
+    }),
     queries: queries.slice(0, 15),
   }
 
@@ -403,8 +427,7 @@ export function trackingVerdictFor(page: {
 }): TrackingVerdict {
   if (page.impressions <= 0) {
     if (page.dataDays < TOO_EARLY_DAYS) return 'too_early'
-    if (page.dataDays < DEFAULT_MEASUREMENT_WINDOW_DAYS) return 'unseen'
-    return 'no_demand'
+    return page.dataDays < KEYWORD_REVIEW_DAYS ? 'unseen' : 'keyword_review'
   }
 
   const subjectImpressions = page.impressions - page.brandImpressions
@@ -478,14 +501,15 @@ export function interpret(
           'L’onglet Indexation dit si Google l’a indexée : le moteur la vérifie chaque nuit et renvoie le sitemap tant qu’elle n’a pas été explorée. ' +
           'Un lien depuis une page du site déjà visitée accélère sa découverte.',
       }
-    case 'no_demand':
+    case 'keyword_review':
       return {
         ...base,
-        label: 'Aucune demande',
+        label: 'Mot-clé à revoir',
         tone: 'critical',
         explanation: `Aucune impression en ${days}.`,
         action:
-          'Si l’onglet Indexation la dit indexée, personne ne cherche ce sujet sous cette forme : les prochains plans évitent ce sujet et ses variantes.',
+          'Vérifier d’abord dans l’onglet Indexation que Google l’a indexée. Si oui, son mot-clé ne lui amène personne : ' +
+          'choisir un autre sujet, pas une deuxième page sur celui-ci.',
       }
     case 'brand_only':
       return {
@@ -516,7 +540,7 @@ export function interpret(
     case 'striking_distance':
       return {
         ...base,
-        label: 'À portée de la première page',
+        label: 'À renforcer',
         tone: 'info',
         explanation: `Position moyenne ${position} : la page est entre la ${STRIKING_DISTANCE_MIN_POSITION}ᵉ et la ${STRIKING_DISTANCE_MAX_POSITION}ᵉ place.`,
         action:

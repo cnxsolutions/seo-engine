@@ -48,13 +48,13 @@ export function subjectFacts(subject: StoredSubject): string {
     .join(' · ')
 }
 
-export type SubjectView = 'proposed' | 'validated' | 'covered' | 'discarded'
+export type SubjectView = 'proposed' | 'validated' | 'published' | 'covered' | 'discarded'
 
 const VIEW_OF: Readonly<Record<SubjectStatus, SubjectView>> = {
   proposed: 'proposed',
   validated: 'validated',
   planned: 'validated',
-  published: 'validated',
+  published: 'published',
   covered: 'covered',
   discarded: 'discarded',
 }

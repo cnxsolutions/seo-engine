@@ -22,6 +22,7 @@ import { isDecidable, MAX_MERGED_SUBJECTS, researchState, viewOf, type SubjectVi
 import type { Campaign } from '@/lib/types'
 import { DiscardedKeywords } from './DiscardedKeywords'
 import { MergeDialog } from './MergeDialog'
+import { PublishedSubjects } from './PublishedSubjects'
 import { SubjectList } from './SubjectList'
 import '../../strategy.css'
 import './keywords.css'
@@ -34,6 +35,7 @@ const REFRESH_MS = 30_000
 const VIEWS: ReadonlyArray<{ id: SubjectView; label: string; empty: string }> = [
   { id: 'proposed', label: 'À décider', empty: 'Aucun sujet n’attend de décision.' },
   { id: 'validated', label: 'Validés', empty: 'Aucun sujet validé pour l’instant.' },
+  { id: 'published', label: 'Publiés', empty: 'Aucune page n’est encore en ligne depuis un sujet validé.' },
   { id: 'covered', label: 'Déjà traités', empty: 'Aucun sujet n’est déjà traité par une page du site.' },
   { id: 'discarded', label: 'Écartés', empty: 'Vous n’avez écarté aucun sujet.' },
 ]
@@ -212,7 +214,8 @@ export default function CampaignKeywordsPage() {
             <>
               <p className="meta campaign-keywords__lede">
                 Un sujet est une page. Validez ceux qui méritent la leur, écartez les autres, fusionnez ceux qui demandent la même
-                page. Le calendrier écrit les sujets validés, du meilleur score au moins bon.
+                page. Le calendrier écrit les sujets validés, du meilleur score au moins bon. Tant que la campagne est active,
+                les volumes sont relus chaque mois ; vos choix restent.
               </p>
               <Tabs
                 ariaLabel="Sujets par état"
@@ -229,9 +232,13 @@ export default function CampaignKeywordsPage() {
                   onDecide={decide}
                   onMerge={() => setMerging(true)}
                 />
-                {shown.length > 0
-                  ? <SubjectList subjects={shown} all={subjects} keywordsOf={keywordsOf} selected={selected} onSelect={setSelected} onDecide={decide} siteUrl={campaign.site?.url ?? null} locked={locked} />
-                  : <p className="meta campaign-keywords__empty">{VIEWS.find((item) => item.id === view)?.empty}</p>}
+                {view === 'published' && shown.length > 0 && campaign.site_id && (
+                  <PublishedSubjects campaignId={id} siteId={campaign.site_id} subjects={shown} />
+                )}
+                {view !== 'published' && shown.length > 0 && (
+                  <SubjectList subjects={shown} all={subjects} keywordsOf={keywordsOf} selected={selected} onSelect={setSelected} onDecide={decide} siteUrl={campaign.site?.url ?? null} locked={locked} />
+                )}
+                {shown.length === 0 && <p className="meta campaign-keywords__empty">{VIEWS.find((item) => item.id === view)?.empty}</p>}
                 {view === 'discarded' && <DiscardedKeywords key={board.built?.id} campaignId={id} counts={board.built?.summary.discarded ?? {}} />}
               </Tabs>
             </>

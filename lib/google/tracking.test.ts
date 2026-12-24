@@ -89,6 +89,27 @@ describe('trackPage', () => {
     )
   })
 
+  it('reads the first three months apart, the position without the brand', () => {
+    const page = trackPage({
+      generation: generation({ publishedAt: new Date('2026-09-01T08:00:00Z') }),
+      rows: [
+        row({ query: 'consultant seo troyes', date: '2026-09-01', impressions: 2, position: 60 }),
+        row({ query: 'consultant seo troyes', date: '2026-09-30', impressions: 2, position: 40 }),
+        row({ query: 'consultant seo troyes', date: '2026-10-01', impressions: 10, clicks: 1, position: 12 }),
+        row({ query: 'cnx solutions', date: '2026-10-02', impressions: 1, position: 1 }),
+      ],
+      lastDataDate: '2026-10-20',
+      now: new Date('2026-10-22T10:00:00Z'),
+      brands: BRANDS,
+    })
+
+    expect(page.months).toEqual([
+      { impressions: 4, clicks: 0, position: 50, state: 'done' },
+      { impressions: 11, clicks: 1, position: 12, state: 'running' },
+      { impressions: 0, clicks: 0, position: null, state: 'upcoming' },
+    ])
+  })
+
   it('says « aujourd’hui » for a page published today', () => {
     const page = track([], { publishedAt: new Date('2026-11-08T08:00:00Z') })
     expect(page.dataDays).toBe(0)
@@ -102,7 +123,11 @@ describe('trackingVerdictFor', () => {
   it('never calls a young page dead', () => {
     expect(trackingVerdictFor({ ...base, dataDays: 4 })).toBe('too_early')
     expect(trackingVerdictFor({ ...base, dataDays: 20 })).toBe('unseen')
-    expect(trackingVerdictFor({ ...base, dataDays: 30 })).toBe('no_demand')
+    expect(trackingVerdictFor({ ...base, dataDays: 59 })).toBe('unseen')
+  })
+
+  it('questions the keyword after sixty days without an impression', () => {
+    expect(trackingVerdictFor({ ...base, dataDays: 60 })).toBe('keyword_review')
   })
 
   it('separates a page shown only on the brand', () => {

@@ -54,11 +54,6 @@ export function SubjectList({ subjects, all, keywordsOf, selected, siteUrl, lock
   )
 }
 
-const STATUS_NOTES: Partial<Record<StoredSubject['status'], string>> = {
-  planned: 'Au plan',
-  published: 'Page publiée',
-}
-
 function SubjectRow({ subject, parent, variants, selected, siteUrl, locked, onToggle, onDecide }: {
   subject: StoredSubject
   parent: string | null
@@ -71,7 +66,6 @@ function SubjectRow({ subject, parent, variants, selected, siteUrl, locked, onTo
 }) {
   const { main_keyword: name, status } = subject
   const reasons = subject.score_parts.reasons ?? []
-  const note = STATUS_NOTES[status]
   const coveringPage = subject.covered_by && pageUrl(siteUrl, subject.covered_by)
   return (
     <li className="subject">
@@ -83,7 +77,7 @@ function SubjectRow({ subject, parent, variants, selected, siteUrl, locked, onTo
       <div className="subject__body">
         <h3 className="subject__name">
           {name}
-          {note && <span className="badge badge-info">{note}</span>}
+          {status === 'planned' && <span className="badge badge-info">Au plan</span>}
         </h3>
         <p className="meta">{subjectFacts(subject)}</p>
         {parent && <p className="meta">Dépend de « {parent} »</p>}

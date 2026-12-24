@@ -15,6 +15,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { ExternalLink, PlugZap, ScanSearch } from 'lucide-react'
+import { TONE_BADGE } from '@/components/tone-badge'
 import { EmptyState, Notice, SourceNote, TabNav, formatDayLong, shortenUrl } from '@/components/ui'
 import { getGoogleConnection } from '@/lib/google/client'
 import { describeIndexState, INDEX_GROUP_LABELS } from '@/lib/indexing/describe'
@@ -24,7 +25,6 @@ import { supabaseIndexRequestStore, type IndexRequestSession } from '@/lib/index
 import { INDEX_STATE_GROUPS, type IndexStateGroup } from '@/src/core/domain/indexing/status'
 import { CheckIndexingButton } from './CheckIndexingButton'
 import { ResumeIndexRequestsButton } from './ResumeIndexRequestsButton'
-import { BADGE } from './PublishedTracking'
 import './performances.css'
 
 const PAGE_SIZE = 50
@@ -198,7 +198,7 @@ function IndexRow({ row }: { row: PageIndexingRow }) {
           {shortenUrl(row.url)}
           <ExternalLink size={12} aria-hidden="true" className="external-mark" />
         </a>
-        <span className={`${BADGE[description.tone]} verdict-badge`}>{description.label}</span>
+        <span className={`${TONE_BADGE[description.tone]} verdict-badge`}>{description.label}</span>
       </div>
 
       {row.coverage_state && (

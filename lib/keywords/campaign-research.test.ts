@@ -7,7 +7,7 @@ import type { SafeCampaign } from '@/lib/db'
 import type { SiteInventory } from '@/src/core/domain/existing/inventory'
 import { MAX_PENDING_RUNS, normalizeKeyword, type KeywordMetrics } from '@/src/core/domain/keywords/planner'
 import type { OfferProfileFields } from '@/src/core/domain/offer/profile'
-import { buildReadyResearches, startCampaignResearch, type CampaignResearchDeps } from './campaign-research'
+import { buildReadyResearches, refreshOldestResearch, startCampaignResearch, type CampaignResearchDeps } from './campaign-research'
 import type { CampaignResearch, CampaignResearchStore, ResearchRun } from './campaign-store'
 import type { ResearchPayload } from './subjects'
 
@@ -50,6 +50,7 @@ function harness(options: {
     hasActiveResearch: vi.fn(async () => options.active ?? false),
     reusableRuns: vi.fn(async () => []),
     startResearch: vi.fn(async (): Promise<string | null> => 'r1'),
+    campaignsToRefresh: vi.fn(async (): Promise<string[]> => []),
     searchingResearches: vi.fn(async () => [{ ...research, run_ids: options.asked ?? (options.runs ?? [{ id: 'run-1' }]).map((run) => run.id) }]),
     runsOf: vi.fn(async () => options.runs ?? [{ id: 'run-1', status: 'done' as const, detail: null, keywords: ['couvreur epernay', 'bac acier couvreur'] }]),
     claimBuilding: vi.fn(async () => options.claimed ?? true),
@@ -123,6 +124,40 @@ describe('startCampaignResearch', () => {
   ] as const)('stops at %s, before queueing anything', async (kind, options) => {
     const { deps, store } = harness(options)
     expect(await startCampaignResearch('c1', deps)).toEqual({ kind })
+    expect(store.startResearch).not.toHaveBeenCalled()
+  })
+})
+
+describe('refreshOldestResearch', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  it('asks again for one campaign a day, on volumes of more than a month', async () => {
+    const { deps, store } = harness()
+    store.campaignsToRefresh.mockResolvedValue(['c1', 'c2'])
+    expect(await refreshOldestResearch(deps)).toBe('c1')
+    expect(store.campaignsToRefresh).toHaveBeenCalledWith(new Date('2026-11-23T12:00:00Z'))
+    expect(store.startResearch).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes on to the next campaign when one cannot be researched', async () => {
+    const { deps, store } = harness()
+    store.campaignsToRefresh.mockResolvedValue(['c1', 'c2'])
+    deps.offer.mockResolvedValueOnce(null)
+    expect(await refreshOldestResearch(deps)).toBe('c2')
+  })
+
+  it('stops at a full queue: tomorrow will do', async () => {
+    const { deps, store } = harness({ pending: MAX_PENDING_RUNS })
+    store.campaignsToRefresh.mockResolvedValue(['c1', 'c2'])
+    expect(await refreshOldestResearch(deps)).toBeNull()
+    expect(deps.campaign).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks nothing when every volume is recent', async () => {
+    const { deps, store } = harness()
+    expect(await refreshOldestResearch(deps)).toBeNull()
     expect(store.startResearch).not.toHaveBeenCalled()
   })
 })
