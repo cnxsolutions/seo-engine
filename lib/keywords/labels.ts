@@ -6,7 +6,7 @@
 import type { Competition } from '@/src/core/domain/keywords/planner'
 import type { SearchIntent } from '@/src/core/domain/keywords/score'
 import type { KeywordOrigin } from '@/src/core/domain/keywords/seeds'
-import type { KeywordBoard, StoredKeyword, StoredSubject, SubjectStatus } from './campaign-store'
+import type { CampaignKeywords, StoredKeyword, StoredSubject, SubjectStatus } from './campaign-store'
 
 export const INTENT_LABELS: Readonly<Record<SearchIntent, string>> = {
   transactional: 'Veut acheter ou faire faire',
@@ -89,7 +89,7 @@ export interface ResearchState {
 const PASSES = 'Google Ads est consulté trois fois par jour, vers 11 h 20, 15 h 20 et 19 h 20, une recherche à la fois pour toutes les campagnes.'
 
 /** Where the research stands, in words; null before the first one. */
-export function researchState({ research, searches }: Pick<KeywordBoard, 'research' | 'searches'>): ResearchState | null {
+export function researchState({ research, searches }: Pick<CampaignKeywords, 'research' | 'searches'>): ResearchState | null {
   if (!research) return null
   switch (research.status) {
     case 'searching':
@@ -110,4 +110,37 @@ export function researchState({ research, searches }: Pick<KeywordBoard, 'resear
       return { tone: 'good', running: false, title: `${number.format(subjects)} sujet${subjects > 1 ? 's' : ''} trouvé${subjects > 1 ? 's' : ''}`, body: counts || null }
     }
   }
+}
+
+export interface KeywordStep {
+  title: string
+  body: string | null
+  action: { label: string; screen: 'offre' | 'mots-cles' }
+  /** The operator is awaited, not the research. */
+  yours: boolean
+}
+
+/** What a campaign waits for before it has something to write, in words: a line of the site's « Mots-clés » tab. */
+export function keywordStep(campaign: Pick<CampaignKeywords, 'offerValidated' | 'research' | 'searches' | 'subjects'>): KeywordStep {
+  const { proposed, validated } = campaign.subjects
+  const state = researchState(campaign)
+  const step = (title: string, body: string | null, label: string, yours = true): KeywordStep =>
+    ({ title, body, action: { label, screen: 'mots-cles' }, yours })
+
+  if (proposed > 0) {
+    return step(`${number.format(proposed)} sujet${proposed > 1 ? 's' : ''} à décider`, state?.running ? state.title : null, 'Choisir les sujets')
+  }
+  if (!campaign.offerValidated) {
+    return {
+      title: 'Fiche offre à valider',
+      body: 'Elle dit ce que vend l’entreprise. Sans elle, aucune recherche ne part.',
+      action: { label: 'Ouvrir la fiche offre', screen: 'offre' },
+      yours: true,
+    }
+  }
+  if (!state) return step('Aucune recherche lancée', 'Elle dit ce que les clients cherchent dans Google, et combien ils sont.', 'Lancer la recherche')
+  if (state.running) return step(state.title, 'Les sujets à choisir arriveront ici.', 'Suivre la recherche', false)
+  if (validated > 0) return step(`${number.format(validated)} sujet${validated > 1 ? 's' : ''} validé${validated > 1 ? 's' : ''}`, null, 'Voir les sujets', false)
+  if (state.tone === 'critical') return step(state.title, state.body, 'Relancer la recherche')
+  return step('Aucun sujet en attente', 'Relancez la recherche, ou reprenez un sujet écarté.', 'Ouvrir les mots-clés')
 }

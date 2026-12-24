@@ -6,7 +6,7 @@
 // « Analytics » à côté qui montrerait tous les sites à la fois et ferait choisir
 // le site une seconde fois. La barre d'onglets du site (components/SiteTabs.tsx)
 // et la sous-liste du rail (components/Sidebar.tsx) lisent CE tableau : deux
-// copies d'une même liste de sept liens divergent au premier onglet ajouté.
+// copies d'une même liste de neuf liens divergent au premier onglet ajouté.
 //
 // Module pur, sans React : la résolution « quel onglet pour ce chemin » est la
 // seule règle de navigation qui puisse se tromper en silence (un onglet éteint,
@@ -17,6 +17,7 @@
 export const SITE_TABS = [
   { slug: '', label: 'Vue d’ensemble' },
   { slug: 'strategie', label: 'Stratégie' },
+  { slug: 'mots-cles', label: 'Mots-clés' },
   { slug: 'demandes', label: 'Demandes' },
   { slug: 'calendrier', label: 'Calendrier' },
   { slug: 'publication', label: 'Publication' },

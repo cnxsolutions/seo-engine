@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { CampaignResearch, KeywordBoard, StoredSubject } from './campaign-store'
-import { isDecidable, pageUrl, researchState, subjectFacts, viewOf, volumeLabel } from './labels'
+import type { CampaignKeywords, CampaignResearch, KeywordBoard, StoredSubject } from './campaign-store'
+import { isDecidable, keywordStep, pageUrl, researchState, subjectFacts, viewOf, volumeLabel } from './labels'
 
 /** fr-FR groups thousands with a narrow no-break space. */
 const plain = (text: string) => text.replace(/[\u202f\u00a0]/g, ' ')
@@ -71,5 +71,41 @@ describe('researchState', () => {
     expect(board('built', { subjects_count: 0, summary: { found: 12, studied: 12, discarded: {} } })).toMatchObject({
       tone: 'info', title: 'Aucun sujet retenu', body: expect.stringContaining('« Écartés »'),
     })
+  })
+})
+
+describe('keywordStep', () => {
+  const step = (overrides: Partial<Omit<CampaignKeywords, 'research'>> & { status?: CampaignResearch['status']; detail?: string } = {}) => {
+    const { status, detail = null, ...campaign } = overrides
+    return keywordStep({
+      offerValidated: true,
+      research: status ? { status, detail, summary: {}, subjects_count: null } : null,
+      searches: { total: 3, waiting: 0 },
+      subjects: { proposed: 0, validated: 0, published: 0 },
+      ...campaign,
+    })
+  }
+
+  it('asks for the offer sheet, then the research, before anything else', () => {
+    expect(step({ offerValidated: false })).toMatchObject({ yours: true, action: { screen: 'offre' } })
+    expect(step()).toMatchObject({ yours: true, title: 'Aucune recherche lancée', action: { label: 'Lancer la recherche', screen: 'mots-cles' } })
+  })
+
+  it('waits for the research without calling the operator', () => {
+    expect(step({ status: 'searching', searches: { total: 3, waiting: 1 } }))
+      .toMatchObject({ yours: false, title: 'Recherche en cours : 2 passages sur 3 dans Google Ads' })
+  })
+
+  it('puts the subjects to decide first, even while a new research runs', () => {
+    const subjects = { proposed: 1, validated: 4, published: 0 }
+    expect(step({ status: 'built', subjects })).toMatchObject({ yours: true, title: '1 sujet à décider', body: null })
+    expect(step({ status: 'searching', searches: { total: 3, waiting: 3 }, subjects: { ...subjects, proposed: 12 } }))
+      .toMatchObject({ yours: true, title: '12 sujets à décider', body: expect.stringContaining('Recherche en cours') })
+  })
+
+  it('tells what is validated, and otherwise how to find more', () => {
+    expect(step({ status: 'built', subjects: { proposed: 0, validated: 2, published: 1 } })).toMatchObject({ yours: false, title: '2 sujets validés' })
+    expect(step({ status: 'failed', detail: 'Google a demandé une vérification.' })).toMatchObject({ yours: true, body: 'Google a demandé une vérification.' })
+    expect(step({ status: 'built', subjects: { proposed: 0, validated: 0, published: 3 } })).toMatchObject({ yours: true, title: 'Aucun sujet en attente' })
   })
 })

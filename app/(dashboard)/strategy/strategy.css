@@ -54,6 +54,60 @@
   gap: var(--space-1);
 }
 
+/* ── Un plan d'avant le choix des sujets : replié ──
+   Le texte est en --ink-secondary : `.meta` sur --surface-inset est sous AA. */
+
+.inset.old-plan {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.old-plan__summary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+
+.old-plan__chevron {
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--ink-secondary);
+  transition: transform var(--dur) var(--ease);
+}
+
+.old-plan[open] .old-plan__chevron {
+  transform: rotate(90deg);
+}
+
+.old-plan__title {
+  font-family: var(--font-display);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.old-plan__text,
+.old-plan__body .meta {
+  font-size: var(--fs-sm);
+  color: var(--ink-secondary);
+}
+
+.old-plan__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+/* ── L'onglet « Mots-clés » : une campagne ── */
+
+.panel__body.campaign-keywords-card {
+  display: grid;
+  gap: var(--space-4);
+}
+
 /* ── La source des SERP, en une ligne ── */
 
 .meta.serp-status {

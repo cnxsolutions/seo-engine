@@ -142,7 +142,7 @@ export default function CampaignKeywordsPage() {
     return bySubject
   }, [board?.keywords])
 
-  const backHref = campaign?.site_id ? `/sites/${campaign.site_id}/strategie` : '/strategy'
+  const backHref = campaign?.site_id ? `/sites/${campaign.site_id}/mots-cles` : '/strategy'
   const subjects = board?.subjects ?? []
   const shown = subjects.filter((subject) => viewOf(subject) === view)
   const chosen = shown.filter((subject) => selected.has(subject.id))
@@ -171,7 +171,7 @@ export default function CampaignKeywordsPage() {
           title="Mots-clés illisibles"
           description={loadError}
           action={{ label: 'Réessayer', onClick: load }}
-          secondaryAction={{ label: 'Retour aux stratégies', href: backHref }}
+          secondaryAction={{ label: 'Retour', href: backHref }}
         />
       )}
 
