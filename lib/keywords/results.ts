@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // A subject became a page; Search Console says what Google did with it. The
-// verdict is the one of the site's « Pages publiées » view (trackPage), so that
+// verdict is the one of the site's « Résultats » tab (trackPage), so that
 // the two screens can never disagree on the same page.
 
 import { getGscCoverage, publicationDate } from '@/lib/google/performance'

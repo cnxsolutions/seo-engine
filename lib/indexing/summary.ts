@@ -6,9 +6,9 @@ import type { InspectionFailure } from '@/lib/google/url-inspection'
 import type { IndexCheckReport } from './check'
 
 const STOP_REASONS: Record<InspectionFailure, string> = {
-  quota: 'le quota Search Console du jour est atteint, la suite passera demain',
-  forbidden: 'le compte Google connecté n’a pas accès à cette propriété Search Console',
-  unauthorized: 'la connexion Google a expiré, reconnecter le site dans Réglages',
+  quota: 'Google n’en vérifie pas plus aujourd’hui, la suite passera demain',
+  forbidden: 'le compte Google relié n’a pas accès à ce site dans Search Console',
+  unauthorized: 'la connexion à Google a expiré, reliez-le de nouveau dans Réglages',
   invalid: 'Search Console refuse ces adresses',
   error: 'Search Console ne répond pas',
 }
@@ -16,16 +16,16 @@ const STOP_REASONS: Record<InspectionFailure, string> = {
 export function summarizeIndexCheck(report: IndexCheckReport): { text: string; failed: boolean } {
   if (report.status === 'skipped') {
     if (report.skipReason === 'already_running') return { text: 'Une vérification est déjà en cours.', failed: false }
-    if (report.skipReason === 'no_property') return { text: 'Aucune propriété Search Console n’est choisie pour ce site.', failed: true }
-    return { text: 'Google n’est pas connecté pour ce site.', failed: true }
+    if (report.skipReason === 'no_property') return { text: 'Le site reste à choisir dans Search Console.', failed: true }
+    return { text: 'Google n’est pas relié à ce site.', failed: true }
   }
 
   if (report.status === 'failed') {
-    return { text: report.stoppedBy ? `Vérification impossible : ${STOP_REASONS[report.stoppedBy]}.` : `Vérification en échec : ${report.error ?? 'erreur inconnue'}.`, failed: true }
+    return { text: report.stoppedBy ? `Vérification impossible : ${STOP_REASONS[report.stoppedBy]}.` : `La vérification n’a pas abouti : ${report.error ?? 'erreur inconnue'}.`, failed: true }
   }
 
   if (report.inspected === 0 && !report.stoppedBy) {
-    return { text: 'Rien à revérifier : chaque page a été inspectée il y a moins de six heures.', failed: false }
+    return { text: 'Rien à revérifier : chaque page a été vérifiée il y a moins de six heures.', failed: false }
   }
 
   const checked = `${report.inspected} page${report.inspected > 1 ? 's' : ''} vérifiée${report.inspected > 1 ? 's' : ''}`

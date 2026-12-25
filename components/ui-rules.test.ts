@@ -64,15 +64,20 @@ function onTheCurve(part: string): boolean {
 
 /** What the UX overhaul has rewritten so far. Each lot adds its screens. */
 const REWRITTEN = [
-  'app/(dashboard)/dashboard/page.tsx',
+  'app/(dashboard)/dashboard/',
   'app/(dashboard)/sites/[id]/pages/',
+  'app/(dashboard)/sites/[id]/resultats/',
   'app/(dashboard)/sites/[id]/sujets/',
   'app/(dashboard)/strategy/',
   'components/SiteHero.tsx',
   'lib/console-labels.ts',
+  'lib/google/tracking.ts',
   'lib/home/',
+  'lib/indexing/describe.ts',
+  'lib/indexing/summary.ts',
   'lib/keywords/labels.ts',
   'lib/pages/',
+  'lib/results/',
 ]
 const ENGINE_WORDS = /(?<![\p{L}\d_/-])(SERP|cycles?|briefs?|créneaux?|slots?|schémas?)(?![\p{L}\d_/-])/iu
 

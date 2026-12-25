@@ -62,7 +62,7 @@ describe('trackPage', () => {
   it('says which query Google picked when it is not the one the page chose', () => {
     const page = track([row({ query: 'agence seo troyes', impressions: 22, position: 34 })])
     expect(page.interpretation.insights[0]).toBe(
-      'Google l’associe d’abord à « agence seo troyes » (34ᵉ position), jamais à son mot-clé visé exact « alternative à un consultant SEO à Troyes ».'
+      'Google la montre d’abord pour « agence seo troyes » (34e place), jamais pour la recherche visée, « alternative à un consultant SEO à Troyes ».'
     )
   })
 
@@ -85,7 +85,7 @@ describe('trackPage', () => {
     expect(page.previous).toEqual({ impressions: 4, clicks: 0, position: 41 })
     expect(page.recent).toEqual({ impressions: 12, clicks: 0, position: 28 })
     expect(page.interpretation.insights).toContain(
-      '7 derniers jours de données : 12 impressions (contre 4 la semaine d’avant), position 28 (contre 41).'
+      'Les 7 derniers jours mesurés : 12 affichages, contre 4 les 7 jours d’avant, 28e place en moyenne contre 41e place.'
     )
   })
 
@@ -113,7 +113,7 @@ describe('trackPage', () => {
   it('says « aujourd’hui » for a page published today', () => {
     const page = track([], { publishedAt: new Date('2026-11-08T08:00:00Z') })
     expect(page.dataDays).toBe(0)
-    expect(page.interpretation.explanation).toMatch(/^Publiée aujourd’hui/)
+    expect(page.interpretation.explanation).toMatch(/^En ligne depuis aujourd’hui/)
   })
 })
 

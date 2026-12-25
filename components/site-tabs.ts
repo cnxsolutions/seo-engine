@@ -2,7 +2,7 @@
 // Les onglets d'un site — la seule liste, lue par la barre d'onglets du site
 //
 // Tout ce qui concerne un site vit sous /sites/<id> : sujets, pages,
-// performances Google, réglages. Il n'y a plus d'écran « Calendrier » ou
+// résultats, réglages. Il n'y a plus d'écran « Calendrier » ou
 // « Analytics » à côté qui montrerait tous les sites à la fois et ferait choisir
 // le site une seconde fois. La barre d'onglets du site (components/SiteTabs.tsx)
 // lit CE tableau ; le rail (components/Sidebar.tsx) n'en répète rien.
@@ -16,7 +16,7 @@
 export const SITE_TABS = [
   { slug: 'sujets', label: 'Sujets' },
   { slug: 'pages', label: 'Pages' },
-  { slug: 'performances', label: 'Performances' },
+  { slug: 'resultats', label: 'Résultats' },
   { slug: 'demandes', label: 'Demandes' },
   { slug: 'reglages', label: 'Réglages' },
 ] as const
@@ -37,6 +37,7 @@ const SEGMENT_ALIASES: Record<string, SiteTabSlug> = {
   existing: 'pages',
   calendrier: 'pages',
   publication: 'pages',
+  performances: 'resultats',
   strategie: 'sujets',
   'mots-cles': 'sujets',
 }

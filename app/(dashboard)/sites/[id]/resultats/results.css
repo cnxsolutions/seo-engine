@@ -1,0 +1,264 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   « Résultats » (U5, docs/cadrage-ux.md) : trois chiffres, une ligne par page
+   ───────────────────────────────────────────────────────────────────────────── */
+
+/* minmax(0, …) : an open table scrolls in its frame, it never widens the page. */
+.results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+}
+
+.results .tab-intro {
+  margin-bottom: 0;
+}
+
+.results .tab-intro + .notice {
+  margin: var(--space-5) 0 0;
+}
+
+/* ── The three figures ── */
+
+.results-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-5) var(--space-6);
+  margin: 0;
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-xl);
+  background: var(--hero-1);
+  color: var(--hero-ink);
+}
+
+.results-figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* The number is read first; the label names it for everyone else. */
+.results-figure__value {
+  order: -1;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-3xl);
+  font-weight: 700;
+  line-height: var(--lh-tight);
+  letter-spacing: var(--ls-title);
+}
+
+.results-figure__label {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.results-figure__hint {
+  margin: 0;
+  font-size: var(--fs-md);
+  color: var(--hero-ink-muted);
+}
+
+.results-figure__link {
+  color: var(--hero-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* ── One page, its verdict ── */
+
+.page-row__line.result-line {
+  grid-template-columns: 9.5rem minmax(0, 1fr) 5.5rem 7rem;
+}
+
+.page-row__line.result-line--site {
+  grid-template-columns: 9.5rem minmax(0, 1fr) 9.5rem;
+}
+
+summary.result-line {
+  cursor: pointer;
+  list-style: none;
+}
+
+summary.result-line::-webkit-details-marker {
+  display: none;
+}
+
+summary.result-line:hover .page-row__action {
+  border-color: var(--line-strong);
+}
+
+.result-line__action {
+  margin: var(--space-1) 0 0;
+  max-width: 68ch;
+  font-size: var(--fs-md);
+  line-height: var(--lh-snug);
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.result-line__action--due {
+  color: var(--ink-primary);
+}
+
+.result-line__figure {
+  display: grid;
+  margin: 0;
+}
+
+.result-line__open,
+details[open] > .result-line .result-line__closed {
+  display: none;
+}
+
+details[open] > .result-line .result-line__open {
+  display: inline;
+}
+
+.page-row__text.result-line__facts {
+  font-size: var(--fs-sm);
+}
+
+.result-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-8);
+  margin: 0;
+}
+
+.result-figures dd {
+  margin: 0;
+}
+
+/* ── What opens from here ── */
+
+.results-door {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-4) var(--space-6);
+}
+
+.results-door > div {
+  flex: 1 1 20rem;
+}
+
+.results-fold {
+  padding: var(--space-5) var(--space-6);
+}
+
+.results-fold > summary {
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.results-fold > :not(summary) {
+  margin-top: var(--space-3);
+}
+
+.profile-card.results-reviews {
+  margin-top: 0;
+  scroll-margin-top: var(--space-16);
+}
+
+/* ── The searches ── */
+
+.results-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-6);
+}
+
+.results-cell__note {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+/* On a phone, a table scrolls in its frame rather than break its addresses in pieces. */
+.results-cell--wide,
+.results-cell__page {
+  min-width: 11rem;
+}
+
+.btn-link.results-cell__page {
+  display: inline-block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.data-table .results-cell--band {
+  white-space: nowrap;
+}
+
+.results-bar {
+  display: grid;
+  grid-template-columns: 3rem minmax(2.5rem, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ── « Vérifier maintenant », « Reprendre » ── */
+
+.results-resume {
+  margin-top: var(--space-3);
+}
+
+.index-check {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.meta.index-check__message {
+  max-width: 26rem;
+  color: var(--status-good-text);
+}
+
+.meta.index-check__message--failed {
+  color: var(--status-critical-text);
+}
+
+/* ── Narrower ── */
+
+@media (max-width: 760px) {
+  .results {
+    gap: var(--space-6);
+  }
+
+  .results-figures {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-5) var(--space-6);
+  }
+
+  .page-row__line.result-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .page-row__line.result-line--site {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The verdict first, then its page; the figure and the button share the last line. */
+  .result-line > .page-row__main {
+    grid-column: 1 / -1;
+  }
+
+  .result-line > .page-row__badge {
+    grid-column: 1 / -1;
+  }
+
+  .results-door,
+  .results-fold,
+  .results-block {
+    padding: var(--space-5);
+  }
+}

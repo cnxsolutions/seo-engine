@@ -1,10 +1,9 @@
 /* ─────────────────────────────────────────────────────────────────────────────
-   The dashboard and the Performances views — their own classes (L6b, UX-7)
+   What the tool wrote, and the period above it (L6b, UX-7, then U5)
    ─────────────────────────────────────────────────────────────────────────────
 
-   Read by « Pages écrites » (dashboard/production) and by a site's Performances
-   tab, which render the same ProductionTab and PerformanceTab. These rules were inline
-   styles; they render exactly as those did (pixel comparison before/after).
+   Read by « Pages écrites » (dashboard/production) and by the details of a
+   site's « Résultats » tab, which render the same ProductionTab.
    ───────────────────────────────────────────────────────────────────────────── */
 
 /* ── Shared rows and grids ── */
@@ -23,14 +22,6 @@
   margin-top: var(--space-6);
 }
 
-.dashboard-grid.dashboard-grid--gap-below {
-  margin-bottom: var(--space-6);
-}
-
-.dashboard-block {
-  margin-bottom: var(--space-6);
-}
-
 .meta.dashboard__flush {
   margin: 0;
 }
@@ -44,54 +35,11 @@
   margin-top: var(--space-2);
 }
 
-.meta.dashboard__after {
-  margin-top: var(--space-3);
-}
-
-.meta.dashboard__after-lead {
-  margin-top: var(--space-3);
-  line-height: var(--lh-normal);
-}
-
-.dashboard__strong {
-  color: var(--ink-primary);
-}
-
-/* ── A warning in a panel ── */
-
-.panel.dashboard-alert {
-  display: flex;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  margin-bottom: var(--space-5);
-}
-
-.dashboard-alert__text {
-  font-size: var(--fs-sm);
-  color: var(--ink-secondary);
-  margin: 0;
-}
-
-.panel.dashboard-notice {
-  padding: var(--space-4);
-  margin-bottom: var(--space-5);
-}
-
-.dashboard-notice__row {
-  display: flex;
-  gap: var(--space-3);
-  align-items: flex-start;
-}
-
-.dashboard-notice__text {
-  font-size: var(--fs-sm);
-  color: var(--ink-secondary);
-  line-height: var(--lh-normal);
-}
-
-/* ── Lists of slots and pages ── */
+/* ── The last pages ── */
 
 .dashboard-list {
+  margin: 0;
+  padding: 0;
   list-style: none;
   display: flex;
   flex-direction: column;
@@ -107,13 +55,6 @@
 
 .dashboard-list__item.dashboard-list__item--split {
   justify-content: space-between;
-}
-
-.num.dashboard-list__date {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--ink-secondary);
-  min-width: 92px;
 }
 
 .dashboard-list__body {
@@ -137,13 +78,23 @@
   gap: var(--space-2);
 }
 
-/* ── Run history ── */
+/* ── The journal ── */
 
-.dashboard-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
+.panel.dashboard-journal {
+  margin-top: var(--space-6);
+  padding: var(--space-5) var(--space-6);
+}
+
+.dashboard-journal > summary {
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.dashboard-journal > :not(summary) {
+  margin-top: var(--space-3);
 }
 
 .data-table .cell-num.dashboard-cell--when {
@@ -195,93 +146,3 @@
   opacity: 0.6;
 }
 
-/* ── PerformanceTab ── */
-
-.meta.performance__lag {
-  margin: calc(-1 * var(--space-3)) 0 var(--space-5);
-}
-
-.panel.performance__lead {
-  margin-bottom: var(--space-6);
-  border-left: 3px solid var(--accent);
-}
-
-.panel__body.performance__lead-body {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.performance__figure {
-  min-width: 190px;
-}
-
-.performance__claim {
-  flex: 1;
-  min-width: 260px;
-}
-
-.performance__claim-text {
-  font-size: var(--fs-md);
-  color: var(--ink-primary);
-  font-weight: 600;
-  margin: 0;
-}
-
-.meta.performance__claim-note {
-  margin-top: var(--space-2);
-  line-height: var(--lh-normal);
-}
-
-.btn-primary.performance__cta {
-  flex-shrink: 0;
-}
-
-.data-table th.performance__col-impressions {
-  min-width: 140px;
-}
-
-.data-table th.performance__col-impressions--band {
-  min-width: 150px;
-}
-
-.data-table th.performance__col-impressions--page {
-  min-width: 130px;
-}
-
-.meta.performance__page-link {
-  color: var(--ink-secondary);
-}
-
-.performance__bar-cell {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.num.performance__bar-value {
-  text-align: right;
-  font-weight: 600;
-}
-
-.performance__bar-value--44 { min-width: 44px; }
-.performance__bar-value--48 { min-width: 48px; }
-.performance__bar-value--38 { min-width: 38px; }
-
-.performance__bar {
-  flex: 1;
-}
-
-.performance__bar--60 { min-width: 60px; }
-.performance__bar--56 { min-width: 56px; }
-.performance__bar--50 { min-width: 50px; }
-
-.cell-strong.performance__band,
-.cell-strong.performance__page {
-  display: block;
-}
-
-.chip.performance__band-chip {
-  margin-left: var(--space-2);
-}

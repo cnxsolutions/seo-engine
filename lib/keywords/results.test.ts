@@ -42,8 +42,8 @@ describe('readCampaignResults', () => {
   it('questions the keyword after sixty days without an impression, not before', async () => {
     const labelOf = async (published_at: string) =>
       (await readCampaignResults(CAMPAIGN, NOW, deps([], {}, { published_at }))).results[0].interpretation.label
-    expect(await labelOf('2027-01-07T08:00:00Z')).toBe('Mot-clé à revoir')
-    expect(await labelOf('2027-01-08T08:00:00Z')).toBe('Pas encore affichée')
+    expect(await labelOf('2027-01-07T08:00:00Z')).toBe('Toujours invisible')
+    expect(await labelOf('2027-01-08T08:00:00Z')).toBe('Invisible')
   })
 
   it('judges no page while Search Console holds nothing for the site', async () => {

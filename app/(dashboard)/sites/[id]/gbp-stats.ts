@@ -1,10 +1,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// La fiche Google d'un site, comptée — réglages ET performances
+// La fiche Google d'un site, comptée — réglages ET résultats
 //
 // Deux onglets lisent ces nombres : les réglages (état de la connexion
-// Business Profile) et les performances (ce que la fiche montre et ce que le
-// moteur y a publié). Écrits deux fois, les comptages divergeraient au premier
-// statut ajouté à `gbp_posts`.
+// Business Profile) et les résultats (les avis lus sur la fiche). Écrits deux
+// fois, les comptages divergeraient au premier statut ajouté à `gbp_posts`.
 //
 // OÙ CES LECTURES DEVRAIENT VIVRE : lib/gbp/posts, aux côtés de la politique.
 // Elles sont ici parce que ce module n'expose aucun compteur et n'appartient

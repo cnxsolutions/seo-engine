@@ -8,15 +8,15 @@
 // it without a client fetch. Per-chart filters are deliberately absent — every
 // panel on the active tab answers to this single row.
 //
-// There is no site in it any more: the dashboard measures every site, and a
-// site's Performances tab IS the site. The site switcher both used to carry was
-// rendered nowhere and has been removed from components/charts.tsx (L6f).
+// There is no site in it: « Pages écrites » measures every site, and the details
+// of a site's « Résultats » tab are already inside one.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { RefreshCw } from 'lucide-react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useTransition } from 'react'
 import { Tabs } from '@/components/charts'
+import { useScreenRefresh } from '@/components/use-screen-refresh'
 import './dashboard.css'
 
 const PERIODS = [
@@ -29,7 +29,9 @@ export function DashboardFilters({ days }: { days: number }) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const [pending, startTransition] = useTransition()
+  const [changing, startTransition] = useTransition()
+  const { refresh, refreshing } = useScreenRefresh()
+  const pending = changing || refreshing
 
   function applyPeriod(days: string) {
     const next = new URLSearchParams(searchParams.toString())
@@ -53,7 +55,7 @@ export function DashboardFilters({ days }: { days: number }) {
       <button
         type="button"
         className="btn-ghost btn-sm"
-        onClick={() => startTransition(() => router.refresh())}
+        onClick={refresh}
         aria-busy={pending || undefined}
       >
         <RefreshCw size={13} className={pending ? 'animate-spin' : undefined} />

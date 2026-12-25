@@ -66,10 +66,9 @@ export function resolveTab(raw: string | undefined | null): DashboardTab {
   return raw === 'performance' ? 'performance' : 'production'
 }
 
-function buildWindow(days: number): DashboardWindow {
-  const end = new Date()
+function buildWindow(days: number, end = new Date()): DashboardWindow {
   const start = new Date(end)
-  start.setDate(start.getDate() - days + 1)
+  start.setUTCDate(start.getUTCDate() - days + 1)
   return { days, start: isoDate(start), end: isoDate(end) }
 }
 
@@ -98,7 +97,7 @@ async function readAll<T>(query: PageQuery<T>, max = MAX_ROWS): Promise<T[] | nu
   for (let from = 0; from < max; from += PAGE_SIZE) {
     const { data, error } = await query(from, Math.min(from + PAGE_SIZE, max) - 1)
     if (error) {
-      // The screen says « impossible de lire les rédactions »; the cause, with
+      // The screen says « impossible de lire les pages écrites »; the cause, with
       // the table's name, is for the server log only.
       console.warn('[dashboard] lecture impossible :', error.message)
       return null
@@ -153,7 +152,7 @@ export async function listDashboardSites(): Promise<DashboardSite[]> {
   }))
 }
 
-/** Campaign ids of a site — `editorial_calendar` and `job_executions` carry no `site_id`. */
+/** Campaign ids of a site — `job_executions` carries no `site_id`. */
 async function campaignIdsForSite(siteId: string): Promise<string[]> {
   const supabase = createServiceClient()
   const { data, error } = await supabase.from('campaigns').select('id').eq('site_id', siteId)
@@ -162,17 +161,6 @@ async function campaignIdsForSite(siteId: string): Promise<string[]> {
 }
 
 // ─── Production ──────────────────────────────────────────────────────────────
-
-export interface UpcomingSlot {
-  id: string
-  scheduledDate: string
-  pageType: string
-  targetKeyword: string
-  targetCity: string | null
-  status: string
-  attemptCount: number
-  errorMessage: string | null
-}
 
 export interface JobRun {
   jobType: string
@@ -193,7 +181,7 @@ export interface RecentGeneration {
   id: string
   title: string | null
   city: string | null
-  pageType: string
+  pageType: string | null
   status: string
   createdAt: string
   publishedUrl: string | null
@@ -217,8 +205,6 @@ export interface ProductionMetrics {
   failureRate: number | null
   /** Mean of the successful generation runs, in ms. `null` when none was timed. */
   averageGenerationMs: number | null
-  plannedSlots: number
-  upcomingSlots: UpcomingSlot[]
   perDay: Array<{ date: string; produced: number; published: number }>
   /** Days in the window carrying at least one generation — decides whether a curve is honest. */
   activeDays: number
@@ -226,10 +212,10 @@ export interface ProductionMetrics {
   runStats: JobFamilyStats[]
   recent: RecentGeneration[]
   /**
-   * What could not be read, in words (« les rédactions »): displayed as is,
+   * What could not be read, in words (« les pages écrites »): displayed as is,
    * never swallowed. The cause is logged by `readAll`.
    */
-  unreadable: string[]
+  unreadable: Array<'pages' | 'journal'>
 }
 
 interface GenerationRow {
@@ -243,17 +229,6 @@ interface GenerationRow {
   created_at: string
   updated_at: string
   published_at: string | null
-}
-
-interface SlotRow {
-  id: string
-  scheduled_date: string
-  page_type: string
-  target_keyword: string
-  target_city: string | null
-  status: string
-  attempt_count: number | null
-  error_message: string | null
 }
 
 interface RunRow {
@@ -281,13 +256,11 @@ const IN_PROGRESS_STATUSES = new Set(['pending', 'generating'])
 export async function getProductionMetrics(siteId: string | null, days: number): Promise<ProductionMetrics> {
   const supabase = createServiceClient()
   const window = buildWindow(days)
-  const unreadable: string[] = []
+  const unreadable: Array<'pages' | 'journal'> = []
 
-  // `editorial_calendar` carries a campaign, never a site, so scoping it to a
-  // site goes through that site's campaigns. A site with no campaign has no
-  // slot — that is a fact about the site, not a failed read.
+  // `job_executions` carries a campaign, never a site: scoping it to a site
+  // goes through that site's campaigns.
   const campaignIds = siteId ? await campaignIdsForSite(siteId) : null
-  const scopedToNoCampaign = campaignIds !== null && campaignIds.length === 0
 
   // Every generation row, not just the window's: the all-time totals and the
   // "published during the window but created before it" case both need them.
@@ -301,19 +274,7 @@ export async function getProductionMetrics(siteId: string | null, days: number):
     return query.order('created_at', { ascending: false }).range(from, to)
   })
 
-  if (generations === null) unreadable.push('les rédactions')
-
-  const slots: SlotRow[] | null = scopedToNoCampaign
-    ? []
-    : await readAll<SlotRow>((from, to) => {
-        let query = supabase
-          .from('editorial_calendar')
-          .select('id,scheduled_date,page_type,target_keyword,target_city,status,attempt_count,error_message')
-        if (campaignIds) query = query.in('campaign_id', campaignIds)
-        return query.order('scheduled_date', { ascending: true }).range(from, to)
-      })
-
-  if (slots === null) unreadable.push('le calendrier éditorial')
+  if (generations === null) unreadable.push('pages')
 
   // Scoped in JS rather than in the query, on purpose. `logJobExecution()` fills
   // `campaign_id` for the slot and publish jobs but NOT for the generation job,
@@ -330,7 +291,7 @@ export async function getProductionMetrics(siteId: string | null, days: number):
       .range(from, to)
   )
 
-  if (runs === null) unreadable.push('les exécutions du moteur')
+  if (runs === null) unreadable.push('journal')
 
   // ── Generation counters ──
   const rows = generations ?? []
@@ -402,22 +363,6 @@ export async function getProductionMetrics(siteId: string | null, days: number):
   // label.
   const generationFamily = statsByFamily.get('campaign')
 
-  const today = isoDate(new Date())
-  const slotRows = slots ?? []
-  const upcomingSlots = slotRows
-    .filter((slot) => slot.status === 'planned' && slot.scheduled_date.slice(0, 10) >= today)
-    .slice(0, 8)
-    .map((slot) => ({
-      id: slot.id,
-      scheduledDate: slot.scheduled_date.slice(0, 10),
-      pageType: slot.page_type,
-      targetKeyword: slot.target_keyword,
-      targetCity: slot.target_city,
-      status: slot.status,
-      attemptCount: slot.attempt_count ?? 0,
-      errorMessage: slot.error_message,
-    }))
-
   return {
     window,
     hasHistory: rows.length > 0,
@@ -430,8 +375,6 @@ export async function getProductionMetrics(siteId: string | null, days: number):
     averageGenerationMs: generationFamily && generationFamily.msCount > 0
       ? Math.round(generationFamily.msSum / generationFamily.msCount)
       : null,
-    plannedSlots: slotRows.filter((slot) => slot.status === 'planned' && slot.scheduled_date.slice(0, 10) >= today).length,
-    upcomingSlots,
     perDay,
     activeDays: perDay.filter((day) => day.produced > 0).length,
     runs: runRows.slice(0, 8).map((run) => ({
@@ -446,7 +389,7 @@ export async function getProductionMetrics(siteId: string | null, days: number):
       id: row.id,
       title: row.title,
       city: row.city,
-      pageType: row.page_type ?? 'unknown',
+      pageType: row.page_type,
       status: row.status,
       createdAt: row.created_at,
       publishedUrl: row.published_url,
@@ -464,7 +407,7 @@ function publicationDay(row: GenerationRow): string {
 // ─── Performance (Search Console) ────────────────────────────────────────────
 
 /**
- * Four situations that all render as "no chart" and must never render as the
+ * Situations that all render as "no chart" and must never render as the
  * same message — a site with no Google connection needs a connect button, not a
  * row of zeros.
  */
@@ -473,14 +416,12 @@ export type GscAvailability =
   | 'not-connected'      // the site exists, Google was never authorised
   | 'no-property'        // OAuth done, but no Search Console property was picked
   | 'connected-no-data'  // property picked, nothing synced into gsc_performance yet
-  | 'no-data-in-window'  // rows exist, none inside the selected period
   | 'unreadable'         // the read failed — say so rather than show zeros
   | 'ok'
 
 export interface PositionBand {
   id: string
   label: string
-  hint: string
   impressions: number
   clicks: number
   /** Distinct (page, query) couples ranking in this band. */
@@ -496,6 +437,7 @@ export interface StrikingQuery {
 }
 
 export interface ZeroClickPage {
+  /** As Google writes it, so that it opens: `normalizePageUrl` drops the protocol. */
   pageUrl: string
   impressions: number
   position: number
@@ -542,11 +484,11 @@ export interface PerformanceMetrics {
 }
 
 /** Positions read as four bands: the podium, the rest of page 1, page 2, and beyond. */
-const POSITION_BANDS: Array<{ id: string; label: string; hint: string; min: number; max: number }> = [
-  { id: 'podium', label: 'Positions 1-3', hint: 'Le podium : la quasi-totalité des clics', min: 0, max: 3.5 },
-  { id: 'page1', label: 'Positions 4-10', hint: 'Bas de première page', min: 3.5, max: 10.5 },
-  { id: 'page2', label: 'Positions 11-20', hint: 'Deuxième page : vu, jamais cliqué', min: 10.5, max: 20.5 },
-  { id: 'beyond', label: 'Position 21+', hint: 'Au-delà : hors de portée immédiate', min: 20.5, max: Infinity },
+const POSITION_BANDS: Array<{ id: string; label: string; min: number; max: number }> = [
+  { id: 'podium', label: '1re à 3e', min: 0, max: 3.5 },
+  { id: 'page1', label: '4e à 10e', min: 3.5, max: 10.5 },
+  { id: 'page2', label: '11e à 20e', min: 10.5, max: 20.5 },
+  { id: 'beyond', label: 'Après la 20e', min: 20.5, max: Infinity },
 ]
 
 export async function getPerformanceMetrics(
@@ -554,7 +496,7 @@ export async function getPerformanceMetrics(
   days: number,
   sites: DashboardSite[]
 ): Promise<PerformanceMetrics> {
-  const window = buildWindow(days)
+  let window = buildWindow(days)
   const scoped = siteId ? sites.filter((site) => site.id === siteId) : sites
   const usable = scoped.filter((site) => site.googleConnected && site.gscProperty)
   const disconnected = scoped.filter((site) => !site.googleConnected || !site.gscProperty)
@@ -571,7 +513,6 @@ export async function getPerformanceMetrics(
     bands: POSITION_BANDS.map((band) => ({
       id: band.id,
       label: band.label,
-      hint: band.hint,
       impressions: 0,
       clicks: 0,
       couples: 0,
@@ -597,6 +538,19 @@ export async function getPerformanceMetrics(
   const supabase = createServiceClient()
   const siteIds = usable.map((site) => site.id)
 
+  // The period ends on the last day Google reports on, two to three days ago:
+  // the same days as the figures of « Résultats », or the two would disagree.
+  const newest = await supabase
+    .from('gsc_performance')
+    .select('date')
+    .in('site_id', siteIds)
+    .order('date', { ascending: false })
+    .limit(1)
+  if (newest.error) return empty('unreadable')
+  const lastDate = newest.data?.[0]?.date as string | undefined
+  if (!lastDate) return empty('connected-no-data')
+  window = buildWindow(days, new Date(`${lastDate}T00:00:00Z`))
+
   const rows = await readAll<GscRawRow>((from, to) =>
     supabase
       .from('gsc_performance')
@@ -604,18 +558,11 @@ export async function getPerformanceMetrics(
       .in('site_id', siteIds)
       .gte('date', window.start)
       .order('date', { ascending: true })
+      .order('id')
       .range(from, to)
   )
 
   if (rows === null) return empty('unreadable')
-  if (rows.length === 0) {
-    // Distinguish "never synced" from "synced, but nothing in this period".
-    const { count } = await supabase
-      .from('gsc_performance')
-      .select('id', { count: 'exact', head: true })
-      .in('site_id', siteIds)
-    return empty((count ?? 0) > 0 ? 'no-data-in-window' : 'connected-no-data')
-  }
 
   const clicks = rows.reduce((sum, row) => sum + (row.clicks || 0), 0)
   const impressions = rows.reduce((sum, row) => sum + (row.impressions || 0), 0)
@@ -642,7 +589,6 @@ export async function getPerformanceMetrics(
     return {
       id: band.id,
       label: band.label,
-      hint: band.hint,
       impressions: inBand.reduce((sum, stat) => sum + stat.impressions, 0),
       clicks: inBand.reduce((sum, stat) => sum + stat.clicks, 0),
       couples: inBand.length,
@@ -698,15 +644,16 @@ export async function getPerformanceMetrics(
  */
 const ZERO_CLICK_MIN_IMPRESSIONS = 10
 
-function selectZeroClickPages(stats: QueryPageStat[]): ZeroClickPage[] {
+export function selectZeroClickPages(stats: QueryPageStat[]): ZeroClickPage[] {
   const byPage = new Map<
     string,
-    { clicks: number; impressions: number; positionWeight: number; topQuery: string; topImpressions: number }
+    { pageUrl: string; clicks: number; impressions: number; positionWeight: number; topQuery: string; topImpressions: number }
   >()
 
   for (const stat of stats) {
     const key = normalizePageUrl(stat.pageUrl)
     const bucket = byPage.get(key) ?? {
+      pageUrl: stat.pageUrl,
       clicks: 0,
       impressions: 0,
       positionWeight: 0,
@@ -717,6 +664,7 @@ function selectZeroClickPages(stats: QueryPageStat[]): ZeroClickPage[] {
     bucket.impressions += stat.impressions
     bucket.positionWeight += stat.position * stat.impressions
     if (stat.impressions > bucket.topImpressions) {
+      bucket.pageUrl = stat.pageUrl
       bucket.topQuery = stat.query
       bucket.topImpressions = stat.impressions
     }
@@ -724,11 +672,11 @@ function selectZeroClickPages(stats: QueryPageStat[]): ZeroClickPage[] {
   }
 
   const pages: ZeroClickPage[] = []
-  for (const [pageUrl, bucket] of byPage) {
+  for (const bucket of byPage.values()) {
     if (bucket.clicks > 0) continue
     if (bucket.impressions < ZERO_CLICK_MIN_IMPRESSIONS) continue
     pages.push({
-      pageUrl,
+      pageUrl: bucket.pageUrl,
       impressions: bucket.impressions,
       position: bucket.impressions > 0 ? Math.round((bucket.positionWeight / bucket.impressions) * 10) / 10 : 0,
       topQuery: bucket.topQuery,

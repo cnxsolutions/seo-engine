@@ -320,6 +320,23 @@ Une ligne par page, de la prévue à la publiée : date, titre, une phrase, une 
 - « En ligne » ne compte que ce que les visiteurs voient ; une page envoyée mais pas visible dit « Pas visible », et pourquoi.
 - Les pages trouvées sur le site et les posts de la fiche Google s'ouvrent d'ici, sans onglet à eux.
 
+### 9.6 quater L'onglet « Résultats » d'un site (U5)
+
+Ce que le site rapporte, puis un verdict et une action par page.
+
+- Le titre est la réponse : « Google vous a amené 6 visites en 28 jours ». Dessous, trois chiffres dans un bandeau HÉROS :
+  affichages, clics, pages connues de Google.
+- Une ligne par page écrite par l'outil : le verdict (étiquette), ce que Google en fait, ce qu'il faut faire, ses
+  affichages. « À faire : » n'apparaît que si quelqu'un doit agir ; sinon la ligne dit « Rien à faire », et pourquoi.
+- L'ordre dit quoi reprendre : ce que personne ne peut voir, puis ce qui rapporte le plus vite, puis ce qui va bien,
+  puis ce qui attend. Quatre filtres avec leur nombre, dans l'adresse.
+- Une étiquette dit un fait (« Toujours invisible », « Trop loin »), jamais un ordre : l'action a sa phrase.
+- La ligne s'ouvre sur ses chiffres, sans bouton d'action : l'outil signale seul les pages à Google, et ne réécrit pas
+  une page en ligne.
+- En bas : les recherches inattendues (repliées), les avis Google, et trois détails qui s'ouvrent d'ici (les recherches
+  du site, toutes ses pages dans Google, ce que l'outil a écrit).
+- « Affichages », « clics », « place » : jamais « impressions », « CTR », « position » ni « indexation ».
+
 ### 9.7 Prospection (docs/cadrage-leads.md)
 
 Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN » à l'écran : « prospect », « lien »,

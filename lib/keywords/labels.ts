@@ -132,7 +132,7 @@ function waitingState({ total, waiting, retrying, failed, place, stopped }: Sear
       tone: 'critical',
       running: true,
       title: 'Recherche arrêtée : Google demande de se reconnecter',
-      body: 'Aucune recherche ne part, pour aucune campagne. Reprenez depuis Performances, onglet Indexation.',
+      body: 'Aucune recherche ne part, pour aucune campagne. Reprenez depuis Résultats, « Les pages du site dans Google ».',
     }
   }
   const answered = total - waiting - failed

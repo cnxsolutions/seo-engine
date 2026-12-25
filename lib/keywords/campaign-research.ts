@@ -279,7 +279,7 @@ function noAnswerReason(runs: readonly ResearchRun[]): string {
   const wrongZone = runs.find((run) => run.detail?.startsWith(WRONG_ZONE))?.detail
   if (wrongZone) return `${wrongZone} Relancez ensuite.`
   return runs.some((run) => run.outcome && stopsTheSession(run.outcome))
-    ? 'Google a demandé de se reconnecter. Reprenez depuis Performances, onglet Indexation, puis relancez.'
+    ? 'Google a demandé de se reconnecter. Reprenez depuis Résultats, « Les pages du site dans Google », puis relancez.'
     : 'Google Ads n’a répondu à aucune des recherches. Relancez-les.'
 }
 
