@@ -150,7 +150,7 @@ async function placeOne(
     knowledge,
     reader: planningReader(knowledge),
   })
-  if (decision.kind === 'taken') return covered(request, [`Une page du cycle en cours répond déjà à cette recherche : « ${decision.by} ».`])
+  if (decision.kind === 'taken') return covered(request, [`Une page déjà prévue répond à cette recherche : « ${decision.by} ».`])
   if (decision.kind === 'covered') {
     const { subject } = decision
     if (subject) await coverSubject(campaign.id, subject.subject.id, subject.path, subject.evidence)
@@ -170,7 +170,7 @@ async function placeOne(
       newItem: { ...brief, scheduled_date: candidate.scheduledDate },
       requestId: request.id,
       reasons: [
-        `Intégrée au cycle en cours, créneau du ${candidate.scheduledDate}` +
+        `Ajoutée au calendrier en cours, le ${candidate.scheduledDate}` +
           (previous ? `, à la place de « ${previous.target_keyword} ».` : '.'),
       ],
     })
@@ -190,13 +190,13 @@ async function covered(request: PlaceableRequest, reasons: readonly string[]): P
 export const OPERATOR_PLACEMENT_BATCH = 5
 
 const KEPT_REASONS: Readonly<Record<KeptReason, string>> = {
-  NO_CYCLE: "Aucun cycle ne tourne sur ce site : la demande attend le prochain plan.",
-  NO_RUNNING_CYCLE: "Aucun cycle ne tourne sur ce site : la demande attend le prochain plan.",
-  CYCLE_ENDING: 'Le cycle en cours finit dans moins de 3 jours : la demande passe en tête du prochain plan.',
-  QUOTA_REACHED: "Un tiers des pages du cycle viennent déjà de demandes : la demande passe en tête du prochain plan.",
-  NO_FREE_SLOT: "Aucune page prévue n'est remplaçable (toutes entamées, trop proches ou piliers) : la demande passe en tête du prochain plan.",
-  BRIEF_UNAVAILABLE: "Le brief n'a pas pu être rédigé (modèle indisponible) : la demande passe en tête du prochain plan.",
-  SLOTS_TAKEN: 'Les pages remplaçables ont été prises pendant la rédaction : la demande passe en tête du prochain plan.',
+  NO_CYCLE: "Aucune écriture en cours sur ce site : la demande attend le prochain calendrier.",
+  NO_RUNNING_CYCLE: "Aucune écriture en cours sur ce site : la demande attend le prochain calendrier.",
+  CYCLE_ENDING: 'Le calendrier en cours finit dans moins de 3 jours : la demande passe en tête du prochain.',
+  QUOTA_REACHED: "Un tiers des pages prévues viennent déjà de demandes : celle-ci passe en tête du prochain calendrier.",
+  NO_FREE_SLOT: "Aucune page prévue n'est remplaçable (toutes entamées, trop proches ou piliers) : la demande passe en tête du prochain calendrier.",
+  BRIEF_UNAVAILABLE: "La page n'a pas pu être préparée (IA indisponible) : la demande passe en tête du prochain calendrier.",
+  SLOTS_TAKEN: 'Les pages remplaçables ont été prises pendant la rédaction : la demande passe en tête du prochain calendrier.',
 }
 
 /**

@@ -144,7 +144,7 @@ export async function DELETE(_req: NextRequest, context: { params: Promise<{ id:
     // that landed on the client's site with no record left to point at it.
     if ((await countInFlightGenerations({ site_id: id })) > 0) {
       return NextResponse.json(
-        { error: 'Une publication ou une génération est en cours sur ce site — réessayez dans quelques minutes.' },
+        { error: 'Une page est en cours d’écriture ou de publication sur ce site : réessayez dans quelques minutes.' },
         { status: 409 }
       )
     }

@@ -341,7 +341,7 @@ describe('connecteur WordPress', () => {
     ])
 
     const outcome = await wordPressConnector.publish({ site: SITE, page: PAGE, intent: 'publie' })
-    expect(outcome.notes.join(' ')).toContain('Aucune extension SEO')
+    expect(outcome.notes.join(' ')).toContain('Aucune extension de référencement')
   })
 
   it('n invente pas de canonical a la creation', async () => {
@@ -513,7 +513,7 @@ describe('les degradations qui mentaient', () => {
 
     const outcome = await wordPressConnector.publish({ site: SITE, page: PAGE, intent: 'publie' })
     expect(outcome.notes.join(' ')).toContain('/wp-json')
-    expect(outcome.notes.join(' ')).not.toContain('Aucune extension SEO detectee')
+    expect(outcome.notes.join(' ')).not.toContain('Aucune extension de référencement')
   })
 
   it('force ne depublie pas la page qu il reprend', async () => {

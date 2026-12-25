@@ -10,6 +10,12 @@ import { SITE_TABS, activeSiteTab, appendSearch, siteIdFromPathname, siteTabHref
 
 const ID = '0f5c2a7e-1111-4222-8333-944455556666'
 
+describe('SITE_TABS', () => {
+  it('garde les quatre questions d’un site, les sujets d’abord et la technique en dernier', () => {
+    expect(SITE_TABS.map(({ label }) => label)).toEqual(['Sujets', 'Pages', 'Résultats', 'Réglages'])
+  })
+})
+
 describe('activeSiteTab', () => {
   it('rend les sujets sur la racine du site, qui y mène, barre oblique finale comprise', () => {
     expect(activeSiteTab(`/sites/${ID}`, ID)).toBe('sujets')
@@ -46,7 +52,7 @@ describe('siteIdFromPathname', () => {
     expect(siteIdFromPathname(`/sites/${ID}/resultats`)).toBe(ID)
   })
 
-  it('ne prend ni la liste, ni la création, ni un autre écran pour un site', () => {
+  it('ne prend ni l’ancienne liste, ni la création, ni un autre écran pour un site', () => {
     expect(siteIdFromPathname('/sites')).toBeNull()
     expect(siteIdFromPathname('/sites/new')).toBeNull()
     expect(siteIdFromPathname('/dashboard')).toBeNull()

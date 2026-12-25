@@ -1,10 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Send, UserMinus, UserPlus } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button, FieldError, Notice, formatMoment } from '@/components/ui'
+import { useScreenRefresh } from '@/components/use-screen-refresh'
 import type { MemberView, SiteAccess } from '@/lib/client-space/access'
 import type { MemberState } from '@/src/core/domain/client-access/policy'
 
@@ -45,7 +45,7 @@ async function invite(siteId: string, body: InviteBody): Promise<string> {
 }
 
 export function ClientAccessControls({ access }: { access: SiteAccess }) {
-  const router = useRouter()
+  const { refresh } = useScreenRefresh()
   const [email, setEmail] = useState('')
   const [clientChoice, setClientChoice] = useState<string>(access.clients[0]?.id ?? NEW_CLIENT)
   const [clientName, setClientName] = useState(access.siteName)
@@ -77,7 +77,7 @@ export function ClientAccessControls({ access }: { access: SiteAccess }) {
     try {
       setDone(await invite(access.siteId, body))
       setEmail('')
-      router.refresh()
+      refresh()
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Invitation refusée.')
     } finally {
@@ -163,7 +163,7 @@ export function ClientAccessControls({ access }: { access: SiteAccess }) {
 }
 
 function MemberRow({ siteId, member }: { siteId: string; member: MemberView }) {
-  const router = useRouter()
+  const { refresh } = useScreenRefresh()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -178,7 +178,7 @@ function MemberRow({ siteId, member }: { siteId: string; member: MemberView }) {
       const data = (await response.json().catch(() => ({}))) as { error?: string }
       if (!response.ok) throw new Error(data.error ?? `Retrait refusé (erreur ${response.status}).`)
       setConfirming(false)
-      router.refresh()
+      refresh()
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Retrait refusé.')
     } finally {
@@ -191,7 +191,7 @@ function MemberRow({ siteId, member }: { siteId: string; member: MemberView }) {
     setResent(null)
     try {
       setResent(await invite(siteId, { email: member.email }))
-      router.refresh()
+      refresh()
     } catch (failure) {
       setResent(failure instanceof Error ? failure.message : 'Envoi refusé.')
     } finally {

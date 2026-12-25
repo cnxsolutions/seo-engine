@@ -24,6 +24,8 @@
 
 export type SeoDialect = 'rankmath' | 'yoast' | 'seopress' | 'aucun'
 
+export const EXTENSION_NAMES: Readonly<Record<Exclude<SeoDialect, 'aucun'>, string>> = { rankmath: 'Rank Math', yoast: 'Yoast SEO', seopress: 'SEOPress' }
+
 /** The only fields the engine claims to set. */
 export interface SeoFields {
   title: string
@@ -100,7 +102,7 @@ export function metaFor(dialect: SeoDialect, fields: SeoFields): Record<string, 
 export function dialectNote(dialect: SeoDialect): string | null {
   if (dialect !== 'aucun') return null
   return (
-    "Aucune extension SEO detectee (RankMath, Yoast, SEOPress) : le titre et la meta description " +
-    'ne seront pas poses. La page sortira avec le titre par defaut du theme.'
+    "Aucune extension de référencement (Rank Math, Yoast, SEOPress) : le titre et la description " +
+    'ne seront pas posés. La page paraîtra avec le titre par défaut du thème.'
   )
 }

@@ -13,7 +13,8 @@ const single = (value: string | string[] | undefined) => (Array.isArray(value) ?
 export async function oldHomeLink(search: Search, siteIds: () => Promise<string[]>): Promise<string | null> {
   const site = single(search.site)
   const days = single(search.days)
-  if (single(search.tab) === 'performance') return site ? `/analytics?site=${encodeURIComponent(site)}` : '/analytics'
-  if (site && (await siteIds()).includes(site)) return `/sites/${site}/resultats?vue=ecrites&days=${resolvePeriod(days)}`
+  const results = site && (await siteIds()).includes(site) ? `/sites/${site}/resultats` : null
+  if (single(search.tab) === 'performance') return results
+  if (results) return `${results}?vue=ecrites&days=${resolvePeriod(days)}`
   return days ? `/dashboard/production?days=${resolvePeriod(days)}` : null
 }

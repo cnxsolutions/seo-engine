@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
 
   const siteId = readField(form, 'site_id')
   if (!siteId) {
-    return NextResponse.redirect(publicUrl('/sites?error=site_id_manquant', req), 303)
+    return NextResponse.redirect(publicUrl('/dashboard', req), 303)
   }
 
   const gscSiteUrl = readField(form, 'gsc_site')

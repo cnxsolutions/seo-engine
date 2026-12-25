@@ -5,21 +5,21 @@
 // docs/design.md § 9.5
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// Read by the console's « Demandes » screen and by each site's « Demandes »
-// tab. The page reads the rows (server side); this component acts on them:
+// Read by the console's « Demandes » screen. The page reads the rows (server
+// side); this component acts on them:
 // optimistic first — the row shows the decision at once — then the server
 // confirms, and a refusal shows on the row, the server's own words.
 //
 // « Refuser… » opens the confirmation dialog with a reason the client will read
 // as is: mandatory, counted, kept under the field when the server refuses it.
-// « Intégrer » is answered by the requests task within two minutes; while a row
+// « Prévoir » is answered by the requests task within two minutes; while a row
 // waits for it, the screen re-reads itself every ten seconds.
 
-import { useRouter } from 'next/navigation'
 import { useEffect, useId, useOptimistic, useState, useTransition } from 'react'
 import { ExternalLink, Ban } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button, formatDay } from '@/components/ui'
+import { useScreenRefresh } from '@/components/use-screen-refresh'
 import { OPERATOR_STATUS_LABELS, QUEUE_TEXT, REASON_LABELS, type QueueTone } from '@/lib/keyword-requests/operator-labels'
 import type { QueueItem } from '@/lib/keyword-requests/queue'
 import { DECLINE_REASON_CHARS, type OperatorAction } from '@/src/core/domain/keyword-requests/arbitration'
@@ -53,8 +53,7 @@ function settled(item: QueueItem, action: OperatorAction): QueueItem {
 }
 
 export function RequestQueue({ items, showSite }: { items: QueueItem[]; showSite: boolean }) {
-  const router = useRouter()
-  const [, startRefresh] = useTransition()
+  const { refresh } = useScreenRefresh()
   const [shown, applyOptimistic] = useOptimistic(items, (current: QueueItem[], change: Optimistic) =>
     current.map((item) => (item.id === change.id ? settled(item, change.action) : item)))
   const [pendingId, setPendingId] = useState<string | null>(null)
@@ -72,9 +71,9 @@ export function RequestQueue({ items, showSite }: { items: QueueItem[]; showSite
   const waiting = shown.some((item) => item.integrating)
   useEffect(() => {
     if (!waiting) return
-    const timer = window.setInterval(() => startRefresh(() => router.refresh()), REFRESH_MS)
+    const timer = window.setInterval(refresh, REFRESH_MS)
     return () => window.clearInterval(timer)
-  }, [waiting, router])
+  }, [waiting, refresh])
 
   async function send(item: QueueItem, action: OperatorAction, reason?: string): Promise<string | null> {
     try {
@@ -85,7 +84,7 @@ export function RequestQueue({ items, showSite }: { items: QueueItem[]; showSite
       })
       if (response.ok) return null
       const body = (await response.json().catch(() => ({}))) as { error?: string }
-      if (response.status === 409) startRefresh(() => router.refresh())
+      if (response.status === 409) refresh()
       return body.error ?? QUEUE_TEXT.failed
     } catch {
       return QUEUE_TEXT.failed
@@ -110,7 +109,7 @@ export function RequestQueue({ items, showSite }: { items: QueueItem[]; showSite
       } else {
         setRowNotes((notes) => ({ ...notes, [item.id]: QUEUE_TEXT.done[action] }))
       }
-      startRefresh(() => router.refresh())
+      refresh()
     })
   }
 
@@ -127,7 +126,7 @@ export function RequestQueue({ items, showSite }: { items: QueueItem[]; showSite
     if (error) return setDeclineError(error)
     setDeclining(null)
     setRowNotes((notes) => ({ ...notes, [item.id]: QUEUE_TEXT.done.decline }))
-    startRefresh(() => router.refresh())
+    refresh()
   }
 
   return (

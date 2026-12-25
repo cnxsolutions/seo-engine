@@ -158,12 +158,12 @@ function opinionVerdict(subject: RequestSubject, context: VerdictContext, opinio
 
   if (opinion.city && context.zone) {
     const zone = zoneVerdict(context.zone, [opinion.city])
-    if (zone) return { ...zone, reasons: [...zone.reasons, `Ville reconnue par le modèle : ${opinion.city}.`], evidence: [...zone.evidence, opinionEvidence] }
+    if (zone) return { ...zone, reasons: [...zone.reasons, `Ville reconnue par l’IA : ${opinion.city}.`], evidence: [...zone.evidence, opinionEvidence] }
   }
   if (opinion.fit !== 'in') {
     return {
       ...review(opinion.fit === 'out' ? 'OUT_OF_TRADE' : 'UNSURE_TRADE', [
-        `Avis du modèle : ${opinion.fit === 'out' ? 'hors métier' : 'incertain'} — ${opinion.reason}`,
+        `Avis de l’IA : ${opinion.fit === 'out' ? 'hors métier' : 'incertain'} — ${opinion.reason}`,
       ]),
       evidence: [opinionEvidence],
     }
@@ -186,7 +186,7 @@ function plannedVerdict(subject: RequestSubject, context: VerdictContext): Reque
   return {
     status: 'scheduled',
     reasonCode: 'ALREADY_PLANNED',
-    reasons: [`Déjà visée par un brief de la période en cours${brief.day ? `, prévu le ${brief.day}` : ''} : « ${brief.targetKeyword} ».`],
+    reasons: [`Une page prévue${brief.day ? ` le ${brief.day}` : ''} y répond déjà : « ${brief.targetKeyword} ».`],
     evidence: [{ kind: 'planned', day: brief.day, planItemId: brief.planItemId }],
     plan: { cyclePlanId: brief.cyclePlanId, planItemId: brief.planItemId, scheduledFor: brief.day },
   }

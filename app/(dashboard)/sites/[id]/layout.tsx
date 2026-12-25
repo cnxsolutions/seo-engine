@@ -11,8 +11,8 @@
 // d'onglets.
 //
 // Les anciennes adresses transverses (/calendar, /publish, /generate,
-// /analytics, /schema, /strategy) deviennent des sélecteurs de site qui
-// redirigent ici ; aucune ne garde de contenu à elle.
+// /analytics, /schema, /strategy) mènent à l'accueil, ou à l'onglet du site
+// qu'elles nomment ; aucune ne garde de contenu à elle.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { TriangleAlert } from 'lucide-react'
@@ -69,8 +69,8 @@ export default async function SiteLayout({
         <p className="hub-warning" role="status">
           <TriangleAlert size={14} className="notice__icon" aria-hidden="true" />
           <span>
-            Site désactivé : le planificateur l’ignore, rien n’y sera généré ni publié.{' '}
-            <Link href={`/sites/${site.id}/reglages`} className="btn-link">Le réactiver dans les réglages</Link>
+            Site désactivé : rien ne s’y écrit et rien ne s’y publie.{' '}
+            <Link href={`/sites/${site.id}/reglages#site`} className="btn-link">Le réactiver dans les réglages</Link>
           </span>
         </p>
       )}
@@ -80,7 +80,7 @@ export default async function SiteLayout({
           <TriangleAlert size={14} className="notice__icon" aria-hidden="true" />
           <span>
             {unpublishable} : les pages s’écrivent, mais aucune ne peut être publiée.{' '}
-            <Link href={`/sites/${site.id}/reglages`} className="btn-link">Compléter les réglages</Link>
+            <Link href={`/sites/${site.id}/reglages#site`} className="btn-link">Compléter les réglages</Link>
           </span>
         </p>
       )}

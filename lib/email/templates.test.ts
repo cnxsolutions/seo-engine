@@ -88,7 +88,7 @@ describe('renderOperatorEmail', () => {
     const email = renderOperatorEmail(delivery, URL_)
     expect(email.subject).toBe('Demande client à examiner : « débouchage » (Plomberie Martin)')
     expect(email.text).toContain('Motif interne : la ville est hors du périmètre de la campagne.')
-    expect(email.text).toContain(`${URL_}/sites/s1/demandes`)
+    expect(email.text).toContain(`${URL_}/demandes?site=s1`)
     expect(email.headers).toEqual({})
   })
 })

@@ -3,8 +3,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // The engine speaks in cycles, slots, briefs, gates and generations; the
-// operator reads « cycle », « créneau », « brief », « contrôle qualité »; the
-// client reads « période », « page prévue » — and never a brief, a model or a
+// operator reads « calendrier », « page prévue », « plan de la page »; the
+// client reads « période », « page prévue » — and never a plan, a model or a
 // table. Each term lives HERE once, with its two readings, and the label
 // modules (lib/client-space/labels.ts, lib/keyword-requests/operator-labels.ts,
 // lib/types.ts for the page types) read it rather than spell it again: two
@@ -21,10 +21,10 @@ export interface Term {
 }
 
 export const GLOSSARY = {
-  cycle: { operator: 'Cycle', client: 'Période' },
+  cycle: { operator: 'Calendrier', client: 'Période' },
   currentCycle: { operator: 'Calendrier en cours', client: 'Période en cours' },
-  slot: { operator: 'Créneau', client: 'Page prévue' },
-  brief: { operator: 'Brief', client: null },
+  slot: { operator: 'Page prévue', client: 'Page prévue' },
+  brief: { operator: 'Plan de la page', client: null },
   qualityRefusal: { operator: 'Bloquée au contrôle qualité', client: null },
   generation: { operator: 'Rédaction', client: 'Page' },
   keywordRequest: { operator: 'Demande client', client: 'Votre demande' },
@@ -40,7 +40,7 @@ export const PAGE_TYPE_TERMS = PAGE_TYPE_LABELS
 export const REQUEST_STATUS_TERMS: Readonly<Record<RequestStatus, { operator: string; client: string }>> = {
   received: { operator: 'Reçue — analyse en cours', client: 'Reçue — analyse en cours' },
   review: { operator: 'À examiner', client: 'À l’étude chez CNX' },
-  deferred: { operator: 'Reportée au cycle suivant', client: 'Gardée pour la période suivante' },
+  deferred: { operator: 'Reportée au prochain calendrier', client: 'Gardée pour la période suivante' },
   scheduled: { operator: 'Planifiée', client: 'Prévue' },
   in_production: { operator: 'En rédaction', client: 'En rédaction' },
   published: { operator: 'Publiée', client: 'En ligne' },

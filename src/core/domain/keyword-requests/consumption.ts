@@ -112,7 +112,7 @@ export function planOutcome(input: {
         from: 'deferred',
         status: 'scheduled',
         reason_code: 'PLANNED',
-        reasons: [`Prévue au plan du cycle, créneau du ${item.scheduled_date}.`],
+        reasons: [`Prévue au calendrier, le ${item.scheduled_date}.`],
         campaign_id: input.campaignId,
         cycle_plan_id: input.planId,
         plan_item_id: item.id,
@@ -130,7 +130,7 @@ export function planOutcome(input: {
         from_deferred_cycles: request.deferred_cycles,
         status: 'review',
         reason_code: 'WAITED_TOO_LONG',
-        reasons: [`Gardée ${waited} cycles sans trouver de créneau : à examiner.`],
+        reasons: [`Reportée ${waited} fois faute de place : à examiner.`],
         deferred_cycles: waited,
       }]
     }
@@ -159,7 +159,7 @@ export function releaseChanges(requests: readonly ReleasedRequest[]): RequestCha
     from: 'scheduled',
     status: 'deferred',
     reason_code: 'NEXT_PERIOD',
-    reasons: ["Le créneau prévu n'a pas été produit avant la fin du cycle : gardée pour le suivant."],
+    reasons: ["La page prévue n'a pas été écrite avant la fin du calendrier : gardée pour le suivant."],
     cycle_plan_id: null,
     plan_item_id: null,
     scheduled_for: null,

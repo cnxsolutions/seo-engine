@@ -15,7 +15,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { listDashboardSites } from '@/app/api/dashboard/metrics'
-import { EmptyState, Notice, StatusBadge, formatMetric } from '@/components/ui'
+import { Button, EmptyState, Notice, StatusBadge, formatMetric } from '@/components/ui'
 import { oldHomeLink } from '@/lib/home/old-links'
 import { readHome } from '@/lib/home/read'
 import { CAMPAIGN_STEPS, campaignState, headline, inOrder, nextEvent, nextSearch, subjectsHref, todoList, type CampaignState, type HomeCampaign, type HomeFacts, type Todo } from '@/lib/home/state'
@@ -72,8 +72,8 @@ async function Today() {
           title="Aucun site actif"
           description="Tout part d’un site : ses campagnes, ses pages et ses résultats se liront ici."
           action={{ label: 'Ajouter un site', href: '/sites/new' }}
-          secondaryAction={{ label: 'Voir tous les sites', href: '/sites' }}
         />
+        <DisabledSites sites={facts.disabled} />
       </>
     )
   }
@@ -89,6 +89,7 @@ async function Today() {
       </header>
       <Todos todos={todoList(facts)} next={nextEvent(facts.campaigns, now)} />
       <Campaigns campaigns={facts.campaigns} now={now} />
+      <DisabledSites sites={facts.disabled} />
     </>
   )
 }
@@ -178,6 +179,29 @@ function Steps({ state }: { state: CampaignState }) {
       </ol>
       <p className="home-steps__words">Étape {current + 1} sur {CAMPAIGN_STEPS.length} : {CAMPAIGN_STEPS[current].label.toLowerCase()}</p>
     </div>
+  )
+}
+
+// ─── Les sites désactivés ────────────────────────────────────────────────────
+
+/** In no menu, since nothing happens there: this is where one is found again. */
+function DisabledSites({ sites }: { sites: HomeFacts['disabled'] }) {
+  if (sites.length === 0) return null
+  return (
+    <section className="home-section" aria-labelledby="home-disabled">
+      <h2 id="home-disabled" className="home-section__title">Sites désactivés</h2>
+      <ul className="panel home-list">
+        {sites.map(({ id, name }) => (
+          <li key={id} className="home-row">
+            <div className="home-row__main">
+              <h3 className="home-row__title">{name}</h3>
+              <p className="home-row__text">L’outil n’y écrit et n’y publie plus rien.</p>
+            </div>
+            <Button variant="secondary" href={`/sites/${id}/reglages#site`} ariaLabel={`Ouvrir les réglages : ${name}`} className="home-row__button">Ouvrir les réglages</Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

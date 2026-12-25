@@ -60,9 +60,9 @@ export function operatorDecision(
 
   switch (action) {
     case 'integrate':
-      return decided(status, rule.to, INTEGRATE_REASON_CODE, ['Intégration au cycle en cours demandée par CNX.'])
+      return decided(status, rule.to, INTEGRATE_REASON_CODE, ['CNX a demandé de la prévoir tout de suite.'])
     case 'defer':
-      return decided(status, rule.to, 'OPERATOR_DEFERRED', ['Reportée au cycle suivant par CNX : le prochain plan la prend en premier.'])
+      return decided(status, rule.to, 'OPERATOR_DEFERRED', ['Reportée par CNX : elle passera en premier au prochain calendrier.'])
     case 'reopen':
       return decided(status, rule.to, 'OPERATOR_REOPENED', ['Rouverte par CNX.'])
     case 'decline': {

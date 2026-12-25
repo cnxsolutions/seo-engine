@@ -1,27 +1,6 @@
-import { BarChart3 } from 'lucide-react'
-import { SitePicker } from '../SitePicker'
+import { oldScreen } from '../old-screen'
 
 export const dynamic = 'force-dynamic'
 
-/**
- * « Analytics doit être dans chaque site, pas dans une section à part »
- * (le propriétaire, 17/10/2026). Search Console, la fiche Google et la
- * production se lisent dans l'onglet « Résultats » de chaque site ; cette
- * adresse n'est plus qu'un sélecteur de site — voir ../SitePicker.tsx.
- * /dashboard?tab=performance y redirige aussi.
- */
-export default async function AnalyticsPicker({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>
-}) {
-  return (
-    <SitePicker
-      searchParams={await searchParams}
-      tab="resultats"
-      title="Résultats"
-      icon={BarChart3}
-      description="Ce que les pages rapportent, et celles à reprendre, se lit site par site."
-    />
-  )
-}
+/** The figures of each site: its « Résultats » tab. */
+export default oldScreen('resultats')

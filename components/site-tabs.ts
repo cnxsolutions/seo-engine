@@ -2,9 +2,9 @@
 // Les onglets d'un site — la seule liste, lue par la barre d'onglets du site
 //
 // Tout ce qui concerne un site vit sous /sites/<id> : sujets, pages,
-// résultats, réglages. Il n'y a plus d'écran « Calendrier » ou
-// « Analytics » à côté qui montrerait tous les sites à la fois et ferait choisir
-// le site une seconde fois. La barre d'onglets du site (components/SiteTabs.tsx)
+// résultats, réglages. Il n'y a plus d'écran « Calendrier » ou « Analytics » à
+// côté qui montrerait tous les sites à la fois et ferait choisir le site une
+// seconde fois (app/(dashboard)/old-screen.ts). La barre d'onglets du site (components/SiteTabs.tsx)
 // lit CE tableau ; le rail (components/Sidebar.tsx) n'en répète rien.
 //
 // Module pur, sans React : la résolution « quel onglet pour ce chemin » est la
@@ -17,7 +17,6 @@ export const SITE_TABS = [
   { slug: 'sujets', label: 'Sujets' },
   { slug: 'pages', label: 'Pages' },
   { slug: 'resultats', label: 'Résultats' },
-  { slug: 'demandes', label: 'Demandes' },
   { slug: 'reglages', label: 'Réglages' },
 ] as const
 
@@ -54,7 +53,7 @@ export function siteTabHref(siteId: string, slug: SiteTabSlug): string {
 /**
  * Le site dont le chemin relève, ou `null`.
  *
- * `/sites` (la liste) et `/sites/new` (la création) ne relèvent d'aucun site :
+ * `/sites` (qui mène à l'accueil) et `/sites/new` (la création) ne relèvent d'aucun site :
  * les confondre avec un identifiant allumerait une entrée du rail pour un
  * site nommé « new ».
  */

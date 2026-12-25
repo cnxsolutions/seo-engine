@@ -26,8 +26,8 @@ import { siteIdFromPathname } from './site-tabs'
 // repeated here, they made nine links of the site being viewed, twice on the
 // screen. The clients' requests are lines of « À faire ».
 //
-// The old tool URLs still resolve: each is a site picker that redirects into a
-// site's tab (app/(dashboard)/SitePicker.tsx).
+// The old addresses still resolve: into the tab of the site they name, or to the
+// home page (app/(dashboard)/old-screen.ts).
 //
 // This component never reads the database: the layout (a server component)
 // hands it the site list and the environment, and it re-reads the public
@@ -260,9 +260,7 @@ export function Sidebar({ sites: initialSites, environment }: { sites: SidebarSi
         <ToolLink {...HOME} active={isActive(HOME.href)} count={todoCount} />
         <ToolLink {...LEADS} active={isActive(LEADS.href)} />
 
-        <Link href="/sites" id="nav-sites-label" className="nav-section-label nav-section-label--link" aria-current={pathname === '/sites' ? 'page' : undefined}>
-          Vos sites
-        </Link>
+        <p id="nav-sites-label" className="nav-section-label">Vos sites</p>
         {sites.length > 0 && (
           <ul className="nav-sites" aria-labelledby="nav-sites-label">
             {sites.map((site) => {

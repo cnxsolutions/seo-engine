@@ -207,6 +207,15 @@ export function FieldError({ children }: { children: React.ReactNode }) {
   )
 }
 
+/**
+ * The link of a button. An `/api/` address does something, or leaves for another
+ * site (signing in to Google): `next/link` would call it as soon as the button
+ * is on screen, before anyone clicks.
+ */
+function ActionLink({ href, ...rest }: React.ComponentProps<'a'> & { href: string }) {
+  return href.startsWith('/api/') ? <a href={href} {...rest} /> : <Link href={href} {...rest} />
+}
+
 // ── EmptyState ──────────────────────────────────────────────
 /**
  * "Nothing here yet" and "you never plugged it in" are different problems with
@@ -279,12 +288,12 @@ export function EmptyState({
         <div className="empty__actions">
           {action && (
             action.href
-              ? <Link href={action.href} className="btn-primary">{action.icon && <action.icon size={14} />}{action.label}</Link>
+              ? <ActionLink href={action.href} className="btn-primary">{action.icon && <action.icon size={14} />}{action.label}</ActionLink>
               : <button type="button" className="btn-primary" onClick={action.onClick}>{action.icon && <action.icon size={14} />}{action.label}</button>
           )}
           {secondaryAction && (
             secondaryAction.href
-              ? <Link href={secondaryAction.href} className="btn-ghost">{secondaryAction.label}</Link>
+              ? <ActionLink href={secondaryAction.href} className="btn-ghost">{secondaryAction.label}</ActionLink>
               : <button type="button" className="btn-ghost" onClick={secondaryAction.onClick}>{secondaryAction.label}</button>
           )}
         </div>
@@ -336,9 +345,8 @@ const STATUS_STYLES: Record<string, { cls: string; label: string }> = {
 
   /* Inventory freshness and write intent — the same strings the API emits, so
      no screen needs a translation table. `stale` above doubles as the "stale
-     inventory" badge: SeoConfigBadge already overrides its label, so its
-     default is indifferent to that call site, and a second key for one state
-     is how a vocabulary starts to drift.
+     inventory" badge: a second key for one state is how a vocabulary starts to
+     drift.
 
      `blind` is muted, NOT danger: a site that was never crawled is not a
      failure, and painting it red would punish the operator for a crawl that
@@ -403,7 +411,7 @@ export function Button({
   )
 
   if (href && !disabled && !loading) {
-    return <Link href={href} className={classes} title={title} aria-label={ariaLabel}>{body}</Link>
+    return <ActionLink href={href} className={classes} title={title} aria-label={ariaLabel}>{body}</ActionLink>
   }
 
   return (
@@ -638,107 +646,6 @@ export function TabNav({ items, active, ariaLabel = 'Sections', className }: Tab
         ))}
       </div>
     </nav>
-  )
-}
-
-// ── Schema Components ──────────────────────────────────────────
-
-// SchemaField - A single field in a schema
-interface SchemaFieldProps {
-  name: string
-  type: string
-  required?: boolean
-  description?: string
-  children?: React.ReactNode
-}
-
-/**
- * The type used to carry one of seventeen hand-picked hues. Seventeen colour
- * classes cannot be told apart, and none of them meant anything — the type
- * name already says what the field is. It is a mono chip now; the only colour
- * left is the one that carries state ("requis").
- */
-export function SchemaField({ name, type, required, description, children }: SchemaFieldProps) {
-  return (
-    <div className="schema-field">
-      <div className="schema-field__body">
-        <div className="schema-field__head">
-          <code className="schema-field__name">{name}</code>
-          <span className="chip">{type}</span>
-          {required && <span className="badge badge-danger">Requis</span>}
-        </div>
-        {description && <p className="meta schema-field__description">{description}</p>}
-        {children}
-      </div>
-    </div>
-  )
-}
-
-// ContentTypeCard - Card showing a content type with its fields
-interface ContentTypeCardProps {
-  name: string
-  label: string
-  fieldCount: number
-  requiredCount: number
-  isExpanded?: boolean
-  onToggle?: () => void
-  children?: React.ReactNode
-}
-
-export function ContentTypeCard({ name, label, fieldCount, requiredCount, isExpanded, onToggle, children }: ContentTypeCardProps) {
-  return (
-    <div className="panel">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={isExpanded}
-        className="content-type__toggle"
-      >
-        <div className="content-type__title">
-          <div className="content-type__label">{label}</div>
-          <div className="meta mono">{name}</div>
-        </div>
-        <div className="content-type__counts">
-          <span className="badge badge-muted">{fieldCount} champs</span>
-          {requiredCount > 0 && <span className="badge badge-info">{requiredCount} requis</span>}
-          <span aria-hidden="true" className={`content-type__chevron${isExpanded ? ' content-type__chevron--open' : ''}`}>
-            ▼
-          </span>
-        </div>
-      </button>
-      {isExpanded && children && (
-        <div className="content-type__fields">
-          {children}
-        </div>
-      )}
-    </div>
-  )
-}
-
-// SeoConfigBadge - Badge showing SEO configuration
-interface SeoConfigBadgeProps {
-  plugin?: string
-  schemaTypes?: string[]
-}
-
-const SEO_PLUGIN_LABELS: Record<string, string> = {
-  rankmath: 'RankMath',
-  yoast: 'Yoast SEO',
-  'all-in-one': 'All in One SEO',
-  custom: 'SEO sur mesure',
-}
-
-export function SeoConfigBadge({ plugin, schemaTypes = [] }: SeoConfigBadgeProps) {
-  const label = plugin ? SEO_PLUGIN_LABELS[plugin] ?? plugin : null
-
-  return (
-    <div className="seo-config">
-      {label
-        ? <StatusBadge status="connected" label={label} />
-        : <StatusBadge status="stale" label="Aucun plugin SEO détecté" />}
-      {schemaTypes.slice(0, 3).map((type) => <span key={type} className="chip">{type}</span>)}
-      {schemaTypes.length > 3 && <span className="chip">+{schemaTypes.length - 3}</span>}
-    </div>
   )
 }
 

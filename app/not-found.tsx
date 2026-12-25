@@ -12,7 +12,7 @@ export default function NotFound() {
       <EmptyState
         variant="no-results"
         title="Cette page n’existe pas"
-        description="L’adresse ne correspond à aucun écran du moteur : le lien est peut-être incomplet, ou l’écran a été déplacé."
+        description="L’adresse ne correspond à aucun écran de l’outil : le lien est peut-être incomplet, ou l’écran a été déplacé."
         action={{ label: 'Ouvrir l’accueil', href: '/dashboard' }}
       />
     </main>

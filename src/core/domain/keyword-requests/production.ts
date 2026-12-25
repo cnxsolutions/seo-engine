@@ -59,7 +59,7 @@ export function productionChange(
       from: 'scheduled',
       status: 'deferred',
       reason_code: 'NEXT_PERIOD',
-      reasons: ["Le créneau prévu n'existe plus (nouveau cycle) : gardée pour le suivant."],
+      reasons: ["La page prévue n'existe plus dans le nouveau calendrier : gardée pour le suivant."],
       cycle_plan_id: null,
       plan_item_id: null,
       scheduled_for: null,

@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Choosing what to read from Google
+// Choosing what to read from Google (its site in Search Console, its profile)
 //
 // This is the step that makes synchronisation possible at all: a valid OAuth
 // token says WHO we are, not WHICH property to query. Submitting this form
@@ -16,28 +16,27 @@
 // section Connexion Google de cet onglet.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { AlertTriangle, ArrowLeft, Search, Store } from 'lucide-react'
+import { ArrowLeft, Search, Store } from 'lucide-react'
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { EmptyState } from '@/components/ui'
+import { EmptyState, Notice } from '@/components/ui'
 import { TabIntro } from '../../TabIntro'
 import { getAuthenticatedClient, getGoogleConnection } from '@/lib/google/client'
+import { PROFILE_NOT_OPENED, PROFILE_REQUEST } from '@/lib/google/connection-state'
 import { listAllLocations, type GbpAccount, type GbpLocation } from '@/lib/google/gbp'
 import { listProperties, type GscProperty } from '@/lib/google/gsc'
-import { GBP_QUOTA_MESSAGE, probeGbpAccess } from '@/lib/google/sync'
+import { probeGbpAccess } from '@/lib/google/sync'
 import { createServiceClient } from '@/lib/supabase'
 import '../../../sites.css'
 
 export const dynamic = 'force-dynamic'
 
-const GBP_QUOTA_DOC = 'https://developers.google.com/my-business/content/limits'
-
 export default async function GoogleSelectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
 
   const { data: site } = await createServiceClient().from('sites').select('id, name, url').eq('id', id).maybeSingle()
-  if (!site) redirect('/sites')
+  if (!site) notFound()
 
   const connection = await getGoogleConnection(id)
   // Reaching this page without a connection means the OAuth round-trip failed
@@ -50,7 +49,7 @@ export default async function GoogleSelectPage({ params }: { params: Promise<{ i
   if (!client) {
     redirect(
       `/sites/${id}/reglages?error=${encodeURIComponent(
-        'Jeton Google refusé — reconnectez le compte Google de ce site.'
+        'Google n’accepte plus ce compte : reconnectez-le.'
       )}`
     )
   }
@@ -81,8 +80,8 @@ export default async function GoogleSelectPage({ params }: { params: Promise<{ i
         <ArrowLeft size={12} aria-hidden="true" /> Retour aux réglages
       </Link>
       <TabIntro
-        title="Choisir les ressources à lire"
-        subtitle={`Ce que le moteur interrogera pour ${site.name} : la propriété Search Console, et la fiche d’établissement s’il y en a une.`}
+        title="Ce que l’outil doit lire dans Google"
+        subtitle={`Pour ${site.name} : le site à suivre, et la fiche de l’établissement s’il y en a une.`}
       />
 
       <form action="/api/google/select" method="POST" className="google-select">
@@ -92,7 +91,7 @@ export default async function GoogleSelectPage({ params }: { params: Promise<{ i
           <div className="panel__header">
             <div className="google-panel__title">
               <Search size={15} color="var(--accent)" />
-              <h3 className="card-title">Search Console</h3>
+              <h3 className="card-title">Affichages et clics</h3>
               <span className="badge badge-info">Requis</span>
             </div>
           </div>
@@ -102,9 +101,9 @@ export default async function GoogleSelectPage({ params }: { params: Promise<{ i
               <EmptyState
                 bare
                 variant="no-results"
-                title="Aucune propriété Search Console"
-                description="Le compte Google connecté n'est propriétaire ou utilisateur d'aucune propriété. Vérifiez dans Search Console que ce compte a bien accès au domaine, puis reconnectez-le."
-                action={{ label: 'Reconnecter Google', href: `/api/google/auth?site_id=${id}` }}
+                title="Ce compte n’a accès à aucun site"
+                description="Donnez-lui l’accès à ce site dans Search Console, ou reliez le compte qui l’a déjà."
+                action={{ label: 'Relier un autre compte', href: `/api/google/auth?site_id=${id}` }}
               />
             ) : (
               <div className="google-choices">
@@ -124,8 +123,7 @@ export default async function GoogleSelectPage({ params }: { params: Promise<{ i
           </div>
 
           <div className="panel__footer">
-            La synchronisation démarre dès l&apos;enregistrement&nbsp;: les 90 derniers jours d&apos;impressions, de clics et de
-            positions sont récupérés en arrière-plan, sans bloquer cette page.
+            Dès l’enregistrement, l’outil lit les 90 derniers jours : affichages, clics et places. Ensuite, chaque nuit.
           </div>
         </section>
 
@@ -133,7 +131,7 @@ export default async function GoogleSelectPage({ params }: { params: Promise<{ i
           <div className="panel__header">
             <div className="google-panel__title">
               <Store size={15} color="var(--ink-secondary)" />
-              <h3 className="card-title">Business Profile</h3>
+              <h3 className="card-title">Fiche de l’établissement</h3>
               <span className="badge badge-muted">Facultatif</span>
             </div>
           </div>
@@ -141,32 +139,22 @@ export default async function GoogleSelectPage({ params }: { params: Promise<{ i
           <div className="panel__body">
             {!hasGbpScope ? (
               <p className="meta">
-                Cette connexion Google n&apos;a pas demandé l&apos;autorisation Business Profile. Reconnectez le compte si vous
-                souhaitez rattacher une fiche d&apos;établissement à ce site.
+                Le compte a été relié sans donner accès à ses fiches. Reconnectez-le depuis les réglages pour en choisir une.
               </p>
             ) : gbpProbe && !gbpProbe.available ? (
-              <div className="inset google-quota">
-                <div className="google-quota__head">
-                  <AlertTriangle size={15} color="var(--status-warning)" />
-                  <strong className="google-quota__title">
-                    {gbpProbe.status === 'quota_exhausted'
-                      ? 'Quota Google à zéro — démarche administrative, pas un bug'
-                      : 'Business Profile injoignable'}
-                  </strong>
-                </div>
-                <p className="google-quota__text">
-                  {gbpProbe.status === 'quota_exhausted' ? GBP_QUOTA_MESSAGE : gbpProbe.message}
-                </p>
+              <Notice
+                inline
+                tone="warning"
+                title={gbpProbe.status === 'quota_exhausted' ? 'Pas encore ouverte' : 'Injoignable'}
+                body={gbpProbe.status === 'quota_exhausted' ? PROFILE_NOT_OPENED : gbpProbe.message}
+              >
                 {gbpProbe.status === 'quota_exhausted' && (
-                  <a href={GBP_QUOTA_DOC} target="_blank" rel="noreferrer" className="btn-secondary google-quota__doc">
-                    Documentation Google — quotas et formulaire de demande
-                  </a>
+                  <a href={PROFILE_REQUEST} target="_blank" rel="noreferrer" className="btn-link">Faire la demande à Google</a>
                 )}
-              </div>
+              </Notice>
             ) : gbpLocations.length === 0 ? (
               <p className="meta">
-                Aucune fiche d&apos;établissement trouvée sur ce compte. Vous devez en être propriétaire ou administrateur dans
-                Google Business Profile Manager. Ce site peut fonctionner sans.
+                Ce compte ne gère aucune fiche. Il doit en être propriétaire ou administrateur ; le site peut s’en passer.
               </p>
             ) : (
               <div className="google-choices">
@@ -191,13 +179,12 @@ export default async function GoogleSelectPage({ params }: { params: Promise<{ i
           </div>
 
           <div className="panel__footer">
-            La fiche d&apos;établissement enrichit le contexte local des pages générées (avis, horaires, catégories). Rien
-            n&apos;en dépend pour générer ni pour publier.
+            L’outil y publie des posts et lit ses avis et ses horaires. Les pages se publient aussi sans elle.
           </div>
         </section>
 
         <div className="google-select__submit">
-          <button type="submit" className="btn-primary">Enregistrer et synchroniser</button>
+          <button type="submit" className="btn-primary">Enregistrer</button>
         </div>
       </form>
     </div>
@@ -230,7 +217,7 @@ function RadioRow({
       <span className="radio-row__text">
         <span className="radio-row__head">
           <strong className="radio-row__title">{title}</strong>
-          {recommended && <span className="badge badge-success">Correspond au domaine</span>}
+          {recommended && <span className="badge badge-success">C’est ce site</span>}
         </span>
         {detail && <span className="meta radio-row__detail">{detail}</span>}
       </span>

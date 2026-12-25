@@ -11,8 +11,7 @@ export default function DashboardNotFound() {
       variant="no-results"
       title="Cette page n’existe pas"
       description="Le site a peut-être été supprimé, ou le lien est incomplet. Les autres écrans restent accessibles depuis le menu."
-      action={{ label: 'Voir les sites', href: '/sites' }}
-      secondaryAction={{ label: 'Accueil', href: '/dashboard' }}
+      action={{ label: 'Retour à l’accueil', href: '/dashboard' }}
     />
   )
 }
