@@ -39,6 +39,7 @@ function idea(keyword: string): KeywordMetrics {
 interface Harness {
   deps: KeywordResearchDeps
   finished: Array<{ id: string; result: RunResult }>
+  askedAgain: Array<{ id: string; detail: string | null }>
   saved: KeywordMetrics[][]
   blocked: Array<{ status: string; detail: string | null }>
   findIdeas: ReturnType<typeof vi.fn>
@@ -54,6 +55,7 @@ function harness(options: {
   saveFails?: boolean
 } = {}): Harness {
   const finished: Harness['finished'] = []
+  const askedAgain: Harness['askedAgain'] = []
   const saved: Harness['saved'] = []
   const blocked: Harness['blocked'] = []
   const answer = options.answer ?? { outcome: 'ok', detail: null, mode: 'ranges', ideas: [idea('Couvreur'), idea('couvreur'), idea('Réparation toiture')] }
@@ -67,6 +69,7 @@ function harness(options: {
     startedSince: vi.fn(async () => Array.from({ length: options.startedToday ?? 0 }, () => '2026-12-23T09:00:00Z')),
     closeStaleRuns: vi.fn(async () => 0),
     claimNext,
+    askAgain: vi.fn(async (id: string, detail: string | null) => { askedAgain.push({ id, detail }) }),
     finishRun: vi.fn(async (id: string, result: RunResult) => { finished.push({ id, result }) }),
     saveMetrics: vi.fn(async (ideas: readonly KeywordMetrics[]) => {
       if (options.saveFails) throw new Error('écriture refusée')
@@ -82,7 +85,7 @@ function harness(options: {
     planner: options.planner === false ? null : { findIdeas },
     now: () => NOW,
   }
-  return { deps, finished, saved, blocked, findIdeas, claimNext }
+  return { deps, finished, askedAgain, saved, blocked, findIdeas, claimNext }
 }
 
 describe('processKeywordResearchQueue', () => {
@@ -131,25 +134,39 @@ describe('processKeywordResearchQueue', () => {
     expect(report).toMatchObject({ status: 'stopped', outcome })
     expect(h.blocked).toEqual([{ status: outcome, detail: 'Google demande une vérification' }])
     expect(h.finished[0].result).toMatchObject({ status: 'failed', outcome })
+    expect(h.askedAgain).toEqual([])
     expect(h.findIdeas).toHaveBeenCalledTimes(1)
     expect(h.saved).toEqual([])
   })
 
-  it('echec technique : la recherche echoue, la session reste ouverte', async () => {
+  it('sans reponse une premiere fois : redemandee au prochain passage, la session reste ouverte', async () => {
     const h = harness({ answer: { outcome: 'failed', detail: 'indexer occupé', mode: null, ideas: [] } })
     const report = await processKeywordResearchQueue(h.deps)
     expect(report).toMatchObject({ status: 'done', outcome: 'failed' })
     expect(h.blocked).toEqual([])
-    expect(h.finished[0].result).toMatchObject({ status: 'failed', outcome: 'failed', detail: 'indexer occupé' })
+    expect(h.askedAgain).toEqual([{ id: 'run-1', detail: 'indexer occupé' }])
+    expect(h.finished).toEqual([])
+    expect(h.findIdeas).toHaveBeenCalledTimes(1)
+  })
+
+  it('deja redemandee une fois : pas de deuxieme relance, la recherche est abandonnee', async () => {
+    const h = harness({ next: run({ outcome: 'failed' }), answer: { outcome: 'failed', detail: 'Pas de résultats en 2 min.', mode: null, ideas: [] } })
+    await processKeywordResearchQueue(h.deps)
+    expect(h.askedAgain).toEqual([])
+    expect(h.finished).toEqual([{ id: 'run-1', result: { status: 'failed', outcome: 'failed', detail: 'Pas de résultats en 2 min.', mode: null, keywords: [] } }])
+  })
+
+  it('reponse au second essai : la recherche est faite, comme les autres', async () => {
+    const h = harness({ next: run({ outcome: 'failed', detail: 'Pas de résultats en 2 min.' }) })
+    await processKeywordResearchQueue(h.deps)
+    expect(h.finished[0].result).toMatchObject({ status: 'done', outcome: 'ok', detail: null })
   })
 
   it('erreur apres la reclamation : la recherche ne reste pas « en cours »', async () => {
     const h = harness({ saveFails: true })
     const report = await processKeywordResearchQueue(h.deps)
     expect(report).toMatchObject({ status: 'failed', error: 'écriture refusée' })
-    expect(h.finished).toHaveLength(1)
-    expect(h.finished[0].result).toMatchObject({ status: 'failed', outcome: 'failed' })
-    expect(h.finished[0].result.detail).toContain('écriture refusée')
+    expect(h.askedAgain).toEqual([{ id: 'run-1', detail: expect.stringContaining('écriture refusée') }])
   })
 
   it('erreur avant toute reclamation : rien a fermer', async () => {

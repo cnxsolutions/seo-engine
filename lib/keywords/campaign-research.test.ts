@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { generateJson } from '@/lib/ai/provider'
+import { WRONG_ZONE_DETAIL } from '@/indexer/src/planner-screen'
 import type { SafeCampaign } from '@/lib/db'
 import type { SiteInventory } from '@/src/core/domain/existing/inventory'
 import { MAX_PENDING_RUNS, normalizeKeyword, type KeywordMetrics } from '@/src/core/domain/keywords/planner'
@@ -58,7 +59,7 @@ function harness(options: {
     startResearch: vi.fn(async (): Promise<string | null> => 'r1'),
     campaignsToRefresh: vi.fn(async (): Promise<string[]> => []),
     searchingResearches: vi.fn(async () => [{ ...research, run_ids: options.asked ?? (options.runs ?? [{ id: 'run-1' }]).map((run) => run.id) }]),
-    runsOf: vi.fn(async () => options.runs ?? [{ id: 'run-1', status: 'done' as const, detail: null, keywords: ['couvreur epernay', 'bac acier couvreur'] }]),
+    runsOf: vi.fn(async () => options.runs ?? [{ id: 'run-1', status: 'done' as const, outcome: 'ok' as const, detail: null, keywords: ['couvreur epernay', 'bac acier couvreur'] }]),
     claimBuilding: vi.fn(async () => options.claimed ?? true),
     note: vi.fn(async () => {}),
     failResearch: vi.fn(async () => {}),
@@ -183,7 +184,7 @@ describe('buildReadyResearches', () => {
   })
 
   it('waits while one of its searches has not answered', async () => {
-    const { deps, store } = harness({ runs: [{ id: 'run-1', status: 'done', detail: null, keywords: [] }, { id: 'run-2', status: 'pending', detail: null, keywords: [] }] })
+    const { deps, store } = harness({ runs: [{ id: 'run-1', status: 'done', outcome: 'ok', detail: null, keywords: [] }, { id: 'run-2', status: 'pending', outcome: null, detail: null, keywords: [] }] })
     expect(await buildReadyResearches(deps)).toEqual({ built: [], failed: [], waiting: 1 })
     expect(store.claimBuilding).not.toHaveBeenCalled()
   })
@@ -204,14 +205,14 @@ describe('buildReadyResearches', () => {
 
   it('says a search failed when the others were enough', async () => {
     const { deps, store } = harness({
-      runs: [{ id: 'run-1', status: 'done', detail: null, keywords: ['couvreur epernay'] }, { id: 'run-2', status: 'failed', detail: 'x', keywords: [] }],
+      runs: [{ id: 'run-1', status: 'done', outcome: 'ok', detail: null, keywords: ['couvreur epernay'] }, { id: 'run-2', status: 'failed', outcome: 'failed', detail: 'x', keywords: [] }],
     })
     await buildReadyResearches(deps)
     expect(store.note).toHaveBeenCalledWith('r1', expect.stringContaining('1 recherche sur 2'))
   })
 
   it('counts a search deleted with the campaign that asked for it as missing', async () => {
-    const { deps, store } = harness({ asked: ['run-1', 'gone'], runs: [{ id: 'run-1', status: 'done', detail: null, keywords: ['couvreur epernay'] }] })
+    const { deps, store } = harness({ asked: ['run-1', 'gone'], runs: [{ id: 'run-1', status: 'done', outcome: 'ok', detail: null, keywords: ['couvreur epernay'] }] })
     await buildReadyResearches(deps)
     expect(store.note).toHaveBeenCalledWith('r1', expect.stringContaining('1 recherche sur 2'))
   })
@@ -239,10 +240,20 @@ describe('buildReadyResearches', () => {
     expect(saved[0]).toMatchObject({ subjects: [], summary: { discarded: { 'hors-offre': 2 } } })
   })
 
-  it('gives the operator a reason they can act on', async () => {
-    const { deps, store } = harness({ runs: [{ id: 'run-1', status: 'failed', detail: 'Session Google fermée', keywords: [] }] })
+  it.each([
+    ['login_required', 'se reconnecter'],
+    ['failed', 'n’a répondu à aucune'],
+  ] as const)('gives the operator a reason they can act on, never the text of Google’s page (%s)', async (outcome, reason) => {
+    const { deps, store } = harness({ runs: [{ id: 'run-1', status: 'failed', outcome, detail: 'Pas de résultats en 2 min. search Rechercher Apparence', keywords: [] }] })
     expect((await buildReadyResearches(deps)).failed).toEqual(['r1'])
-    expect(store.failResearch).toHaveBeenCalledWith('r1', expect.stringContaining('Session Google fermée'))
+    expect(store.failResearch).toHaveBeenCalledWith('r1', expect.stringContaining(reason))
+    expect(store.failResearch).not.toHaveBeenCalledWith('r1', expect.stringContaining('Apparence'))
+  })
+
+  it('passes on the setting to put right in Google Ads', async () => {
+    const { deps, store } = harness({ runs: [{ id: 'run-1', status: 'failed', outcome: 'failed', detail: WRONG_ZONE_DETAIL, keywords: [] }] })
+    await buildReadyResearches(deps)
+    expect(store.failResearch).toHaveBeenCalledWith('r1', expect.stringContaining('Lieu → France'))
   })
 
   it('keeps the detail of an unexpected failure in the server’s log', async () => {

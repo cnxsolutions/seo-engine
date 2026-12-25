@@ -31,6 +31,7 @@ import { requestIndexingForAllSites } from '@/lib/indexing/request'
 import { indexerFromEnv } from '@/lib/indexing/requester'
 import { buildReadyResearches, refreshOldestResearch } from '@/lib/keywords/campaign-research'
 import { processKeywordResearchQueue } from '@/lib/keywords/research-queue'
+import { PLANNER_PASSES } from '@/src/core/domain/keywords/queue'
 import {
   countHtmlWords,
   markGenerationRejected,
@@ -319,15 +320,15 @@ export function initScheduler(): void {
     })
   }
 
-  // Keyword Planner searches - three times a day, 11:20, 15:20 and 19:20 (M3)
+  // Keyword Planner searches - six times a day, at the hours of PLANNER_PASSES (M3)
   //
   // Same Chrome, same Google session and same lock as the indexing requests,
   // so never at their hours: a pass started while the other runs would only
   // be told « busy ». One search per pass, 0 to 20 minutes late like them (R9);
   // a sign-in page or a challenge blocks both until « Reprendre ». Off until
   // INDEXER_URL and INDEXER_TOKEN are set.
-  for (const expression of ['20 11 * * *', '20 15 * * *', '20 19 * * *']) {
-    cron.schedule(expression, async () => {
+  for (const pass of PLANNER_PASSES) {
+    cron.schedule(`${pass % 60} ${Math.floor(pass / 60)} * * *`, async () => {
       await runWithConcurrencyControl('keywordResearch', async () => {
         await new Promise((resolve) => setTimeout(resolve, Math.random() * INDEX_REQUEST_JITTER_MS))
         await processKeywordResearchQueue()
@@ -335,7 +336,7 @@ export function initScheduler(): void {
     })
   }
 
-  // Volumes read again after a month - daily at 10:50, before the day's first pass (M6)
+  // Volumes read again after a month - daily at 10:50 (M6)
   //
   // Only puts searches in the queue above, for one campaign a day at most. Off
   // with the indexer: nothing would ever empty that queue.

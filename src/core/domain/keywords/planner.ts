@@ -11,6 +11,7 @@
 
 import { normalizeForMatch } from '../text/text-utils'
 import { parisDay } from '../client-space/overview'
+import { PLANNER_PASSES } from './queue'
 
 /** What the indexer answered — the contract with the `indexer` container (indexer/src/planner-screen.ts). */
 export type PlannerOutcome = 'ok' | 'login_required' | 'challenge' | 'failed'
@@ -48,8 +49,8 @@ export const MAX_PLANNER_SEEDS = 10
 export const MAX_PLANNER_SEED_LENGTH = 80
 
 /**
- * Searches waiting at most. Three passes a day drain about twenty in a week: a
- * longer queue means a screen asking in a loop, not a person.
+ * Searches waiting at most. Six passes a day drain them in three or four days:
+ * a longer queue means a screen asking in a loop, not a person.
  */
 export const MAX_PENDING_RUNS = 20
 
@@ -61,13 +62,12 @@ export const PLANNER_LANGUAGE = 'fr'
 export const KEYWORD_METRICS_TTL_DAYS = 30
 
 /**
- * Searches per Paris day, all campaigns together (R9): a person's use of the
- * tool. A campaign's research takes 3 to 6; the six campaigns, a month's
- * research, about thirty — spread over a week or two.
+ * Searches per Paris day, all campaigns together (R9): one per pass, whatever a
+ * restart or a pass started by hand adds.
  */
-export const PLANNER_RUNS_PER_DAY = 4
+export const PLANNER_RUNS_PER_DAY = PLANNER_PASSES.length
 
-/** A run still « running » after this was cut (a deploy restarts Chrome): it is closed as failed. */
+/** A run still « running » after this was cut: a deploy restarts Chrome. */
 export const STALE_RUN_MINUTES = 15
 
 const DAY_MS = 86_400_000

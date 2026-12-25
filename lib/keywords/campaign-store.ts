@@ -9,14 +9,16 @@
 // unreadable table looks like (R3).
 
 import type { GscRawRow, PublishedGeneration } from '@/lib/google/performance'
+import { supabaseIndexRequestStore } from '@/lib/indexing/request-store'
 import { readPaged } from '@/lib/leads/paged'
 import { createServiceClient } from '@/lib/supabase'
-import { KEYWORD_METRICS_TTL_DAYS, PLANNER_LANGUAGE, PLANNER_ZONE, type Competition } from '@/src/core/domain/keywords/planner'
+import { KEYWORD_METRICS_TTL_DAYS, PLANNER_LANGUAGE, PLANNER_ZONE, type Competition, type PlannerOutcome } from '@/src/core/domain/keywords/planner'
+import { queuePlaces, type QueuePlace } from '@/src/core/domain/keywords/queue'
 import type { ScoreParts, SearchIntent, VolumeSource } from '@/src/core/domain/keywords/score'
 import type { DiscardReason } from '@/src/core/domain/keywords/selection'
 import type { KeywordOrigin, ResearchSeed, ReusableRun } from '@/src/core/domain/keywords/seeds'
 import type { PlannableSubject } from '@/lib/planning/subject-queue'
-import type { KeywordRunStatus } from './store'
+import { pendingRunIds, type KeywordRunStatus } from './store'
 import type { DecidedSubject, ResearchPayload, ResearchSummary } from './subjects'
 
 export type ResearchStatus = 'searching' | 'building' | 'built' | 'failed'
@@ -41,6 +43,8 @@ export interface CampaignResearch {
 export interface ResearchRun {
   id: string
   status: KeywordRunStatus
+  /** On a search still waiting: the outcome of its first try. */
+  outcome: PlannerOutcome | null
   detail: string | null
   keywords: string[]
 }
@@ -196,7 +200,7 @@ export const supabaseCampaignResearchStore: CampaignResearchStore = {
     if (ids.length === 0) return []
     const { data, error } = await createServiceClient()
       .from('keyword_research_runs')
-      .select('id, status, detail, keywords')
+      .select('id, status, outcome, detail, keywords')
       .in('id', [...ids])
     if (error) fail('passages illisibles', error.message)
     return (data ?? []) as ResearchRun[]
@@ -365,17 +369,55 @@ export async function listDiscardedKeywords(campaignId: string, reason: DiscardR
   return data ?? []
 }
 
+/** The searches a research waits for, or was made from. */
+export interface SearchProgress {
+  total: number
+  waiting: number
+  /** Among the waiting ones: left without an answer once, asked again at the next pass. */
+  retrying: number
+  /** Given up: only the operator asks for them again. */
+  failed: number
+  /** While some are waiting. */
+  place: QueuePlace | null
+  /** Google wants someone to sign in again: no search goes before that. */
+  stopped: boolean
+}
+
 export interface KeywordBoard {
   research: CampaignResearch | null
   /** The research the subjects and the discarded keywords come from: not the one under way, nor one that failed. */
   built: Pick<CampaignResearch, 'id' | 'summary'> | null
-  /** The searches the research waits for, or was made from. */
-  searches: { total: number; waiting: number }
+  searches: SearchProgress
   subjects: StoredSubject[]
   keywords: StoredKeyword[]
 }
 
 const isWaiting = (run: ResearchRun) => run.status === 'pending' || run.status === 'running'
+
+type Queue = { places: Map<string, QueuePlace>; stopped: boolean }
+
+/** Every campaign's place, and whether the queue moves at all. */
+async function readQueue(now: Date): Promise<Queue> {
+  const [researches, pending, session] = await Promise.all([
+    supabaseCampaignResearchStore.searchingResearches(),
+    pendingRunIds(),
+    supabaseIndexRequestStore.session(),
+  ])
+  return { places: queuePlaces(researches, pending, now), stopped: session.status !== 'ok' }
+}
+
+function searchProgress(research: Pick<CampaignResearch, 'id' | 'run_ids'> | null, runs: readonly ResearchRun[], queue: Queue | null): SearchProgress {
+  const own = runs.filter((run) => research?.run_ids.includes(run.id))
+  const waiting = own.filter(isWaiting)
+  return {
+    total: research?.run_ids.length ?? 0,
+    waiting: waiting.length,
+    retrying: waiting.filter((run) => run.outcome === 'failed').length,
+    failed: own.filter((run) => run.status === 'failed').length,
+    place: (waiting.length > 0 && research && queue?.places.get(research.id)) || null,
+    stopped: waiting.length > 0 && Boolean(queue?.stopped),
+  }
+}
 
 /** Everything the screen shows at once; the discarded keywords come on demand. */
 export async function readKeywordBoard(campaignId: string): Promise<KeywordBoard> {
@@ -385,17 +427,35 @@ export async function readKeywordBoard(campaignId: string): Promise<KeywordBoard
     listSubjects(campaignId),
     listSubjectKeywords(campaignId),
   ])
-  const runs = research ? await supabaseCampaignResearchStore.runsOf(research.run_ids) : []
+  const [runs, queue] = await Promise.all([
+    research ? supabaseCampaignResearchStore.runsOf(research.run_ids) : [],
+    research?.status === 'searching' ? readQueue(new Date()) : null,
+  ])
   return {
     research,
     built: built && { id: built.id, summary: built.summary },
-    searches: {
-      total: research?.run_ids.length ?? 0,
-      waiting: runs.filter(isWaiting).length,
-    },
+    searches: searchProgress(research, runs, queue),
     subjects,
     keywords,
   }
+}
+
+/**
+ * Puts the searches given up back in the queue, at their place. Only while the
+ * research still waits for others: once it is built, or failed, a new research
+ * asks for them and reads the rest back.
+ */
+export async function retryFailedSearches(campaignId: string): Promise<number> {
+  const research = await latestResearch(campaignId)
+  if (research?.status !== 'searching') return 0
+  const { data, error } = await createServiceClient()
+    .from('keyword_research_runs')
+    .update({ status: 'pending', outcome: null, detail: null, finished_at: null })
+    .in('id', research.run_ids)
+    .eq('status', 'failed')
+    .select('id')
+  if (error) fail('relance refusée', error.message)
+  return data?.length ?? 0
 }
 
 /** Where a campaign stands in the choice of its subjects: a line of the site's « Mots-clés » tab. */
@@ -418,7 +478,7 @@ export async function readSiteKeywords(siteId: string): Promise<CampaignKeywords
     name: string
     is_active: boolean
     offer: { validated_at: string | null } | null
-    researches: Array<Pick<CampaignResearch, 'status' | 'detail' | 'summary' | 'subjects_count' | 'run_ids'>>
+    researches: Array<Pick<CampaignResearch, 'id' | 'status' | 'detail' | 'summary' | 'subjects_count' | 'run_ids'>>
     proposed: Count
     validated: Count
     published: Count
@@ -428,7 +488,7 @@ export async function readSiteKeywords(siteId: string): Promise<CampaignKeywords
     .select(
       `id, name, is_active,
        offer:offer_profiles(validated_at),
-       researches:keyword_researches(status, detail, summary, subjects_count, run_ids),
+       researches:keyword_researches(id, status, detail, summary, subjects_count, run_ids),
        proposed:keyword_subjects(count), validated:keyword_subjects(count), published:keyword_subjects(count)`
     )
     .eq('site_id', siteId)
@@ -442,8 +502,11 @@ export async function readSiteKeywords(siteId: string): Promise<CampaignKeywords
   if (error) fail('campagnes du site illisibles', error.message)
 
   const rows = data ?? []
-  const runs = await supabaseCampaignResearchStore.runsOf(rows.flatMap(({ researches: [last] }) => (last?.status === 'searching' ? last.run_ids : [])))
-  const waiting = new Set(runs.filter(isWaiting).map((run) => run.id))
+  const awaited = rows.flatMap(({ researches: [last] }) => (last?.status === 'searching' ? last.run_ids : []))
+  const [runs, queue] = await Promise.all([
+    supabaseCampaignResearchStore.runsOf(awaited),
+    awaited.length > 0 ? readQueue(new Date()) : null,
+  ])
   const counted = (rowsOf: Count) => rowsOf[0]?.count ?? 0
   return rows.map(({ researches: [last], ...row }) => ({
     id: row.id,
@@ -451,7 +514,7 @@ export async function readSiteKeywords(siteId: string): Promise<CampaignKeywords
     active: row.is_active,
     offerValidated: Boolean(row.offer?.validated_at),
     research: last ? { status: last.status, detail: last.detail, summary: last.summary, subjects_count: last.subjects_count } : null,
-    searches: { total: last?.run_ids.length ?? 0, waiting: last?.run_ids.filter((id) => waiting.has(id)).length ?? 0 },
+    searches: searchProgress(last ?? null, runs, queue),
     subjects: { proposed: counted(row.proposed), validated: counted(row.validated), published: counted(row.published) },
   }))
 }

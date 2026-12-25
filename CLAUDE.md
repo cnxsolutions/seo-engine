@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 556 tests (219 fichiers), tous verts
+npm test             # Vitest          — 2 591 tests (222 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -53,7 +53,7 @@ La base de developpement est un **Supabase local** (Docker Desktop doit tourner)
 ```bash
 npm run db:local:start   # API :54321 · Postgres :54322 · Studio :54323 · Mailpit :54324
 npm run db:local:reset   # baseline + migrations + demonstration (sites fictifs, campagnes inactives)
-npm run test:db          # tests d'integration *.db.test.ts (271) — rejoues en CI dans le job « base »
+npm run test:db          # tests d'integration *.db.test.ts (272) — rejoues en CI dans le job « base »
 ```
 
 `.env.local` pointe sur cette base ; il ne contient **aucun** acces a la
@@ -337,10 +337,16 @@ reglages du planificateur Google Ads sont au § 8.6 de `docs/deploiement.md`.
 
 - **Une recherche** (`campaign-research.ts`) se demande depuis
   `/strategy/<id>/mots-cles` et exige une fiche offre validee. Ses passages
-  attendent dans `keyword_research_runs` (trois par jour pour TOUT l'outil : le
+  attendent dans `keyword_research_runs` (six par jour pour TOUT l'outil : le
   passage est la ressource rare, une graine deja demandee depuis moins de 30
   jours est relue) ; toutes les 5 min, la tache `keywordSubjects` range en
   sujets celles dont tous les passages ont repondu.
+- **Les heures des passages vivent dans `PLANNER_PASSES`** (`queue.ts`), et nulle
+  part ailleurs : le planificateur les suit, l'ecran en tire la place et la
+  date prevue de chaque campagne. Un passage **sans reponse** est redemande une
+  fois, a sa place (une ligne `pending` dont `outcome` vaut `failed` est a son
+  second essai) ; ensuite seul le bouton « Relancer » le remet en file. Une
+  demande de connexion ou une verification de Google ne se rejoue jamais seule.
 - **Le modele juge, le code tient la forme** : il repond a deux questions
   separees (`grouping.ts`), d'abord chaque recherche seule, gardee ou ecartee,
   par paquets de 60, puis le regroupement de celles qui restent. Il repond par

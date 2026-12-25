@@ -53,10 +53,12 @@ export interface KeywordResearchStore {
   enqueue(input: { campaignId: string | null; seeds: string[] }): Promise<KeywordRun>
   /** Start times of the runs started since `since`: the daily cap counts them. */
   startedSince(since: Date): Promise<string[]>
-  /** Runs still « running » that started before `before`: cut by a restart, closed as failed. */
+  /** Runs still « running » that started before `before`, cut by a restart: asked again once, then closed as failed. */
   closeStaleRuns(before: Date, now: Date): Promise<number>
-  /** The oldest pending run, now running; null when none is waiting. */
+  /** The oldest pending run, now running; null when none is waiting. Its `outcome` is the one of its first try, if any. */
   claimNext(now: Date): Promise<KeywordRun | null>
+  /** Back in the queue at its place, after a first try without an answer. */
+  askAgain(id: string, detail: string | null): Promise<void>
   finishRun(id: string, result: RunResult, now: Date): Promise<void>
   saveMetrics(ideas: readonly KeywordMetrics[], now: Date): Promise<void>
 }
@@ -67,7 +69,13 @@ const RUN_COLUMNS =
 /** Rows per upsert: a broad seed returns about 1 600 ideas. */
 const UPSERT_CHUNK = 500
 
-export const STALE_RUN_DETAIL = 'Interrompue (redémarrage de Chrome ou du moteur) : à redemander.'
+export const STALE_RUN_DETAIL = 'Interrompue (redémarrage de Chrome ou du moteur).'
+
+/**
+ * A run waiting for its second and last try: pending, with the outcome of the
+ * first one. `requested_at` does not move, so it keeps its place.
+ */
+const SECOND_TRY = { status: 'pending', outcome: 'failed' } as const
 
 function fail(what: string, message: string): never {
   throw new Error(`keyword_research : ${what} (${message})`)
@@ -122,14 +130,17 @@ export const supabaseKeywordResearchStore: KeywordResearchStore = {
   },
 
   async closeStaleRuns(before, now) {
-    const { data, error } = await createServiceClient()
-      .from('keyword_research_runs')
-      .update({ status: 'failed', outcome: 'failed', detail: STALE_RUN_DETAIL, finished_at: now.toISOString() })
-      .eq('status', 'running')
-      .lt('started_at', before.toISOString())
-      .select('id')
-    if (error) fail('fermeture des recherches interrompues refusée', error.message)
-    return data?.length ?? 0
+    const stale = (update: Record<string, string>) =>
+      createServiceClient()
+        .from('keyword_research_runs')
+        .update({ ...update, detail: STALE_RUN_DETAIL })
+        .eq('status', 'running')
+        .lt('started_at', before.toISOString())
+    const closed = await stale({ status: 'failed', finished_at: now.toISOString() }).eq('outcome', 'failed').select('id')
+    if (closed.error) fail('fermeture des recherches interrompues refusée', closed.error.message)
+    const again = await stale(SECOND_TRY).is('outcome', null).select('id')
+    if (again.error) fail('remise en file des recherches interrompues refusée', again.error.message)
+    return closed.data.length + again.data.length
   },
 
   async claimNext(now) {
@@ -154,6 +165,11 @@ export const supabaseKeywordResearchStore: KeywordResearchStore = {
       .maybeSingle()
     if (claimError) fail('réclamation refusée', claimError.message)
     return (data as KeywordRun | null) ?? null
+  },
+
+  async askAgain(id, detail) {
+    const { error } = await createServiceClient().from('keyword_research_runs').update({ ...SECOND_TRY, detail }).eq('id', id)
+    if (error) fail('remise en file refusée', error.message)
   },
 
   async finishRun(id, result, now) {
@@ -192,6 +208,18 @@ export async function countPendingRuns(): Promise<number> {
     .eq('status', 'pending')
   if (error) fail('file illisible', error.message)
   return count ?? 0
+}
+
+/** The searches waiting, in the order the passes take them. */
+export async function pendingRunIds(): Promise<string[]> {
+  const { data, error } = await createServiceClient()
+    .from('keyword_research_runs')
+    .select('id')
+    .eq('status', 'pending')
+    .order('requested_at', { ascending: true })
+    .limit(200)
+  if (error) fail('file illisible', error.message)
+  return (data ?? []).map((row) => (row as { id: string }).id)
 }
 
 export async function campaignExists(id: string): Promise<boolean> {

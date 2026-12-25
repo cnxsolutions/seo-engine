@@ -4,9 +4,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { Competition } from '@/src/core/domain/keywords/planner'
+import { parisTime, PLANNER_PASSES, type ParisTime } from '@/src/core/domain/keywords/queue'
 import type { SearchIntent } from '@/src/core/domain/keywords/score'
 import type { KeywordOrigin } from '@/src/core/domain/keywords/seeds'
-import type { CampaignKeywords, StoredKeyword, StoredSubject, SubjectStatus } from './campaign-store'
+import type { CampaignKeywords, SearchProgress, StoredKeyword, StoredSubject, SubjectStatus } from './campaign-store'
 
 export const INTENT_LABELS: Readonly<Record<SearchIntent, string>> = {
   transactional: 'Veut acheter ou faire faire',
@@ -86,15 +87,62 @@ export interface ResearchState {
   running: boolean
 }
 
-const PASSES = 'Google Ads est consulté trois fois par jour, vers 11 h 20, 15 h 20 et 19 h 20, une recherche à la fois pour toutes les campagnes.'
+const DAY_MS = 86_400_000
+const MOMENTS = [
+  { until: 12 * 60, today: 'ce matin', tomorrow: 'demain matin', later: 'au matin' },
+  { until: 18 * 60, today: 'cet après-midi', tomorrow: 'demain après-midi', later: 'dans l’après-midi' },
+  { until: 24 * 60, today: 'ce soir', tomorrow: 'demain soir', later: 'au soir' },
+] as const
+
+/** « ce soir », « demain matin », « lundi 28 décembre au soir »: a forecast is no more precise than that. */
+export function whenLabel({ day, minutes }: ParisTime, now: Date): string {
+  const moment = MOMENTS.find(({ until }) => minutes < until) ?? MOMENTS[2]
+  const date = new Date(`${day}T00:00:00Z`)
+  const days = Math.round((date.getTime() - new Date(`${parisTime(now).day}T00:00:00Z`).getTime()) / DAY_MS)
+  if (days <= 0) return moment.today
+  if (days === 1) return moment.tomorrow
+  return `${date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })} ${moment.later}`
+}
+
+function waitingState({ total, waiting, retrying, failed, place, stopped }: SearchProgress, now: Date): ResearchState {
+  if (stopped) {
+    return {
+      tone: 'critical',
+      running: true,
+      title: 'Recherche arrêtée : Google demande de se reconnecter',
+      body: 'Aucune recherche ne part, pour aucune campagne. Reprenez depuis Performances, onglet Indexation.',
+    }
+  }
+  const answered = total - waiting - failed
+  const title = place?.ready
+    ? `Sujets prévus ${whenLabel(place.ready, now)}, ${place.rank === 1 ? '1re' : `${place.rank}e`} dans la file`
+    : 'Dernière recherche en cours dans Google Ads'
+  const body = [
+    answered === 0 ? 'Google Ads n’a encore répondu à aucune recherche.' : `Google Ads a répondu à ${answered} recherche${answered > 1 ? 's' : ''} sur ${total}.`,
+    retrying === 1 && 'Une est restée sans réponse : l’outil la redemande une fois.',
+    retrying > 1 && `${retrying} sont restées sans réponse : l’outil les redemande une fois.`,
+    `L’outil le consulte ${PLANNER_PASSES.length} fois par jour, une recherche à la fois pour toutes les campagnes : la date prévue peut bouger.`,
+  ]
+  return { tone: 'info', running: true, title, body: body.filter(Boolean).join(' ') }
+}
+
+/** The searches Google Ads never answered, while the others are still awaited; null when there is none. */
+export function unansweredSearches({ research, searches }: Pick<CampaignKeywords, 'research' | 'searches'>): { title: string; body: string } | null {
+  const { failed } = searches
+  if (research?.status !== 'searching' || failed === 0) return null
+  return {
+    title: failed > 1 ? `${failed} recherches sont restées sans réponse de Google Ads` : 'Une recherche est restée sans réponse de Google Ads',
+    body: `Sans ${failed > 1 ? 'elles' : 'elle'}, la liste des sujets peut être incomplète.`,
+  }
+}
 
 /** Where the research stands, in words; null before the first one. */
-export function researchState({ research, searches }: Pick<CampaignKeywords, 'research' | 'searches'>): ResearchState | null {
+export function researchState({ research, searches }: Pick<CampaignKeywords, 'research' | 'searches'>, now: Date): ResearchState | null {
   if (!research) return null
   switch (research.status) {
     case 'searching':
       return searches.waiting > 0
-        ? { tone: 'info', running: true, title: `Recherche en cours : ${searches.total - searches.waiting} passage${searches.total - searches.waiting > 1 ? 's' : ''} sur ${searches.total} dans Google Ads`, body: PASSES }
+        ? waitingState(searches, now)
         : { tone: 'info', running: true, title: 'Volumes lus, classement dans quelques minutes', body: null }
     case 'building':
       return { tone: 'info', running: true, title: 'Classement des mots-clés en cours', body: 'Une minute environ. Vous pourrez ensuite valider et écarter à nouveau.' }
@@ -121,9 +169,10 @@ export interface KeywordStep {
 }
 
 /** What a campaign waits for before it has something to write, in words: a line of the site's « Mots-clés » tab. */
-export function keywordStep(campaign: Pick<CampaignKeywords, 'offerValidated' | 'research' | 'searches' | 'subjects'>): KeywordStep {
+export function keywordStep(campaign: Pick<CampaignKeywords, 'offerValidated' | 'research' | 'searches' | 'subjects'>, now: Date): KeywordStep {
   const { proposed, validated } = campaign.subjects
-  const state = researchState(campaign)
+  const state = researchState(campaign, now)
+  const unanswered = unansweredSearches(campaign)
   const step = (title: string, body: string | null, label: string, yours = true): KeywordStep =>
     ({ title, body, action: { label, screen: 'mots-cles' }, yours })
 
@@ -139,7 +188,8 @@ export function keywordStep(campaign: Pick<CampaignKeywords, 'offerValidated' | 
     }
   }
   if (!state) return step('Aucune recherche lancée', 'Elle dit ce que les clients cherchent dans Google, et combien ils sont.', 'Lancer la recherche')
-  if (state.running) return step(state.title, 'Les sujets à choisir arriveront ici.', 'Suivre la recherche', false)
+  if (unanswered) return step(unanswered.title, `${unanswered.body} ${state.title}.`, 'Voir et relancer')
+  if (state.running) return step(state.title, state.tone === 'critical' ? state.body : 'Les sujets à choisir arriveront ici.', 'Suivre la recherche', state.tone === 'critical')
   if (validated > 0) return step(`${number.format(validated)} sujet${validated > 1 ? 's' : ''} validé${validated > 1 ? 's' : ''}`, null, 'Voir les sujets', false)
   if (state.tone === 'critical') return step(state.title, state.body, 'Relancer la recherche')
   return step('Aucun sujet en attente', 'Relancez la recherche, ou reprenez un sujet écarté.', 'Ouvrir les mots-clés')

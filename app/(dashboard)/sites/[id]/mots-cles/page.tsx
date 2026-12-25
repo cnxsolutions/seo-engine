@@ -67,7 +67,7 @@ async function Campaigns({ siteId }: { siteId: string }) {
 
 function CampaignCard({ campaign }: { campaign: CampaignKeywords }) {
   const headingId = `keywords-${campaign.id}`
-  const { title, body, action, yours } = keywordStep(campaign)
+  const { title, body, action, yours } = keywordStep(campaign, new Date())
   const { proposed, validated, published } = campaign.subjects
 
   return (

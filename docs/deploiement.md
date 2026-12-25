@@ -374,14 +374,19 @@ aucune demande. Pour arreter aussi Chrome :
 Le meme Chrome, sur le meme compte Google, ouvre aussi le planificateur de
 mots-cles de Google Ads pour lire volumes, concurrence et encheres. La
 recherche demandee attend dans `keyword_research_runs` ; l'application en
-passe **une** a l'indexer a 11 h 20, 15 h 20 et 19 h 20 (0 a 20 min de retard
-tire au hasard, jamais aux heures des demandes d'indexation), quatre par jour
-au plus. Les volumes vont dans `keyword_metrics`, partages par toutes les
+passe **une** a l'indexer a 8 h 20, 11 h 20, 12 h 50, 15 h 20, 19 h 20 et
+21 h 20 (0 a 20 min de retard tire au hasard, jamais aux heures des demandes
+d'indexation), six par jour au plus. Les heures vivent dans `PLANNER_PASSES`
+(`src/core/domain/keywords/queue.ts`). Les volumes vont dans `keyword_metrics`, partages par toutes les
 campagnes.
 
 - **Meme session, meme arret** : une page de connexion ou une verification
   pendant une recherche arrete aussi les demandes d'indexation, et
   inversement. On reprend comme au § 8.3.
+- **Sans reponse** (page qui ne charge pas, deploiement pendant une recherche) :
+  la recherche est redemandee une fois au passage suivant, puis abandonnee.
+  L'ecran le dit, avec un bouton « Relancer ». Le motif exact est dans le
+  journal (`[mots-cles]`) et dans `keyword_research_runs.detail`.
 - **Zone** : le planificateur doit chercher sur la **France**. Si le compte
   Google Ads a garde une autre zone, la recherche echoue avec ce motif : la
   remettre a « France » une fois, a la main, dans le planificateur (§ 8.2 pour

@@ -34,7 +34,7 @@ import { queryTokens } from '@/lib/google/query-match'
 import { readValidatedOffer } from '@/lib/offer/repository'
 import { fetchSuggestionsFor, relevantSuggestions } from '@/lib/serp/suggest'
 import type { SiteInventory } from '@/src/core/domain/existing/inventory'
-import { KEYWORD_METRICS_TTL_DAYS, MAX_PENDING_RUNS, type KeywordMetrics } from '@/src/core/domain/keywords/planner'
+import { KEYWORD_METRICS_TTL_DAYS, MAX_PENDING_RUNS, stopsTheSession, type KeywordMetrics } from '@/src/core/domain/keywords/planner'
 import { candidateDemand, familyKey, preselect } from '@/src/core/domain/keywords/selection'
 import { planRuns, researchSeeds, type ResearchSeed } from '@/src/core/domain/keywords/seeds'
 import { townsOf } from '@/src/core/domain/keywords/towns'
@@ -216,9 +216,7 @@ class ResearchError extends Error {}
 async function build(research: CampaignResearch, runs: readonly ResearchRun[], deps: CampaignResearchDeps) {
   const { store } = deps
   const done = runs.filter((run) => run.status === 'done')
-  if (done.length === 0) {
-    throw new ResearchError(`Aucune recherche n’a abouti dans Google Ads${runs[0]?.detail ? ` : ${runs[0].detail}` : ''}. Relancez-la.`)
-  }
+  if (done.length === 0) throw new ResearchError(noAnswerReason(runs))
   const campaign = await deps.campaign(research.campaign_id)
   if (!campaign) throw new ResearchError('La campagne n’existe plus.')
   const offer = await deps.offer(research.campaign_id)
@@ -271,6 +269,18 @@ async function build(research: CampaignResearch, runs: readonly ResearchRun[], d
 
   await store.note(research.id, researchNote({ asked: research.run_ids.length, done: done.length, measured, inventory, zone }))
   return store.save(research.id, payload)
+}
+
+/** The one failure the operator repairs in Google Ads, in the indexer's words (WRONG_ZONE_DETAIL, indexer/src/planner-screen.ts). */
+const WRONG_ZONE = 'La zone du planificateur'
+
+/** What Google showed is in the log and on the run (research-queue.ts): its page as text says nothing to the operator. */
+function noAnswerReason(runs: readonly ResearchRun[]): string {
+  const wrongZone = runs.find((run) => run.detail?.startsWith(WRONG_ZONE))?.detail
+  if (wrongZone) return `${wrongZone} Relancez ensuite.`
+  return runs.some((run) => run.outcome && stopsTheSession(run.outcome))
+    ? 'Google a demandé de se reconnecter. Reprenez depuis Performances, onglet Indexation, puis relancez.'
+    : 'Google Ads n’a répondu à aucune des recherches. Relancez-les.'
 }
 
 /** What the operator should know before reading the list; null when nothing is missing. */
