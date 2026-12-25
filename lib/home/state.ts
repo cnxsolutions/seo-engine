@@ -55,7 +55,7 @@ function keywordsLabel([first, ...others]: readonly string[]): string {
   return `${quoted(first)} et ${others.length === 1 ? 'un autre mot-clé' : `${others.length} autres mots-clés`}`
 }
 
-const isDue = ({ day, minutes }: ParisTime, now: Date) => {
+export const isDue = ({ day, minutes }: ParisTime, now: Date) => {
   const today = parisTime(now)
   return day < today.day || (day === today.day && minutes <= today.minutes)
 }
@@ -228,7 +228,7 @@ export function todoList(facts: HomeFacts): Todo[] {
     id: `review-${siteId}`,
     title: `Relire les pages de ${siteName}`,
     body: pages > 1 ? `${number.format(pages)} pages sont écrites et attendent votre accord pour être publiées.` : 'Une page est écrite et attend votre accord pour être publiée.',
-    action: { label: 'Relire', href: `/sites/${siteId}/publication` },
+    action: { label: 'Relire', href: `/sites/${siteId}/pages?etat=a-relire` },
   })))
   if (facts.outage) todos.push({ id: 'openai', ...OUTAGES[facts.outage], action: { label: 'Ouvrir les paramètres', href: '/parametres' } })
   return todos

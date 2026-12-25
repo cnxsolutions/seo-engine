@@ -378,9 +378,8 @@ export interface EditorialSlot {
    * fiche n'a pas de type de page, et lui en faire porter un serait mentir en
    * base pour satisfaire un type.
    *
-   * Lecteurs corriges avec cette nullabilite, nommes plutot que decouverts au
-   * build : `lib/scheduler/cron.ts` (construction de l'override) et
-   * `app/(dashboard)/calendar/page.tsx` (`pageTypeLabel`).
+   * Lecteur corrige avec cette nullabilite : `lib/scheduler/cron.ts`
+   * (construction de l'override).
    */
   page_type: PageType | null
   /** NULL sur un creneau 'gbp_post' ; obligatoire sur un creneau 'page'
@@ -410,33 +409,6 @@ export interface EditorialSlot {
   updated_at: string
   campaign?: Campaign
   generation?: Generation
-}
-
-/**
- * The slice of a generation the editorial calendar shows: enough to say what
- * came out of a slot and why it failed, without shipping the full HTML page.
- */
-export interface CalendarSlotGeneration {
-  id: string
-  title?: string | null
-  slug?: string | null
-  status?: GenerationStatus | null
-  published_url?: string | null
-  error_message?: string | null
-  updated_at?: string | null
-}
-
-/**
- * A slot as `GET /api/calendar` serialises it.
- *
- * Shared by the route and the page on purpose: both used to redeclare it, with
- * `status` widened to `string` while `EditorialSlot['status']` was gaining its
- * `failed` member. Now that the member exists, one declaration keeps the two
- * ends from drifting again — a status the API can return but the page cannot
- * name is exactly how `failed` stayed invisible in the first place.
- */
-export type CalendarSlot = Omit<EditorialSlot, 'generation'> & {
-  generation?: CalendarSlotGeneration | null
 }
 
 /**

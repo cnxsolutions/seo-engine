@@ -1,9 +1,9 @@
 'use client'
 
-import { Table2, TriangleAlert, X } from 'lucide-react'
+import { Table2, X } from 'lucide-react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { Button, formatMetric, type ValueFormat } from './ui'
+import { formatMetric, type ValueFormat } from './ui'
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Charts & interactive chrome — dependency-free SVG.
@@ -1050,92 +1050,5 @@ export function Modal({ open = true, onClose, title, subtitle, footer, size, wid
         {footer && <div className="panel__footer modal__foot">{footer}</div>}
       </div>
     </div>
-  )
-}
-
-// ═══ ConfirmModal ════════════════════════════════════════════════════
-/** A label that does not say what is about to happen. Refused in development. */
-const GENERIC_CONFIRM_LABELS = ['confirmer', 'ok', 'valider', 'oui']
-
-export interface ConfirmModalProps {
-  open?: boolean
-  onClose: () => void
-  onConfirm: () => void | Promise<void>
-  title: string
-  body: ReactNode
-  /**
-   * Repeats the VERB of the act — « Remplacer le contenu de cette page ».
-   * « Confirmer », « OK », « Valider » and « Oui » are refused: a generic verb
-   * in front of an irreversible write is how a page nobody meant to lose is lost.
-   */
-  confirmLabel: string
-  cancelLabel?: string
-  /**
-   * `danger` means something the owner already has is about to be overwritten.
-   * It is the tone that has to name what gets replaced, in `title` and `body`.
-   */
-  tone?: 'neutral' | 'danger'
-  /** The caller's own in-flight flag. Disables both buttons. */
-  busy?: boolean
-  /** Controls that qualify the act — a scope choice, for instance. */
-  children?: ReactNode
-}
-
-export function ConfirmModal({
-  open = true, onClose, onConfirm, title, body,
-  confirmLabel, cancelLabel = 'Annuler', tone = 'neutral', busy = false, children,
-}: ConfirmModalProps) {
-  const [pending, setPending] = useState(false)
-  const danger = tone === 'danger'
-  const inFlight = busy || pending
-
-  // Same idea as seriesColor above: the rule is stated where it is broken,
-  // in development, rather than discovered on a screenshot after release.
-  useEffect(() => {
-    if (!open || process.env.NODE_ENV === 'production') return
-    if (GENERIC_CONFIRM_LABELS.includes(confirmLabel.trim().toLowerCase())) {
-      console.warn(`[ConfirmModal] « ${confirmLabel} » ne dit pas ce qui va se passer. Reprenez le verbe de l'acte, par exemple « Remplacer le contenu de cette page ».`)
-    }
-  }, [open, confirmLabel])
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={title}
-      size="md"
-      footer={
-        <div className="modal__actions">
-          <Button variant="secondary" onClick={onClose} disabled={inFlight}>{cancelLabel}</Button>
-          {/* The destructive act carries a glyph as well as the red: colour
-              alone is not a warning for a reader who cannot see it. */}
-          <Button
-            variant={danger ? 'danger' : 'primary'}
-            icon={danger ? TriangleAlert : undefined}
-            loading={inFlight}
-            onClick={async () => {
-              setPending(true)
-              try { await onConfirm() } finally { setPending(false) }
-            }}
-          >
-            {confirmLabel}
-          </Button>
-        </div>
-      }
-    >
-      <div className="panel__body modal__confirm-body">
-        {danger ? (
-          <div className="inset modal__danger">
-            <TriangleAlert size={16} color="var(--status-critical)" className="notice__icon" aria-hidden="true" />
-            {/* --ink-secondary, not .meta: --ink-muted on --surface-inset is
-                4,42:1, under AA, and this is the text the decision rests on. */}
-            <div className="modal__text">{body}</div>
-          </div>
-        ) : (
-          <div className="modal__text">{body}</div>
-        )}
-        {children}
-      </div>
-    </Modal>
   )
 }

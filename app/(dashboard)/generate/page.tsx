@@ -4,7 +4,7 @@ import { SitePicker } from '../SitePicker'
 export const dynamic = 'force-dynamic'
 
 /**
- * Le flux de génération vit dans chaque site, sous l'onglet « Publication », canal « Génération ». Cette adresse n'est plus
+ * Les pages écrites vivent dans chaque site, sous l'onglet « Pages ». Cette adresse n'est plus
  * qu'un sélecteur de site — voir ../SitePicker.tsx.
  */
 export default async function GeneratePicker({
@@ -15,11 +15,10 @@ export default async function GeneratePicker({
   return (
     <SitePicker
       searchParams={await searchParams}
-      tab="publication"
-      tabQuery={{ canal: 'generation' }}
-      title="Génération"
+      tab="pages"
+      title="Pages écrites"
       icon={Wand2}
-      description="Ce que le moteur a produit, y compris ce qu’il a refusé, se trouve dans la page de chaque site, onglet Publication."
+      description="Les pages écrites, y compris celles que le contrôle a refusées, se trouvent dans chaque site."
     />
   )
 }

@@ -1,10 +1,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Shape of GET /api/generations/[id]/research (SERP-7)
+// What the operator reads of a page's search research (SERP-7)
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// Types only, like app/api/generate/feed-types.ts: the publication rows are
-// client components and import this module, which must pull in nothing at run
-// time.
+// Types only: the panel that shows it is a client component, and importing this
+// module must pull in nothing at run time.
 //
 // The sheet is what the writer was given, reshaped for a person: no top-ten
 // list of URLs (the page was never asked to copy them), and each engine says

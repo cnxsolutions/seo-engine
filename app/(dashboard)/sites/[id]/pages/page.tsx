@@ -1,608 +1,198 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Pages déjà en ligne — ce que le moteur sait du site qu'il écrit
+// « Pages » : de la page prévue à la page en ligne (U4, docs/cadrage-ux.md)
+//
+// Une ligne par page, son état, un geste. Le calendrier est une autre vue de la
+// même liste ; l'inventaire du site et les posts de la fiche Google s'ouvrent
+// d'ici. Les anciens onglets « Calendrier » et « Publication » y mènent.
 // ─────────────────────────────────────────────────────────────────────────────
-//
-// L'onglet « Pages » de /sites/[id] (il était /sites/[id]/existing, qui
-// redirige ici).
-//
-// `site_pages` n'apparaissait dans AUCUN fichier de l'interface : le
-// propriétaire n'avait jamais pu voir ce que le moteur croit savoir de son
-// propre site. Le moteur, lui, s'en sert pour refuser des doublons. Un verdict
-// rendu sur des données invisibles est indiscutable au sens le plus mauvais du
-// terme — cet écran rend la source discutable.
-//
-// UNE RÈGLE GOUVERNE TOUT L'ÉCRAN : quand le moteur ne SAIT pas, on le DIT.
-// « Aucun crawl, donc rien à compter » et « zéro page » sont deux faits, et
-// `crawledCount` est `number | null` pour cette seule raison. Un repli à zéro
-// ici annoncerait au propriétaire que son site est vide, exactement au moment
-// où le moteur s'apprête à écrire par-dessus ses pages.
-//
-// COMPOSANT SERVEUR, sans 'use client'. Le filtre et la pagination vivent dans
-// l'URL : une vue filtrée se partage et survit à un rechargement, et le tableau
-// ne coûte pas un octet de JavaScript.
-//
-// UN INVENTAIRE, PAS UNE LISTE D'ACTIONS. Le bouton « Mettre à jour cette page »
-// a été retiré : le propriétaire ne veut pas que le moteur mette à jour ses
-// pages existantes (17/10/2026). L'inventaire sert à une seule chose — que le
-// moteur n'écrive pas une page qui existe déjà — et le moteur ne supprime, ne
-// fusionne, ne redirige ni ne met à jour aucune page.
-//
-// La lecture se fait EN DIRECT, sans passer par GET /api/sites/[id]/inventory :
-// c'est le patron de sites/[id]/google/page.tsx, qui appelle getGoogleSyncState
-// sans aller-retour HTTP. La route existe pour les consommateurs CLIENTS. Mais
-// le filtre, le tri et la pagination passent par `projectInventory`, la fonction
-// pure que la route appelle aussi — deux implémentations du même découpage
-// divergeraient, et la première divergence visible serait une page N+1 qui
-// réaffiche une ligne de la page N.
 
-import { ExternalLink, Library, Minus, RefreshCw, SearchX } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { INVENTORY_PAGE_SIZE, projectInventory } from '@/app/api/sites/[id]/inventory/project'
-import type { InventoryEntryDto, InventorySummary } from '@/app/api/sites/[id]/inventory/types'
-import {
-  EmptyState,
-  Notice,
-  RiskBadge,
-  StatTile,
-  StatusBadge,
-  UnknownValue,
-  formatDay,
-  formatDayLong,
-  type NoticeTone,
-} from '@/components/ui'
-import { loadSiteInventory } from '@/lib/existing/inventory'
-import type { InventoryOrigin } from '@/src/core/domain/existing/inventory'
+import { Suspense } from 'react'
+import { EmptyState } from '@/components/ui'
+import { monthLabel, readMonth, shiftMonth } from '@/lib/pages/month'
+import { readPagesFacts } from '@/lib/pages/read'
+import { countPages, EMPTY_FILTERS, filterPages, PAGE_FILTERS, pagesHref, readFilter, sitePages, type PageFilter, type SitePage } from '@/lib/pages/state'
 import { loadSite } from '../site-data'
 import { TabIntro } from '../TabIntro'
-import { RefreshPagesButton } from '../../RefreshPagesButton'
+import { GoogleProfileCard } from './GoogleProfileCard'
+import { GbpTab } from './GbpTab'
+import { MonthGrid } from './MonthGrid'
+import { PagesList } from './PagesList'
+import { SiteInventory } from './SiteInventory'
 import './pages.css'
 
 export const dynamic = 'force-dynamic'
 
+const ROWS = 20
 
-export default async function SitePagesPage({
-  params,
-  searchParams,
-}: {
+type View = 'liste' | 'calendrier'
+
+interface Asked {
+  view: View
+  filter: PageFilter
+  /** `YYYY-MM`, for the calendar. */
+  month: string | undefined
+  /** From 1. */
+  page: number
+}
+
+export default async function PagesTab({ params, searchParams }: {
   params: Promise<{ id: string }>
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const { id } = await params
-  const query = await searchParams
+  const [{ id }, query] = await Promise.all([params, searchParams])
+  const text = (key: string) => (typeof query[key] === 'string' ? query[key] : undefined)
+  const page = Math.max(1, Math.trunc(Number(text('page'))) || 1)
 
-  // La même lecture que le layout, dédupliquée par `cache()`. La route
-  // d'inventaire, elle, ne rend JAMAIS 404 : elle sert un inventaire aveugle
-  // dont le motif nomme la situation. Le contrôle d'existence appartient à
-  // l'écran.
-  const site = await loadSite(id)
-  if (!site) notFound()
-
-  const q = readText(query.q)
-  const origin = readOrigin(query.origin)
-  const requestedPage = Number(readText(query.page) || '1')
-
-  const inventory = await loadSiteInventory(id)
-  const view = projectInventory(inventory, {
-    page: requestedPage,
-    pageSize: INVENTORY_PAGE_SIZE,
-    q: q || undefined,
-    origin,
-  })
-
-  const { summary, entries, total, pageSize } = view
-  const filtering = q !== '' || origin !== undefined
-  const banner = freshnessBanner(summary, site.url)
-
-  const lastPage = Math.max(1, Math.ceil(total / pageSize))
-  const firstRow = total === 0 ? 0 : (view.page - 1) * pageSize + 1
-  const lastRow = Math.min(total, view.page * pageSize)
-
-  return (
-    <div>
-      <TabIntro
-        title="Pages déjà en ligne"
-        subtitle="Ce que le moteur sait être publié sur ce site. Il ne peut éviter de dupliquer que ce qu’il voit."
-        actions={
-          // Re-read the site's pages, nothing else — it used to go through the
-          // whole strategy wizard (lib/existing/refresh.ts).
-          <span className="inventory-actions">
-            <StatusBadge status={summary.freshness} />
-            <RefreshPagesButton siteId={id} />
-          </span>
-        }
-      />
-
-      {/* Le bandeau de régime n'est jamais masqué ni repliable : il décrit une
-          limite permanente de ce que le moteur voit, pas une notification. */}
-      <Notice tone={banner.tone} title={banner.title} body={banner.body} action={banner.action} />
-
-      {summary.truncated && (
-        <Notice
-          tone="warning"
-          title="Inventaire partiel"
-          body={`L’analyse s’est arrêtée à sa limite : ${countLabel(summary.crawledCount)} lues, il y en a davantage. Les seuils anti-doublon sont durcis en conséquence — un inventaire partiel rend le moteur plus prudent, jamais plus confiant.`}
+  if (text('vue') === 'fiche') {
+    return (
+      <>
+        <TabIntro title="Les posts de la fiche Google" subtitle={<BackToPages siteId={id} />} />
+        <GbpTab siteId={id} />
+      </>
+    )
+  }
+  // `origin`: a filter of the former inventory, whose links still open it.
+  if (text('vue') === 'site' || text('q') || text('origin')) {
+    return (
+      <>
+        <TabIntro
+          title="Les pages du site"
+          subtitle={<>Ce que l’outil a trouvé sur le site : il n’écrit pas une page qui existe déjà. <BackToPages siteId={id} /></>}
         />
-      )}
+        <Suspense key={`${text('q')} ${page}`} fallback={<Reading />}>
+          <SiteInventory siteId={id} search={text('q')?.trim() ?? ''} page={page} />
+        </Suspense>
+      </>
+    )
+  }
 
-      <div className="kpi-row inventory-kpis">
-        <StatTile
-          label="Pages vues sur le site"
-          // JAMAIS de repli à zéro. Un crawl qui a tourné et n'a rien rapporté
-          // vaut bien 0 et l'affiche ; un site jamais analysé n'a rien à
-          // compter, et c'est ce que la tuile dit.
-          value={
-            summary.crawledCount ?? (
-              <UnknownValue why="Le site n’a jamais été analysé : aucun comptage n’existe." />
-            )
-          }
-          icon={Library}
-          hint={
-            summary.truncated
-              ? 'Analyse plafonnée — inventaire partiel, seuils durcis'
-              : summary.crawledCount === null
-                ? 'Une analyse remplira ce compteur'
-                : 'Relevées par l’analyse du site'
-          }
-        />
-        <StatTile
-          label="Pages publiées par le moteur"
-          // Ce compteur se lit sur les lignes de `generations`, que la lecture
-          // rapporte même sur un site jamais crawlé : un 0 ici est un vrai zéro.
-          value={summary.publishedCount}
-          icon={RefreshCw}
-          hint={
-            summary.publishedCount === 0
-              ? 'Aucune page publiée pour l’instant.'
-              : 'Écrites puis mises en ligne par le moteur.'
-          }
-        />
-        <StatTile
-          label="Dernière analyse"
-          value={summary.lastCrawledAt ? formatDayLong(summary.lastCrawledAt) : 'Jamais'}
-          icon={SearchX}
-          hint={freshnessHint(summary)}
-        />
-      </div>
-
-      {/* Un <form method="GET"> et rien d'autre : l'état du filtre EST l'URL,
-          donc la vue se partage, se met en favori et se rend côté serveur.
-          `page` n'est pas un champ du formulaire, donc une nouvelle recherche
-          repart de la première page au lieu d'atterrir sur une page vide. */}
-      <form method="GET" className="toolbar">
-        <input
-          className="input inventory-search"
-          type="search"
-          name="q"
-          defaultValue={q}
-          placeholder="Filtrer par adresse ou par titre"
-          aria-label="Filtrer par adresse ou par titre"
-        />
-        <select className="input inventory-origin" name="origin" defaultValue={origin ?? ''} aria-label="Origine des pages">
-          <option value="">Toutes les origines</option>
-          <option value="crawl">Vues sur le site</option>
-          <option value="engine">Publiées par le moteur</option>
-        </select>
-        <button type="submit" className="btn-secondary">Filtrer</button>
-        <span className="toolbar__spacer" />
-        <StatusBadge status={summary.freshness} />
-      </form>
-
-      <section className="panel">
-        <div className="panel__header">
-          <div className="inventory-title">
-            <h2 className="card-title">Inventaire</h2>
-            {summary.truncated && <RiskBadge level="inconnu" label="Partiel" size="sm" />}
-          </div>
-          <span className="meta">
-            {total === 0 ? 'Aucune ligne' : `${total} ligne${total > 1 ? 's' : ''}`}
-            {filtering ? ' après filtre' : ''}
-          </span>
-        </div>
-
-        {entries.length === 0 ? (
-          <div className="panel__body">
-            <InventoryEmptyState
-              filtering={filtering}
-              beyondLastPage={total > 0}
-              blindReason={summary.blindReason}
-              resetHref={inventoryHref(id, q, origin, 1)}
-            />
-          </div>
-        ) : (
-          <div className="panel__body--flush">
-            {/* Le tableau défile dans son propre cadre (pages.css). */}
-            <div className="scroll-x">
-              <table className="data-table inventory-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Adresse</th>
-                    <th scope="col">Titre</th>
-                    <th scope="col">Description</th>
-                    <th scope="col">Requête cible</th>
-                    <th scope="col">Canonique</th>
-                    <th scope="col">Signaux</th>
-                    <th scope="col">Origine</th>
-                    <th scope="col" className="cell-num">Vue le</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {entries.map((entry) => (
-                    <InventoryRow key={entry.path} entry={entry} />
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        <div className="panel__footer">
-          {/* Aucune ligne à situer, aucun compteur : « 0 sur 0 » sous un site
-              jamais analysé se lirait comme une mesure, et l'état vide au-dessus
-              a déjà dit ce qui manque. */}
-          {total > 0 && (
-            <div className="inventory-pager">
-              <span className="num">{`${firstRow}–${lastRow} sur ${total}`}</span>
-              <span className="inventory-pager__links">
-                {view.page > 1 && (
-                  <Link className="btn-ghost btn-sm" href={inventoryHref(id, q, origin, view.page - 1)}>
-                    Précédent
-                  </Link>
-                )}
-                {view.page < lastPage && (
-                  <Link className="btn-ghost btn-sm" href={inventoryHref(id, q, origin, view.page + 1)}>
-                    Suivant
-                  </Link>
-                )}
-              </span>
-            </div>
-          )}
-          <p>
-            Source&nbsp;: l&apos;analyse du site et les pages publiées par le moteur. Le corps des
-            pages n&apos;est jamais affiché ni chargé&nbsp;: seul un extrait par page est conservé, et c&apos;est
-            pourquoi une comparaison de contenu ne prouve jamais l&apos;originalité d&apos;une page.
-          </p>
-        </div>
-      </section>
-    </div>
-  )
-}
-
-// ─── Une ligne ──────────────────────────────────────────────────────────────
-
-function InventoryRow({ entry }: { entry: InventoryEntryDto }) {
-  const canonicalElsewhere = entry.canonicalPath !== null && entry.canonicalPath !== entry.path
-
-  return (
-    <tr>
-      <th scope="row">
-        <div className="inventory-path">
-          <span className="chip">{entry.path}</span>
-          {entry.url && (
-            <a className="btn-link" href={entry.url} target="_blank" rel="noopener noreferrer">
-              Ouvrir <ExternalLink size={11} aria-hidden="true" />
-            </a>
-          )}
-        </div>
-        {/* Une entrée sans URL observée est une adresse RÉSERVÉE, pas une page
-            servie. Rendre son chemin sans le dire ferait compter au propriétaire
-            une page qui n'existe nulle part. */}
-        {!entry.url && (
-          <div className="meta inventory-reserved">
-            Adresse réservée, pas encore en ligne
-          </div>
-        )}
-      </th>
-
-      <td>
-        {entry.title ? (
-          <div className="cell-strong truncate inventory-cell--title" title={entry.title}>
-            {entry.title}
-          </div>
-        ) : (
-          <AbsentText origin={entry.origin} absent="Aucun titre sur la page" />
-        )}
-      </td>
-
-      <td>
-        {entry.metaDescription ? (
-          <div className="truncate inventory-cell--description" title={entry.metaDescription}>
-            {entry.metaDescription}
-          </div>
-        ) : (
-          <AbsentText origin={entry.origin} absent="Aucune description sur la page" />
-        )}
-      </td>
-
-      <td>
-        {entry.focusKeyword ? <span className="chip">{entry.focusKeyword}</span> : <NoSignal label="Aucune requête cible enregistrée" />}
-      </td>
-
-      <td>
-        {canonicalElsewhere ? (
-          <span
-            className="inventory-signals"
-            title={`Cette page déclare que la version de référence est ${entry.canonicalPath}.`}
-          >
-            <RiskBadge level="avertissement" label="Canonique ailleurs" size="sm" />
-            <span className="chip">{entry.canonicalPath}</span>
-          </span>
-        ) : (
-          // Surtout PAS « canonique ici » : rien n'a été mesuré qui permette de
-          // l'affirmer, et une absence de signal n'est pas un signal positif.
-          <NoSignal label="Aucune canonique déclarée ailleurs" />
-        )}
-      </td>
-
-      <td>
-        <span className="inventory-signals">
-          {entry.noindex && (
-            <span title="Cette page demande à Google de ne pas l’afficher.">
-              <RiskBadge level="inconnu" label="Non indexable" size="sm" />
-            </span>
-          )}
-          {entry.bodyIsExcerpt && (
-            <span
-              className="chip"
-              title="Seuls 2000 caractères de cette page sont connus : une faible similarité de contenu ne prouve rien."
-            >
-              extrait
-            </span>
-          )}
-          {!entry.noindex && !entry.bodyIsExcerpt && <NoSignal label="Aucun signal relevé" />}
-        </span>
-      </td>
-
-      <td>
-        {/* Une PROVENANCE n'est pas un statut. Les clés `connected` / `synced`
-            de StatusBadge rendent toutes deux du vert : les deux origines
-            sortiraient dans la même couleur, qui affirmerait un « succès » sans
-            aucun sens ici. Une catégorie prend le `.chip`, comme page_type
-            partout ailleurs dans le produit. */}
-        <span className="chip">{entry.origin === 'engine' ? 'Moteur' : 'Analyse'}</span>
-      </td>
-
-      <td className="cell-num inventory-date">
-        {entry.observedAt ? (
-          formatDay(entry.observedAt)
-        ) : (
-          <UnknownValue why="Aucune date d’observation n’a été enregistrée pour cette page." />
-        )}
-      </td>
-    </tr>
-  )
-}
-
-/**
- * Une valeur absente de la page et une valeur jamais relevée sont DEUX faits.
- *
- * Une ligne d'origine 'engine' que le crawl n'a pas encore revue ne dit rien de
- * ce qui est réellement en ligne : afficher « aucune description » serait une
- * mesure inventée. Un tiret nu pour les deux cas est exactement la manière dont
- * une liste commence à mentir.
- */
-function AbsentText({ origin, absent }: { origin: InventoryOrigin; absent: string }) {
-  return origin === 'engine' ? (
-    <UnknownValue why="Cette page a été publiée par le moteur mais n’a pas encore été relue sur le site." />
-  ) : (
-    <span className="meta">{absent}</span>
-  )
-}
-
-/** L'absence de signal, en chrome — un glyphe muet pour l'œil, une phrase pour
- *  le lecteur d'écran. --ink-faint mesure 3,50:1 : bon pour un trait, jamais
- *  pour un texte porteur de sens. */
-function NoSignal({ label }: { label: string }) {
+  const asked: Asked = { view: text('vue') === 'calendrier' ? 'calendrier' : 'liste', filter: readFilter(text('etat')), month: text('mois'), page }
   return (
     <>
-      <Minus size={12} color="var(--ink-faint)" aria-hidden="true" />
-      <span className="sr-only">{label}</span>
+      <TabIntro
+        title="Les pages, de la prévue à la publiée"
+        subtitle="D’abord ce qui attend votre accord, puis ce qui va s’écrire, puis ce qui est fait."
+      />
+      <Suspense key={JSON.stringify(asked)} fallback={<Reading />}>
+        <Pages siteId={id} asked={asked} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <GoogleProfileCard siteId={id} />
+      </Suspense>
     </>
   )
 }
 
-// ─── États vides ────────────────────────────────────────────────────────────
+const Reading = () => <p className="meta" role="status">Lecture des pages…</p>
 
-/**
- * `bare` partout : cet état vit dans un `.panel__body`, et sans lui l'EmptyState
- * rendrait un second cadre glass-card imbriqué dans le panneau.
- */
-function InventoryEmptyState({
-  filtering,
-  beyondLastPage,
-  blindReason,
-  resetHref,
-}: {
-  filtering: boolean
-  beyondLastPage: boolean
-  blindReason: InventorySummary['blindReason']
-  resetHref: string
-}) {
-  // Une page de liste au-delà du dernier numéro n'est pas un filtre sans
-  // résultat : dire « aucune page ne correspond » enverrait chercher un bug de
-  // filtre là où il suffit de revenir en arrière.
-  if (beyondLastPage) {
+const BackToPages = ({ siteId }: { siteId: string }) => (
+  <Link href={pagesHref(siteId)} className="btn-link pages__link">Revenir aux pages écrites par l’outil</Link>
+)
+
+async function Pages({ siteId, asked: { view, filter, month: wanted, page: askedPage } }: { siteId: string; asked: Asked }) {
+  const site = await loadSite(siteId)
+  if (!site) notFound()
+  const now = new Date()
+  const facts = await readPagesFacts(site).catch((error: unknown) => {
+    console.error('[pages] lecture impossible :', error instanceof Error ? error.message : error)
+    return null
+  })
+  if (!facts) {
     return (
       <EmptyState
-        bare
-        variant="no-results"
-        title="Cette page de la liste est vide"
-        description="Le numéro de page demandé dépasse le nombre de résultats."
-        action={{ label: 'Revenir au début de la liste', href: resetHref }}
+        variant="error"
+        title="Pages illisibles"
+        description="Les pages de ce site n’ont pas pu être lues. Rien n’a été modifié : réessayez dans un instant."
+        action={{ label: 'Réessayer', href: pagesHref(siteId, { etat: filter === 'toutes' ? undefined : filter }) }}
       />
     )
   }
 
-  if (filtering) {
-    return (
-      <EmptyState
-        bare
-        variant="no-results"
-        title="Aucune page ne correspond"
-        description="Élargissez le filtre ci-dessus."
-      />
-    )
-  }
-
-  // Ton d'invitation, jamais de mur : un site jamais analysé n'est pas une
-  // panne, et le moteur ne s'arrête pas pour autant.
-  if (blindReason === 'jamais-analyse') {
-    return (
-      <EmptyState
-        bare
-        variant="not-connected"
-        icon={SearchX}
-        title="Ce site n’a jamais été analysé"
-        description="Le moteur ne connaît que les pages qu’il a lui-même publiées. Il produira quand même, en vérifiant chaque adresse directement sur le site avant d’écrire — mais il ne peut comparer aucun titre à ceux d’une page qu’il n’a jamais vue."
-      />
-    )
-  }
+  const all = sitePages(facts, now)
+  const counts = countPages(all)
+  const found = filterPages(all, filter)
+  const etat = filter === 'toutes' ? undefined : filter
+  const calendar = view === 'calendrier'
+  const month = readMonth(wanted, now)
+  const pageCount = Math.max(1, Math.ceil(found.length / ROWS))
+  const shownPage = Math.min(askedPage, pageCount)
+  const shown = calendar ? inMonth(found, month) : found.slice((shownPage - 1) * ROWS, shownPage * ROWS)
+  const hrefOf = (query: Record<string, string | number | undefined>) =>
+    pagesHref(siteId, { vue: calendar ? 'calendrier' : undefined, etat, mois: calendar ? wanted : undefined, ...query })
 
   return (
-    <EmptyState
-      bare
-      variant="no-data"
-      icon={Library}
-      title="Aucune page connue sur ce site"
-      description="Ni l’analyse ni le moteur n’ont rapporté de page. Un site neuf n’a rien à dupliquer : la génération se fait normalement."
-    />
+    <section aria-label="Pages du site" className="pages">
+      <div className="pages__bar">
+        <nav aria-label="Pages à montrer">
+          <ul className="page-filters">
+            {PAGE_FILTERS.map(({ id, label }) => (
+              <li key={id}>
+                <Link href={hrefOf({ etat: id === 'toutes' ? undefined : id })} className="page-filter" aria-current={id === filter ? 'page' : undefined}>
+                  {label} <span className="page-filter__count">{counts[id]}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <Link href={calendar ? pagesHref(siteId, { etat }) : pagesHref(siteId, { vue: 'calendrier', etat })} className="btn-link pages__link">
+          {calendar ? 'Voir en liste' : 'Voir en calendrier'}
+        </Link>
+      </div>
+
+      {calendar && (
+        <>
+          <div className="pages__month">
+            <h3 className="pages__title">{monthLabel(month)}</h3>
+            <span className="pages__links">
+              <Link href={hrefOf({ mois: shiftMonth(month, -1) })} className="btn-secondary btn-sm">Mois précédent</Link>
+              <Link href={hrefOf({ mois: shiftMonth(month, 1) })} className="btn-secondary btn-sm">Mois suivant</Link>
+            </span>
+          </div>
+          <MonthGrid month={month} pages={shown} now={now} />
+        </>
+      )}
+
+      {shown.length > 0 ? (
+        <PagesList siteId={siteId} pages={shown} now={now.toISOString()} />
+      ) : (
+        <p className="panel pages__empty">
+          <strong>{calendar ? 'Aucune page ce mois-ci' : EMPTY_FILTERS[filter].title}</strong>
+          {calendar ? 'Regardez un autre mois, ou revenez à la liste.' : EMPTY_FILTERS[filter].body}
+          {!calendar && (filter === 'toutes' || filter === 'prevues') && <Link href={`/sites/${siteId}/sujets`} className="btn-link pages__link">Voir les sujets</Link>}
+        </p>
+      )}
+
+      {calendar ? <Undated pages={found} /> : <Pager page={shownPage} count={pageCount} total={found.length} hrefOf={(page) => hrefOf({ page })} />}
+      {filter === 'en-ligne' && !calendar && (
+        <p className="pages__note">
+          Cette liste ne montre que les pages écrites par l’outil. <Link href={pagesHref(siteId, { vue: 'site' })} className="btn-link pages__link">Voir toutes les pages du site</Link>
+        </p>
+      )}
+    </section>
   )
 }
 
-// ─── Régimes de fraîcheur ───────────────────────────────────────────────────
+const inMonth = (pages: readonly SitePage[], month: string) =>
+  pages.filter(({ day }) => day?.startsWith(month)).sort((a, b) => (a.day ?? '').localeCompare(b.day ?? ''))
 
-interface FreshnessBanner {
-  tone: NoticeTone
-  title: string
-  body: React.ReactNode
-  action?: { label: string; href: string }
+/** A paused campaign has pages without a day: the calendar says they exist. */
+function Undated({ pages }: { pages: readonly SitePage[] }) {
+  const count = pages.filter(({ day }) => !day).length
+  if (count === 0) return null
+  return <p className="pages__note">{count > 1 ? `${count} pages attendent` : '1 page attend'} la reprise d’une campagne en pause pour avoir une date : {count > 1 ? 'elles sont' : 'elle est'} dans la liste.</p>
 }
 
-/**
- * Cinq régimes, cinq titres, cinq phrases.
- *
- * « Jamais analysé » et « analysé, aucune page trouvée » sont deux situations
- * différentes : la première attend un premier crawl, la seconde a déjà reçu sa
- * réponse — généralement un plan de site injoignable ou un site rendu côté
- * client, deux problèmes que seul le propriétaire peut trancher. Les confondre
- * enverrait relancer une analyse qui rendra le même vide.
- *
- * AUCUN régime n'est peint en critique, et le vocabulaire de la panne est banni
- * des cinq formulations : une cécité n'est pas une défaillance, le moteur
- * continue de produire en vérifiant chaque adresse à distance avant d'écrire.
- * Le seul ton qui monte est celui d'un inventaire trop vieux — là, des pages
- * réelles existent et le moteur décide sans les voir.
- *
- * NOTE DE DETTE : ../publication/queue-bits.tsx (`freshnessNotice`) doit
- * devenir l'unique foyer de ce dictionnaire — la file à publier et le flux de
- * génération le lisent déjà. Ce bloc, plus riche (il nomme aussi le régime
- * 'fresh' et l'adresse enregistrée), est écrit sous la forme exacte d'une
- * fonction pure prenant `InventorySummary` pour qu'il y déménage sans
- * réécriture, et pour qu'aucune formulation ne soit inventée deux fois.
- */
-function freshnessBanner(summary: InventorySummary, siteUrl: string | null): FreshnessBanner {
-  const day = summary.lastCrawledAt ? formatDayLong(summary.lastCrawledAt) : null
-
-  if (summary.freshness === 'fresh') {
-    return {
-      tone: 'good',
-      title: 'Inventaire à jour',
-      body: `Dernière analyse le ${day}. Le moteur compare chaque nouvelle page aux ${countLabel(
-        summary.crawledCount,
-      )} ci-dessous avant de l’écrire.`,
-    }
-  }
-
-  if (summary.freshness === 'stale') {
-    return {
-      tone: 'warning',
-      title: `Inventaire vieux de ${summary.ageDays} jours`,
-      body: `Dernière analyse le ${day}. Les pages mises en ligne depuis — par vous, par un autre outil — ne sont pas dans cette liste. Avant chaque écriture, le moteur ira vérifier l’adresse directement sur le site.`,
-    }
-  }
-
-  if (summary.blindReason === 'crawl-trop-vieux') {
-    return {
-      tone: 'serious',
-      title: 'Inventaire trop vieux pour être utilisé',
-      body: `Dernière analyse le ${day}, il y a ${summary.ageDays} jours. Le moteur ne s’en sert plus pour décider : il vérifie chaque adresse directement sur le site, sans plus comparer les titres.`,
-    }
-  }
-
-  if (summary.blindReason === 'aucune-page-trouvee') {
-    return {
-      tone: 'warning',
-      title: 'L’analyse n’a trouvé aucune page',
-      body: (
-        <>
-          {`Le site a bien été analysé${day ? ` le ${day}` : ''}, mais aucune page n’en est ressortie. Deux explications possibles : le site est neuf, ou l’analyse n’a pas pu le lire (plan du site introuvable, accès bloqué). Tant que ce point n’est pas tranché, le moteur travaille comme s’il ne voyait rien.`}
-          {/* L'adresse enregistrée est affichée : c'est elle que l'analyse a
-              lue, et la comparer à la vraie est la première vérification à
-              faire. Elle se corrige dans l'onglet Réglages du site. */}
-          {siteUrl && (
-            <>
-              {' '}
-              Adresse enregistrée&nbsp;: <span className="mono">{siteUrl}</span>
-            </>
-          )}
-        </>
-      ),
-    }
-  }
-
-  return {
-    tone: 'info',
-    title: 'Le moteur n’a jamais regardé ce site',
-    body: 'Aucune analyse n’a été menée. Il ne sait donc pas quelles pages existent déjà, ni quels titres sont pris. Il continue de produire — il vérifie chaque adresse directement sur le site avant d’écrire — mais il ne peut comparer aucun titre.',
-  }
-}
-
-/** Une ligne de contexte sous la date, dans le vocabulaire du régime. */
-function freshnessHint(summary: InventorySummary): string {
-  if (summary.freshness === 'fresh') return 'Inventaire à jour'
-  if (summary.freshness === 'stale') return `Analysé il y a ${summary.ageDays} jours`
-  if (summary.blindReason === 'crawl-trop-vieux') return `Analysé il y a ${summary.ageDays} jours — trop vieux pour décider`
-  if (summary.blindReason === 'aucune-page-trouvee') return 'Analyse menée, aucune page rapportée'
-  return 'Aucune analyse n’a jamais tourné'
-}
-
-// ─── Lecture de l'URL ───────────────────────────────────────────────────────
-
-function readText(value: string | string[] | undefined): string {
-  const first = Array.isArray(value) ? value[0] : value
-  return (first ?? '').trim()
-}
-
-/** Une origine inconnue vaut « toutes » : un paramètre bricolé à la main ne doit
- *  pas produire une liste vide que personne ne saurait expliquer. */
-function readOrigin(value: string | string[] | undefined): InventoryOrigin | undefined {
-  const raw = readText(value)
-  return raw === 'crawl' || raw === 'engine' ? raw : undefined
-}
-
-/**
- * Les liens de pagination recopient les TROIS paramètres que cet écran possède,
- * et rien d'autre. Recopier l'intégralité de la requête traînerait derrière
- * chaque clic les paramètres d'une autre vue — ou d'une campagne de tracking —
- * dans une URL que le propriétaire partage.
- */
-function inventoryHref(siteId: string, q: string, origin: InventoryOrigin | undefined, page: number): string {
-  const params = new URLSearchParams()
-  if (q) params.set('q', q)
-  if (origin) params.set('origin', origin)
-  if (page > 1) params.set('page', String(page))
-  const search = params.toString()
-  return `/sites/${siteId}/pages${search ? `?${search}` : ''}`
-}
-
-/**
- * « 12 pages », ou l'aveu qu'on ne sait pas compter.
- *
- * Le paramètre accepte `null` pour qu'aucun appelant n'ait besoin d'un repli à
- * zéro : ce repli-là est précisément celui qui écrirait « 0 pages » sur un site
- * que personne n'a jamais analysé.
- */
-function countLabel(count: number | null): string {
-  if (count === null) return 'un nombre inconnu de pages'
-  return `${count} page${count > 1 ? 's' : ''}`
+function Pager({ page, count, total, hrefOf }: { page: number; count: number; total: number; hrefOf: (page: number) => string }) {
+  if (count === 1) return null
+  return (
+    <nav aria-label="Suite de la liste" className="pages__pager">
+      <span className="pages__note">{(page - 1) * ROWS + 1} à {Math.min(page * ROWS, total)} sur {total}</span>
+      <span className="pages__links">
+        {page > 1 && <Link href={hrefOf(page - 1)} className="btn-secondary btn-sm">Précédentes</Link>}
+        {page < count && <Link href={hrefOf(page + 1)} className="btn-secondary btn-sm">Suivantes</Link>}
+      </span>
+    </nav>
+  )
 }

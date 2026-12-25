@@ -321,7 +321,7 @@ function GbpPanel({
           </span>
         </div>
         <div className="google-panel__actions">
-          <Link href={`/sites/${siteId}/publication?canal=fiche`} className="btn-secondary">Piloter les posts</Link>
+          <Link href={`/sites/${siteId}/pages?vue=fiche`} className="btn-secondary">Piloter les posts</Link>
           <form action="/api/google/sync" method="POST">
             <input type="hidden" name="site_id" value={siteId} />
             <input type="hidden" name="scope" value="gbp" />
@@ -367,7 +367,7 @@ function GbpPanel({
             tone="warning"
             title={`${posts.uncertain} écriture${posts.uncertain > 1 ? 's' : ''} incertaine${posts.uncertain > 1 ? 's' : ''}`}
             body="Le moteur n’a pas su si Google avait enregistré ces posts. Rien n’est réécrit à l’aveugle : la prochaine tentative commence par relire la fiche."
-            action={{ label: 'Voir la file', href: `/sites/${siteId}/publication?canal=fiche` }}
+            action={{ label: 'Voir la file', href: `/sites/${siteId}/pages?vue=fiche` }}
           />
         )}
 

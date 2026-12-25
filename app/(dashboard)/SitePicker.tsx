@@ -27,7 +27,7 @@ export interface SitePickerProps {
   searchParams: SearchParams
   /** L'onglet du site qui a recueilli le contenu de cet écran. */
   tab: SiteTabSlug
-  /** Une requête à ajouter à l'onglet — `canal=generation` pour /generate. */
+  /** Une requête à ajouter à l'onglet — `vue=calendrier` pour /calendar. */
   tabQuery?: Record<string, string>
   title: string
   icon: LucideIcon

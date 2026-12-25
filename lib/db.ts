@@ -246,17 +246,6 @@ export async function deleteSite(id: string) {
   return (data ?? null) as Pick<Site, 'id' | 'name'> | null
 }
 
-export async function listCampaigns() {
-  const supabase = requireSupabase()
-  const { data, error } = await supabase
-    .from('campaigns')
-    .select(`*, site:sites(${SITE_SAFE_COLUMNS})`)
-    .order('created_at', { ascending: false })
-
-  if (error) throw new Error(error.message)
-  return (data ?? []) as SafeCampaign[]
-}
-
 export async function createCampaign(payload: CreateCampaignPayload) {
   const supabase = requireSupabase()
   const { data, error } = await supabase

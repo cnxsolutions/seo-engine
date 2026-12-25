@@ -118,7 +118,7 @@ export default async function SitePerformancePage({
         <ProductionTab
           metrics={await getProductionMetrics(id, days)}
           scopeLabel={site.name}
-          links={{ calendar: `/sites/${id}/calendrier`, strategy: `/strategy/new?site=${id}` }}
+          links={{ calendar: `/sites/${id}/pages?vue=calendrier`, strategy: `/strategy/new?site=${id}` }}
         />
       )}
     </>

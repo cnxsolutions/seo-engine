@@ -103,7 +103,7 @@ export async function GbpSummary({ siteId }: { siteId: string }) {
       </div>
 
       <div className="listing-figures__links">
-        <Link href={`/sites/${siteId}/publication?canal=fiche`} className="btn-secondary btn-sm">Piloter les posts</Link>
+        <Link href={`/sites/${siteId}/pages?vue=fiche`} className="btn-secondary btn-sm">Piloter les posts</Link>
         <Link href={`/sites/${siteId}/reglages#google`} className="btn-ghost btn-sm">État de la synchronisation</Link>
       </div>
     </div>

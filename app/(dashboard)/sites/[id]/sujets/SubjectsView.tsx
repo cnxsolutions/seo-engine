@@ -9,16 +9,16 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { TODO_CHANGED } from '@/components/Sidebar'
 import { Notice } from '@/components/ui'
+import { useScreenRefresh } from '@/components/use-screen-refresh'
 import { countAgain, groupSubjects, outranksThePlan, withDecisions, type Decisions } from '@/lib/home/choices'
 import type { SubjectsScreen } from '@/lib/home/read-subjects'
 import { searchesToAskAgain, toPlan } from '@/lib/home/state'
 import { campaignSteps, writingOffer } from '@/lib/home/steps'
 import type { StoredKeyword, SubjectDecision } from '@/lib/keywords/campaign-store'
 import { researchState } from '@/lib/keywords/labels'
-import { ask, reasonOf } from './ask'
+import { ask, reasonOf } from '../ask'
 import { CampaignCard } from './CampaignCard'
 import { CoveredSubjects, PublishedPages, RefusedSearches } from './DecidedSubjects'
 import { ResearchNotices } from './ResearchNotices'
@@ -32,7 +32,7 @@ const REFRESH_MS = 30_000
 export function SubjectsView({ screen, now: readAt }: { screen: SubjectsScreen; now: string }) {
   const { setup, siteUrl, keywords, discarded, upcoming, requests, planFull, days, minutes } = screen
   const { id, site, research } = screen.campaign
-  const router = useRouter()
+  const { refresh: readAgain } = useScreenRefresh()
   const now = useMemo(() => new Date(readAt), [readAt])
   const [decisions, setDecisions] = useState<Decisions>(new Map())
   const [launch, setLaunch] = useState<Launch>({ status: 'idle' })
@@ -50,17 +50,17 @@ export function SubjectsView({ screen, now: readAt }: { screen: SubjectsScreen; 
   /** The server is read again; the home's count follows. */
   const refresh = useCallback(() => {
     window.dispatchEvent(new Event(TODO_CHANGED))
-    router.refresh()
-  }, [router])
+    readAgain()
+  }, [readAgain])
 
   const moving = researching || campaign.pages.writing > 0
   useEffect(() => {
     if (!moving) return
     const timer = setInterval(() => {
-      if (!document.hidden) router.refresh()
+      if (!document.hidden) readAgain()
     }, REFRESH_MS)
     return () => clearInterval(timer)
-  }, [moving, router])
+  }, [moving, readAgain])
 
   const decide = async (ids: readonly string[], decision: SubjectDecision) => {
     const asked = ids.filter((subject) => !pending.current.has(subject))
@@ -88,7 +88,7 @@ export function SubjectsView({ screen, now: readAt }: { screen: SubjectsScreen; 
       undo(refused)
       const what = refused.length > 1 ? `${refused.length} choix n’ont pas été enregistrés` : 'Ce choix n’a pas été enregistré'
       setError(`${what} : une autre campagne du site a déjà pris la recherche, ou sa page est déjà prévue.`)
-      router.refresh()
+      readAgain()
     } catch (reason) {
       undo(asked)
       setError(reasonOf(reason))
