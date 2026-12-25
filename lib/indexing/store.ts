@@ -184,7 +184,20 @@ export const supabaseIndexingStore: IndexingStore = {
   },
 }
 
-// ─── Reads for the Indexation screen ─────────────────────────────────────────
+// ─── Reads for the « Résultats » screen ──────────────────────────────────────
+
+/** What Google knows of these pages of the tool; a page not listed yet has no row. */
+export async function listIndexingOf(siteId: string, generationIds: readonly string[]): Promise<PageIndexingRow[]> {
+  if (generationIds.length === 0) return []
+  const { data, error } = await createServiceClient()
+    .from('page_indexing')
+    .select(ROW_COLUMNS)
+    .eq('site_id', siteId)
+    .in('generation_id', [...generationIds])
+    .order('url_key')
+  if (error) throw new Error(`page_indexing illisible : ${error.message}`)
+  return (data ?? []) as unknown as PageIndexingRow[]
+}
 
 /** One count per state, computed by the database. A fixed seven queries, never one per page. */
 export async function countIndexStates(siteId: string): Promise<Record<IndexState, number>> {
@@ -218,18 +231,6 @@ export async function listIndexingPage(
     .range(page.offset, page.offset + page.limit - 1)
   if (error) throw new Error(`page_indexing illisible : ${error.message}`)
   return { rows: (data ?? []) as unknown as PageIndexingRow[], total: count ?? 0 }
-}
-
-export async function lastInspectionAt(siteId: string): Promise<string | null> {
-  const { data, error } = await createServiceClient()
-    .from('page_indexing')
-    .select('inspected_at')
-    .eq('site_id', siteId)
-    .not('inspected_at', 'is', null)
-    .order('inspected_at', { ascending: false })
-    .limit(1)
-  if (error) throw new Error(`page_indexing illisible : ${error.message}`)
-  return ((data ?? []) as Array<{ inspected_at: string }>)[0]?.inspected_at ?? null
 }
 
 async function writeChunks<T>(

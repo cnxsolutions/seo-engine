@@ -24,16 +24,13 @@ import {
   detectCannibalization,
   DEFAULT_PLANNING_WINDOW_DAYS,
   EMERGING_MIN_IMPRESSIONS,
-  fetchGscRows,
-  fetchPublishedGenerations,
-  getGscCoverage,
   normalizePageUrl,
-  publicationDate,
   STRIKING_DISTANCE_MAX_POSITION,
   STRIKING_DISTANCE_MIN_POSITION,
   type GscRawRow,
 } from './performance'
-import { brandForms, claimOf, classifyQuery, foldQuery, pageClaim, queryTokens, type PageClaim, type QueryKind } from './query-match'
+import { place } from './rank'
+import { claimOf, classifyQuery, foldQuery, pageClaim, queryTokens, type PageClaim, type QueryKind } from './query-match'
 
 // ─── Tunables ────────────────────────────────────────────────────────────────
 
@@ -172,9 +169,6 @@ export interface SiteQueryContext {
 }
 
 export interface PublicationTracking {
-  state: 'ok' | 'no_publication' | 'no_data' | 'unreadable'
-  /** The last day Search Console reports on. */
-  lastDataDate: string | null
   pages: TrackedPage[]
   /** Queries the published pages are shown on without having chosen them, every page together. */
   unexpected: UnexpectedQuery[]
@@ -188,51 +182,7 @@ export interface TrackedGeneration {
   publishedAt: Date
 }
 
-// ─── Public API ──────────────────────────────────────────────────────────────
-
-/**
- * Every page the engine published on this site in the last six months, joined
- * to what Search Console reported on it since its publication.
- */
-export async function trackPublishedPages(
-  site: { id: string; name?: string | null; url?: string | null },
-  now: Date = new Date()
-): Promise<PublicationTracking> {
-  const empty = (state: PublicationTracking['state'], lastDataDate: string | null = null): PublicationTracking => ({
-    state,
-    lastDataDate,
-    pages: [],
-    unexpected: [],
-  })
-
-  const horizon = new Date(now.getTime() - TRACKING_LOOKBACK_DAYS * 86_400_000)
-  const generations: TrackedGeneration[] = (await fetchPublishedGenerations(site.id, TRACKING_PAGE_LIMIT))
-    .map((generation) => ({
-      id: generation.id,
-      title: generation.title ?? null,
-      focusKeyword: generation.focus_keyword ?? null,
-      pageUrl: generation.published_url,
-      publishedAt: publicationDate(generation),
-    }))
-    .filter((entry): entry is TrackedGeneration => entry.publishedAt !== null && entry.publishedAt >= horizon)
-
-  if (generations.length === 0) return empty('no_publication')
-
-  const coverage = await getGscCoverage(site.id)
-  if (!coverage.readable) return empty('unreadable')
-  if (!coverage.lastDate) return empty('no_data')
-
-  // From the oldest publication, and at least over the planner's window: the
-  // fate of each unexpected query is read on the same 90 days the next plan reads.
-  const planningStart = new Date(now.getTime() - DEFAULT_PLANNING_WINDOW_DAYS * 86_400_000)
-  const oldest = generations.reduce((min, entry) => (entry.publishedAt < min ? entry.publishedAt : min), planningStart)
-  const rows = await fetchGscRows(site.id, dayOf(oldest), coverage.lastDate)
-  if (rows === null) return empty('unreadable', coverage.lastDate)
-
-  return buildTracking({ generations, rows, lastDataDate: coverage.lastDate, now, brands: brandForms(site) })
-}
-
-// ─── Pure derivations (exported for tests) ───────────────────────────────────
+// ─── Pure derivations ────────────────────────────────────────────────────────
 
 export function buildTracking(input: {
   generations: readonly TrackedGeneration[]
@@ -262,8 +212,6 @@ export function buildTracking(input: {
     )
 
   return {
-    state: 'ok',
-    lastDataDate: input.lastDataDate,
     pages,
     unexpected: collectUnexpected(pages, siteQueryContext(input.rows, input.generations, input.now)),
   }
@@ -440,130 +388,113 @@ export function trackingVerdictFor(page: {
   return page.dataDays < SETTLING_DAYS ? 'climbing' : 'buried'
 }
 
-/** The verdict put into words — and into one thing to do. */
+/**
+ * The verdict put into words, and into one thing to do: a sentence each, in the
+ * words of the operator, read by « Résultats » and by the pages of « Sujets ».
+ */
 export function interpret(
   page: Omit<TrackedPage, 'interpretation'> & { allQueries?: readonly TrackedQuery[] }
 ): TrackingInterpretation {
-  const subject = (page.allQueries ?? page.queries).filter((query) => query.kind !== 'brand')
-  const top = subject[0] ?? null
-  const position = page.position === null ? null : formatPosition(page.position)
-  const days = plural(page.dataDays, 'jour')
-
-  const insights: string[] = []
-
-  if (top && top.kind === 'unexpected' && page.focusKeyword) {
-    insights.push(
-      `Google l’associe d’abord à « ${top.query} » (${formatPosition(top.position)}ᵉ position)` +
-        (page.targetPosition !== null
-          ? `, son mot-clé visé « ${page.focusKeyword} » n’arrivant qu’en ${formatPosition(page.targetPosition)}ᵉ position.`
-          : `, jamais à son mot-clé visé exact « ${page.focusKeyword} ».`)
-    )
-  } else if (page.targetPosition !== null && page.focusKeyword) {
-    insights.push(`Sur son mot-clé visé « ${page.focusKeyword} » : ${formatPosition(page.targetPosition)}ᵉ position.`)
-  }
-
-  if (page.recent && page.previous && (page.recent.impressions > 0 || page.previous.impressions > 0)) {
-    const positions =
-      page.recent.position !== null && page.previous.position !== null
-        ? `, position ${formatPosition(page.recent.position)} (contre ${formatPosition(page.previous.position)})`
-        : ''
-    insights.push(
-      `${TREND_DAYS} derniers jours de données : ${plural(page.recent.impressions, 'impression')}` +
-        ` (contre ${page.previous.impressions} la semaine d’avant)${positions}.`
-    )
-  }
-
-  if (page.brandImpressions > 0 && page.verdict !== 'brand_only') {
-    insights.push(`${plural(page.brandImpressions, 'impression')} sur le nom du site, laissées hors de la position moyenne.`)
-  }
-
-  const base = { insights }
+  const top = (page.allQueries ?? page.queries).find((query) => query.kind !== 'brand') ?? null
+  const online = page.daysLive === 0 ? 'En ligne depuis aujourd’hui' : `En ligne depuis ${plural(page.daysLive, 'jour')}`
+  const rank = page.position === null ? null : `${place(page.position)} en moyenne`
+  const mostly = top ? `, surtout pour « ${top.query} »` : ''
+  const say = (label: string, tone: TrackingTone, explanation: string, action: string): TrackingInterpretation =>
+    ({ label, tone, explanation, action, insights: insightsOf(page, top) })
 
   switch (page.verdict) {
     case 'too_early':
-      return {
-        ...base,
-        label: 'Trop tôt',
-        tone: 'muted',
-        explanation:
-          page.dataDays === 0
-            ? `Publiée ${page.daysLive === 0 ? 'aujourd’hui' : `il y a ${plural(page.daysLive, 'jour')}`} : Search Console ne rapporte encore rien sur ces jours-là (ses chiffres arrivent avec deux à trois jours de retard).`
-            : `Search Console ne couvre encore que ${days} de cette page, sans impression.`,
-        action: 'Rien à faire : une page neuve met en général une à deux semaines à apparaître dans les résultats.',
-      }
+      return say(
+        'Trop tôt',
+        'muted',
+        page.dataDays === 0 ? `${online}. Google donne ses chiffres avec deux à trois jours de retard.` : `${online}, pas encore montrée par Google.`,
+        'Rien à faire : une page neuve met une à deux semaines à apparaître.'
+      )
     case 'unseen':
-      return {
-        ...base,
-        label: 'Pas encore affichée',
-        tone: 'warning',
-        explanation: `${capitalize(days)} de données, aucune impression : Google ne l’a montrée sur aucune recherche.`,
-        action:
-          'L’onglet Indexation dit si Google l’a indexée : le moteur la vérifie chaque nuit et renvoie le sitemap tant qu’elle n’a pas été explorée. ' +
-          'Un lien depuis une page du site déjà visitée accélère sa découverte.',
-      }
+      return say(
+        'Invisible',
+        'warning',
+        `${online}, Google ne l’a montrée sur aucune recherche.`,
+        `Rien à faire avant ses ${KEYWORD_REVIEW_DAYS} jours. L’onglet « Résultats » dit si Google la connaît.`
+      )
     case 'keyword_review':
-      return {
-        ...base,
-        label: 'Mot-clé à revoir',
-        tone: 'critical',
-        explanation: `Aucune impression en ${days}.`,
-        action:
-          'Vérifier d’abord dans l’onglet Indexation que Google l’a indexée. Si oui, son mot-clé ne lui amène personne : ' +
-          'choisir un autre sujet, pas une deuxième page sur celui-ci.',
-      }
+      return say(
+        'Toujours invisible',
+        'critical',
+        `${online}, Google ne l’a jamais montrée.`,
+        'Si Google la connaît (l’onglet « Résultats » le dit), choisissez un autre sujet, sans écrire de deuxième page sur celui-ci.'
+      )
     case 'brand_only':
-      return {
-        ...base,
-        label: 'Vue sur la marque seulement',
-        tone: 'warning',
-        explanation: `Google la montre quand on cherche le nom du site (${plural(page.brandImpressions, 'impression')}), sur aucune requête de son sujet.`,
-        action:
-          'Elle est indexée mais pas encore associée à son sujet : la lier depuis les pages du même thème, avec un texte de lien qui décrit ce sujet.',
-      }
+      return say(
+        'Vue sur le nom seulement',
+        'warning',
+        `Google ne la montre qu’à ceux qui tapent le nom du site (${plural(page.brandImpressions, 'affichage')}), jamais pour son sujet.`,
+        'Faites des liens vers elle depuis les pages du même thème, avec des mots qui disent son sujet.'
+      )
     case 'climbing':
-      return {
-        ...base,
-        label: 'En cours de classement',
-        tone: 'info',
-        explanation: `Affichée ${plural(page.impressions, 'fois', 'fois')}, position moyenne ${position} : au-delà de la deuxième page, ce qui est normal ${page.daysLive} jours après la publication.`,
-        action: 'Laisser Google tester la page et revoir dans deux semaines. Ses requêtes, ci-dessous, disent sur quoi il la teste.',
-      }
+      return say(
+        'En cours de classement',
+        'info',
+        `${rank}${mostly}. C’est normal après ${plural(page.daysLive, 'jour')}.`,
+        'Rien à faire : Google cherche encore sa place. À revoir dans deux semaines.'
+      )
     case 'buried':
-      return {
-        ...base,
-        label: 'Enfouie',
-        tone: 'warning',
-        explanation: `Position moyenne ${position} après ${days} de données : au-delà de la deuxième page, presque personne ne la voit.`,
-        action:
-          'Le sujet est disputé. La renforcer à la main (exemples concrets, preuves, liens depuis les pages fortes du site) ou accepter qu’elle ne capte que de la longue traîne.',
-      }
+      return say(
+        'Trop loin',
+        'warning',
+        `${rank} après ${plural(page.daysLive, 'jour')}${mostly}. Presque personne ne va jusque-là.`,
+        'Étoffez-la (exemples, chiffres, photos) et faites des liens vers elle depuis les pages les plus visitées du site.'
+      )
     case 'striking_distance':
-      return {
-        ...base,
-        label: 'À renforcer',
-        tone: 'info',
-        explanation: `Position moyenne ${position} : la page est entre la ${STRIKING_DISTANCE_MIN_POSITION}ᵉ et la ${STRIKING_DISTANCE_MAX_POSITION}ᵉ place.`,
-        action:
-          `Le levier le moins cher du site : des liens vers elle depuis les pages les plus visitées${top ? `, avec « ${top.query} » comme texte de lien` : ''}. ` +
-          'Aucune page concurrente sur cette requête : les plans l’interdisent déjà.',
-      }
+      return say(
+        'À renforcer',
+        'info',
+        `${rank}${mostly} : ${Math.round(page.position ?? 0) <= 10 ? 'en bas de la première page de Google' : 'tout près de la première page de Google'}.`,
+        `Faites des liens vers elle depuis les pages les plus visitées du site${top ? `, avec les mots « ${top.query} »` : ''}. C’est ce qui rapporte le plus vite.`
+      )
     case 'low_ctr':
-      return {
-        ...base,
-        label: 'Vue, peu cliquée',
-        tone: 'warning',
-        explanation: `${plural(page.impressions, 'impression')} en position ${position}, pour ${formatPercent(page.ctr)} de clics.`,
-        action: `Le classement est bon, la promesse ne l’est pas : réécrire à la main le titre et la méta-description${top ? ` pour qu’ils répondent à « ${top.query} »` : ''}.`,
-      }
+      return say(
+        'Vue, peu cliquée',
+        'warning',
+        `Montrée ${page.impressions.toLocaleString('fr-FR')} fois, ${rank}, pour ${plural(page.clicks, 'clic')}.`,
+        `Sa place est bonne, son titre ne donne pas envie. Réécrivez son titre et son résumé${top ? ` pour qu’ils répondent à « ${top.query} »` : ''}.`
+      )
     case 'winning':
-      return {
-        ...base,
-        label: 'Gagnante',
-        tone: 'good',
-        explanation: `Position moyenne ${position}, ${plural(page.clicks, 'clic')}.`,
-        action: 'Le format fonctionne : reproduire sa structure et son angle sur des sujets voisins.',
-      }
+      return say(
+        'Ça marche',
+        'good',
+        `${rank}${mostly}, ${plural(page.clicks, 'clic')}.`,
+        'Rien à faire sur cette page. Un sujet voisin est une bonne suite.'
+      )
   }
+}
+
+/** Facts worth a line of their own: what Google really shows the page for, and the trend. */
+function insightsOf(page: Omit<TrackedPage, 'interpretation'>, top: TrackedQuery | null): string[] {
+  const { focusKeyword: aim, targetPosition, recent, previous, brandImpressions } = page
+  const insights: string[] = []
+
+  if (aim && top?.kind === 'unexpected') {
+    insights.push(
+      `Google la montre d’abord pour « ${top.query} » (${place(top.position)}), ` +
+        (targetPosition === null ? `jamais pour la recherche visée, « ${aim} ».` : `et pour la recherche visée, « ${aim} », à la ${place(targetPosition)}.`)
+    )
+  } else if (aim && targetPosition !== null) {
+    insights.push(`${place(targetPosition)} pour la recherche visée, « ${aim} ».`)
+  }
+
+  if (recent && previous && (recent.impressions > 0 || previous.impressions > 0)) {
+    const [now, before] = [recent, previous].map(({ position }) => position && place(position))
+    const places = !now || !before ? '' : now === before ? `, toujours ${now} en moyenne` : `, ${now} en moyenne contre ${before}`
+    insights.push(
+      `Les ${TREND_DAYS} derniers jours mesurés : ${plural(recent.impressions, 'affichage')}, contre ${previous.impressions.toLocaleString('fr-FR')} les ${TREND_DAYS} jours d’avant${places}.`
+    )
+  }
+
+  if (brandImpressions > 0 && page.verdict !== 'brand_only') {
+    insights.push(`${plural(brandImpressions, 'affichage')} sur le nom du site, ${brandImpressions > 1 ? 'laissés' : 'laissé'} hors de sa place moyenne.`)
+  }
+  return insights
 }
 
 // ─── Internals ───────────────────────────────────────────────────────────────
@@ -630,18 +561,6 @@ function round(value: number, decimals: number): number {
   return Math.round(value * factor) / factor
 }
 
-function formatPosition(position: number): string {
-  return position.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
-}
-
-function formatPercent(ratio: number): string {
-  return `${(ratio * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`
-}
-
-function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
-  return `${count.toLocaleString('fr-FR')} ${count > 1 ? pluralForm : singular}`
-}
-
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1)
+function plural(count: number, singular: string): string {
+  return `${count.toLocaleString('fr-FR')} ${singular}${count > 1 ? 's' : ''}`
 }

@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 705 tests (235 fichiers), tous verts
+npm test             # Vitest          — 2 729 tests (238 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -53,7 +53,7 @@ La base de developpement est un **Supabase local** (Docker Desktop doit tourner)
 ```bash
 npm run db:local:start   # API :54321 · Postgres :54322 · Studio :54323 · Mailpit :54324
 npm run db:local:reset   # baseline + migrations + demonstration (sites fictifs, campagnes inactives)
-npm run test:db          # tests d'integration *.db.test.ts (287) — rejoues en CI dans le job « base »
+npm run test:db          # tests d'integration *.db.test.ts (290) — rejoues en CI dans le job « base »
 ```
 
 `.env.local` pointe sur cette base ; il ne contient **aucun** acces a la
@@ -208,6 +208,14 @@ La DA est celle de CNX Solutions (site et films), detaillee dans `docs/design.md
   `lib/pages/reading.ts`, jamais en HTML brut. Annuler une page prevue ecarte
   aussi son sujet (`lib/pages/planned.ts`), sinon le plan suivant la ramene.
   Les anciennes adresses (`calendrier`, `publication`, `existing`) y menent.
+- **« Résultats » (`/sites/<id>/resultats`) donne un verdict et une action par
+  page** (U5). Le verdict est celui de `trackPage`, jamais recalcule ;
+  `lib/results/state.ts` y ajoute ce que Google sait de la page
+  (`lib/indexing/describe.ts`), parce que l'action en depend : une page que
+  Google ne peut pas ouvrir n'a pas besoin de liens. Seules les pages visibles
+  se jugent (`publish_live`). Toute periode finit au **dernier jour mesure par
+  Google**, jamais aujourd'hui, sinon l'ecran et ses details ne donnent plus le
+  meme chiffre. L'ancienne adresse `performances` y mene.
 - **Relire l'ecran apres un geste passe par `useScreenRefresh`**
   (`components/use-screen-refresh.ts`), pas par `router.refresh()` seul : avec
   le React de Next 16.1, l'ecran restait une fois sur deux sur l'ancienne liste
@@ -411,7 +419,7 @@ reglages du planificateur Google Ads sont au § 8.6 de `docs/deploiement.md`.
   `page_address_key` (SQL) et `normalizePageUrl` (code) : **la meme regle, deux
   ecritures, comparees par `db/subject-results.db.test.ts`** ; modifier l'une,
   c'est modifier l'autre. Le verdict vient de `trackPage` (`lib/google/tracking.ts`)
-  pour les « Pages en ligne » de l'onglet « Sujets » comme pour Performances : aucun second bareme.
+  pour les « Pages en ligne » de l'onglet « Sujets » comme pour « Résultats » : aucun second bareme.
 - **La recherche d'une campagne active se refait seule apres 30 jours**
   (`refreshOldestResearch`, 10 h 50, une campagne par jour au plus). La premiere
   se lance toujours a la main.

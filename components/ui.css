@@ -537,19 +537,7 @@
 
 /* ── RiskBadge ── */
 
-/* ── SourceNote, MagnitudeBar ── */
-
-.meta.source-note {
-  margin: 0 0 var(--space-5);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-}
-
-.source-note__label {
-  color: var(--ink-secondary);
-  font-weight: 600;
-}
+/* ── MagnitudeBar ── */
 
 .magnitude-bar {
   height: 6px;

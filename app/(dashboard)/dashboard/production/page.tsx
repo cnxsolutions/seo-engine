@@ -28,7 +28,7 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
         icon={Factory}
         badge="Accueil"
         title="Pages écrites"
-        subtitle="Ce que l’outil a écrit et publié, tous sites confondus. Le détail d’un site se lit dans ses Performances."
+        subtitle="Ce que l’outil a écrit et publié, tous sites confondus. Le détail d’un site se lit dans son onglet « Résultats »."
         backHref="/dashboard"
       />
 
@@ -50,5 +50,5 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
 }
 
 const Production = async ({ days }: { days: number }) => (
-  <ProductionTab metrics={await getProductionMetrics(null, days)} scopeLabel="tous les sites" />
+  <ProductionTab metrics={await getProductionMetrics(null, days)} />
 )

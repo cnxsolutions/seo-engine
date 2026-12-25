@@ -210,7 +210,7 @@ export function todoList(facts: HomeFacts): Todo[] {
       id: 'google',
       title: 'Reconnecter Google',
       body: 'Google demande de se reconnecter. Plus aucune recherche de mots-clés ni demande d’indexation ne part.',
-      action: { label: 'Voir comment', href: `/sites/${(facts.campaigns[0]?.site ?? facts.sites[0]).id}/performances?vue=indexation` },
+      action: { label: 'Voir comment', href: `/sites/${(facts.campaigns[0]?.site ?? facts.sites[0]).id}/resultats?vue=site` },
     })
   }
   todos.push(...campaigns.filter(({ subjects }) => subjects.proposed > 0).map(chooseSubjects))

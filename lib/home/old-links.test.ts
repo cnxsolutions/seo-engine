@@ -13,7 +13,7 @@ describe('oldHomeLink (UX-R6)', () => {
   it('leads each old link to the screen that took its figures over', async () => {
     expect(await link({ tab: 'performance' })).toBe('/analytics')
     expect(await link({ tab: 'performance', site: 's1' })).toBe('/analytics?site=s1')
-    expect(await link({ site: 's1', days: '28' })).toBe('/sites/s1/performances?vue=production&days=28')
+    expect(await link({ site: 's1', days: '28' })).toBe('/sites/s1/resultats?vue=ecrites&days=28')
     expect(await link({ days: ['7', '28'] })).toBe('/dashboard/production?days=7')
   })
 

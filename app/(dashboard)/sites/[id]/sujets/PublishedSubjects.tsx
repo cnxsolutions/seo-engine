@@ -4,16 +4,16 @@
 // Les sujets publiés, et ce qu'ils ont rapporté (M6, MES-1 et MES-2)
 //
 // Chaque page est relue à 30, 60 et 90 jours : Google la montre-t-il, à quelle
-// place, et que faire. Le verdict est celui de Performances > Pages publiées.
+// place, et que faire. Le verdict est celui de l'onglet « Résultats ».
 // Les mesures se lisent quand la liste s'ouvre, jamais avec l'écran.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useEffect, useState } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import Link from 'next/link'
-import { formatCount, formatPosition } from '@/app/(dashboard)/dashboard/viz'
 import { TONE_BADGE } from '@/components/tone-badge'
-import { Notice, formatDayLong } from '@/components/ui'
+import { Notice, formatDayLong, formatMetric } from '@/components/ui'
+import { ordinal } from '@/lib/google/rank'
 import type { TrackingMonth } from '@/lib/google/tracking'
 import type { StoredSubject } from '@/lib/keywords/campaign-store'
 import type { CampaignResults, SubjectResult } from '@/lib/keywords/results'
@@ -78,10 +78,10 @@ export function PublishedSubjects({ campaignId, siteId, subjects }: {
     <>
       <p className="subjects__text">
         {measures.lastDataDate
-          ? `Mesures Search Console jusqu’au ${formatDayLong(measures.lastDataDate)}, mois par mois depuis la publication de chaque page. `
-          : 'Search Console n’a encore rien rapporté pour ce site : aucune page ne peut être jugée. '}
-        <Link href={`/sites/${siteId}/performances?vue=suivi`} className="btn-link">
-          {measures.lastDataDate ? 'Voir les recherches qui les montrent' : 'Ouvrir les performances du site'}
+          ? `Mesures de Google jusqu’au ${formatDayLong(measures.lastDataDate)}, mois par mois depuis la publication de chaque page. `
+          : 'Google n’a encore rien mesuré pour ce site : aucune page ne peut être jugée. '}
+        <Link href={`/sites/${siteId}/resultats`} className="btn-link">
+          {measures.lastDataDate ? 'Voir les recherches qui les montrent' : 'Ouvrir les résultats du site'}
         </Link>
       </p>
       <ul className="subject-results">
@@ -132,14 +132,14 @@ function PublishedSubject({ name, result, judged }: { name: string; result: Subj
                 </tr>
               </thead>
               <tbody>
-                <MonthRow label="Impressions" months={months} value={(month) => formatCount(month.impressions)} />
-                <MonthRow label="Clics" months={months} value={(month) => formatCount(month.clicks)} />
-                <MonthRow label="Position" months={months} value={(month) => (month.position === null ? '—' : formatPosition(month.position))} />
+                <MonthRow label="Affichages" months={months} value={(month) => formatMetric(month.impressions)} />
+                <MonthRow label="Clics" months={months} value={(month) => formatMetric(month.clicks)} />
+                <MonthRow label="Place" months={months} value={(month) => (month.position === null ? '—' : ordinal(month.position))} />
               </tbody>
             </table>
           </div>
           <p className="meta">{interpretation.explanation}</p>
-          <p className="meta"><strong>À faire :</strong> {interpretation.action}</p>
+          <p className="meta">{interpretation.action}</p>
         </>
       )}
     </li>

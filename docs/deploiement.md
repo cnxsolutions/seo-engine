@@ -335,9 +335,9 @@ sites**, et ne reessaie jamais seule : le compte en jeu est le compte
 principal. Pour reprendre :
 
 1. se reconnecter (§ 8.2) — c'est la que l'on voit ce que Google demande ;
-2. remettre la session en service : page **Performances** de n'importe quel
-   site, bandeau « Demandes d'indexation arretees », bouton **Reprendre les
-   demandes**. Elles repartent au passage suivant (10 h, 14 h ou 17 h 30), sur
+2. remettre la session en service : onglet **Résultats** de n'importe quel
+   site, « Les pages du site dans Google », bandeau « Google demande de se
+   reconnecter », bouton **Reprendre**. Les demandes repartent au passage suivant (10 h, 14 h ou 17 h 30), sur
    tous les sites. Si l'outil est injoignable, la meme chose dans l'editeur SQL
    de Supabase :
 

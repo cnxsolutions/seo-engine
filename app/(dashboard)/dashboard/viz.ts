@@ -22,20 +22,9 @@ export function formatCount(value: number): string {
   return formatMetric(value, 'number')
 }
 
-/** Compact only past 10 000 — below that the exact figure still fits and reads better. */
-export function formatCompact(value: number): string {
-  return Math.abs(value) >= 10000 ? formatMetric(value, 'compact') : formatMetric(value, 'number')
-}
-
 /** Takes a RATIO (0.032), not percentage points. */
 export function formatPercent(ratio: number, decimals = 2): string {
   return formatMetric(ratio * 100, 'percent', { decimals })
-}
-
-/** Search Console positions are ranks, so they wear a `#` and never a decimal beyond one. */
-export function formatPosition(position: number): string {
-  if (!position) return '—'
-  return `#${formatMetric(position, 'position', { decimals: 1 })}`
 }
 
 /** Takes MILLISECONDS, which is what `job_executions.duration_ms` stores. */
@@ -47,20 +36,14 @@ export function formatDuration(ms: number | null): string {
 
 // ─── Dates ───────────────────────────────────────────────────────────────────
 //
-// The short-day, long-day and URL shorteners used to be declared here, byte for
-// byte identical to the ones in components/ui. They are re-exported now rather
-// than redeclared: this file stays the single import site for the two dashboard
-// tabs (nothing downstream has to change) while there remains exactly one
-// implementation of "how do we print a day" in the repository.
+// The short day comes from components/ui, where it has its one implementation.
+// `formatDateTime` stays local: its `jj/mm hh:mm` shape belongs to the journal.
 //
-// `formatDateTime` stays local — it is the only one of the four with no twin in
-// the design system, and its `jj/mm hh:mm` shape belongs to the run table.
-//
-// `Intl.DateTimeFormat` is safe here where `Intl.NumberFormat` was not: both tabs
-// are server components, so these run once on the server and cross to the client
-// as finished strings — including the x-axis labels handed to the charts.
+// `Intl.DateTimeFormat` is safe here where `Intl.NumberFormat` was not: the
+// screens that read it are server components, so it runs once on the server and
+// crosses to the client as a finished string.
 
-export { formatDay, formatDayLong, shortenUrl } from '@/components/ui'
+export { formatDay } from '@/components/ui'
 
 const DATE_TIME = new Intl.DateTimeFormat('fr-FR', {
   day: '2-digit',

@@ -1,17 +1,15 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { CheckCircle2, ScanSearch, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui'
+import { useScreenRefresh } from '@/components/use-screen-refresh'
 import type { IndexCheckJob } from '@/lib/indexing/check'
 import { summarizeIndexCheck } from '@/lib/indexing/summary'
-import './performances.css'
 
 const POLL_MS = 3000
 
 /**
- * « Vérifier maintenant » : inspect the site's pages through Search Console
+ * « Vérifier maintenant » : ask Google about the site's pages
  * without waiting for the night (POST /api/sites/:id/indexing).
  *
  * A check of a few hundred pages takes minutes, so this polls the job, picks up
@@ -19,7 +17,7 @@ const POLL_MS = 3000
  * screen's data once the results are written.
  */
 export function CheckIndexingButton({ siteId }: { siteId: string }) {
-  const router = useRouter()
+  const { refresh } = useScreenRefresh()
   const [job, setJob] = useState<IndexCheckJob | null>(null)
   const [error, setError] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -36,12 +34,12 @@ export function CheckIndexingButton({ siteId }: { siteId: string }) {
         timer.current = setTimeout(tick, POLL_MS)
       } else if (data.job?.state === 'done' && watched.current) {
         watched.current = false
-        router.refresh()
+        refresh()
       }
     } catch {
-      setError('Impossible de suivre la vérification')
+      setError('Impossible de suivre la vérification.')
     }
-  }, [router, siteId])
+  }, [refresh, siteId])
 
   useEffect(() => {
     void poll()
@@ -54,14 +52,14 @@ export function CheckIndexingButton({ siteId }: { siteId: string }) {
       const res = await fetch(`/api/sites/${siteId}/indexing`, { method: 'POST' })
       const data = (await res.json()) as { job?: IndexCheckJob; error?: string }
       if (!res.ok || !data.job) {
-        setError(data.error || `Erreur ${res.status}`)
+        setError(data.error || 'La vérification n’a pas pu commencer.')
         return
       }
       setJob(data.job)
       watched.current = true
       timer.current = setTimeout(poll, POLL_MS)
     } catch {
-      setError('Impossible de joindre le serveur')
+      setError('Impossible de joindre le serveur.')
     }
   }
 
@@ -72,7 +70,7 @@ export function CheckIndexingButton({ siteId }: { siteId: string }) {
 
   return (
     <span className="index-check">
-      <Button variant="secondary" size="sm" icon={ScanSearch} loading={running} onClick={start} disabled={running}>
+      <Button variant="secondary" loading={running} onClick={start} disabled={running}>
         {running ? runningLabel(job) : 'Vérifier maintenant'}
       </Button>
       {message && (
@@ -80,9 +78,6 @@ export function CheckIndexingButton({ siteId }: { siteId: string }) {
           className={`meta index-check__message${failed ? ' index-check__message--failed' : ''}`}
           role={failed ? 'alert' : undefined}
         >
-          {failed
-            ? <TriangleAlert size={12} className="index-check__icon" />
-            : <CheckCircle2 size={12} className="index-check__icon" />}
           {message}
         </span>
       )}

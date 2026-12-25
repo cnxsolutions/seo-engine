@@ -27,6 +27,7 @@ describe('activeSiteTab', () => {
     expect(activeSiteTab(`/sites/${ID}/existing`, ID)).toBe('pages')
     expect(activeSiteTab(`/sites/${ID}/calendrier`, ID)).toBe('pages')
     expect(activeSiteTab(`/sites/${ID}/publication?canal=fiche`, ID)).toBe('pages')
+    expect(activeSiteTab(`/sites/${ID}/performances?vue=suivi`, ID)).toBe('resultats')
     expect(activeSiteTab(`/sites/${ID}/strategie`, ID)).toBe('sujets')
     expect(activeSiteTab(`/sites/${ID}/mots-cles`, ID)).toBe('sujets')
   })
@@ -42,7 +43,7 @@ describe('activeSiteTab', () => {
 describe('siteIdFromPathname', () => {
   it('lit l’identifiant sous /sites/', () => {
     expect(siteIdFromPathname(`/sites/${ID}`)).toBe(ID)
-    expect(siteIdFromPathname(`/sites/${ID}/performances`)).toBe(ID)
+    expect(siteIdFromPathname(`/sites/${ID}/resultats`)).toBe(ID)
   })
 
   it('ne prend ni la liste, ni la création, ni un autre écran pour un site', () => {

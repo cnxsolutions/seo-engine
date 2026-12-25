@@ -458,6 +458,9 @@ sont exposes par aucune route HTTP : ils disparaissent a chaque redemarrage.
       │  (moteur + crawl), J+2, J+4, J+7 puis chaque semaine, chaque mois
       │  une fois indexee ; sitemap + IndexNow renvoyes pour une page que
       │  Google n'a pas encore exploree (lib/indexing/check.ts)
+      ▼
+  Resultats                   onglet « Résultats » (/sites/<id>/resultats)
+      │  un verdict et une action par page (lib/results/)
 
   Demandes des clients        table `keyword_requests` · cron toutes les 2 min
       │  un mot-cle propose depuis l'espace client (/espace) recoit son

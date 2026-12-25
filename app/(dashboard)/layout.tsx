@@ -56,8 +56,8 @@ export default async function DashboardLayout({
           reaching the page. `.sr-only` hides it until it takes focus. */}
       <a href="#contenu" className="sr-only skip-link">Aller au contenu</a>
       {/* No Suspense boundary any more: the rail used `useSearchParams()` to
-          light « Analytics » on the dashboard's performance tab. Analytics now
-          lives in each site's Performances tab, and the rail reads only the
+          light « Analytics » on the dashboard's performance tab. The figures now
+          live in each site's « Résultats » tab, and the rail reads only the
           pathname, which needs no boundary. */}
       <Sidebar sites={sites} environment={environment} />
       <main id="contenu" className="main-content" tabIndex={-1}>

@@ -972,35 +972,7 @@ export function GbpPostPreview({ businessName, summary, cta, maxChars, target, c
   )
 }
 
-// ── Provenance ──────────────────────────────────────────────────────
-/**
- * Where the figures above come from and over what period. A metric whose
- * origin is unknown is worth nothing.
- *
- * Promoted out of app/(dashboard)/dashboard/ui-bits.tsx, whose own header
- * declares it carries only "what the design system does NOT provide and only
- * the dashboard needs". Three route folders read it now.
- */
-export function SourceNote({ source, period, note }: { source: string; period: string; note?: React.ReactNode }) {
-  return (
-    <p className="meta source-note">
-      <span>
-        <strong className="source-note__label">Source</strong> {source}
-      </span>
-      <span aria-hidden>·</span>
-      <span>
-        <strong className="source-note__label">Période</strong> {period}
-      </span>
-      {note && (
-        <>
-          <span aria-hidden>·</span>
-          <span>{note}</span>
-        </>
-      )}
-    </p>
-  )
-}
-
+// ── Magnitude ───────────────────────────────────────────────────────
 /**
  * A bar that reads a value already printed beside it — never the only
  * encoding, and never a second colour: one series slot for the whole column,

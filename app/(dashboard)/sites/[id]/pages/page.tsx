@@ -13,6 +13,8 @@ import { EmptyState } from '@/components/ui'
 import { monthLabel, readMonth, shiftMonth } from '@/lib/pages/month'
 import { readPagesFacts } from '@/lib/pages/read'
 import { countPages, EMPTY_FILTERS, filterPages, PAGE_FILTERS, pagesHref, readFilter, sitePages, type PageFilter, type SitePage } from '@/lib/pages/state'
+import { PageFilters } from '../PageFilters'
+import { Pager, pageOf, ROWS } from '../Pager'
 import { loadSite } from '../site-data'
 import { TabIntro } from '../TabIntro'
 import { GoogleProfileCard } from './GoogleProfileCard'
@@ -23,8 +25,6 @@ import { SiteInventory } from './SiteInventory'
 import './pages.css'
 
 export const dynamic = 'force-dynamic'
-
-const ROWS = 20
 
 type View = 'liste' | 'calendrier'
 
@@ -116,8 +116,7 @@ async function Pages({ siteId, asked: { view, filter, month: wanted, page: asked
   const etat = filter === 'toutes' ? undefined : filter
   const calendar = view === 'calendrier'
   const month = readMonth(wanted, now)
-  const pageCount = Math.max(1, Math.ceil(found.length / ROWS))
-  const shownPage = Math.min(askedPage, pageCount)
+  const shownPage = pageOf(askedPage, found.length)
   const shown = calendar ? inMonth(found, month) : found.slice((shownPage - 1) * ROWS, shownPage * ROWS)
   const hrefOf = (query: Record<string, string | number | undefined>) =>
     pagesHref(siteId, { vue: calendar ? 'calendrier' : undefined, etat, mois: calendar ? wanted : undefined, ...query })
@@ -125,17 +124,7 @@ async function Pages({ siteId, asked: { view, filter, month: wanted, page: asked
   return (
     <section aria-label="Pages du site" className="pages">
       <div className="pages__bar">
-        <nav aria-label="Pages à montrer">
-          <ul className="page-filters">
-            {PAGE_FILTERS.map(({ id, label }) => (
-              <li key={id}>
-                <Link href={hrefOf({ etat: id === 'toutes' ? undefined : id })} className="page-filter" aria-current={id === filter ? 'page' : undefined}>
-                  {label} <span className="page-filter__count">{counts[id]}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <PageFilters label="Pages à montrer" filters={PAGE_FILTERS} active={filter} counts={counts} hrefOf={(id) => hrefOf({ etat: id === 'toutes' ? undefined : id })} />
         <Link href={calendar ? pagesHref(siteId, { etat }) : pagesHref(siteId, { vue: 'calendrier', etat })} className="btn-link pages__link">
           {calendar ? 'Voir en liste' : 'Voir en calendrier'}
         </Link>
@@ -164,7 +153,7 @@ async function Pages({ siteId, asked: { view, filter, month: wanted, page: asked
         </p>
       )}
 
-      {calendar ? <Undated pages={found} /> : <Pager page={shownPage} count={pageCount} total={found.length} hrefOf={(page) => hrefOf({ page })} />}
+      {calendar ? <Undated pages={found} /> : <Pager page={shownPage} total={found.length} hrefOf={(page) => hrefOf({ page })} />}
       {filter === 'en-ligne' && !calendar && (
         <p className="pages__note">
           Cette liste ne montre que les pages écrites par l’outil. <Link href={pagesHref(siteId, { vue: 'site' })} className="btn-link pages__link">Voir toutes les pages du site</Link>
@@ -182,17 +171,4 @@ function Undated({ pages }: { pages: readonly SitePage[] }) {
   const count = pages.filter(({ day }) => !day).length
   if (count === 0) return null
   return <p className="pages__note">{count > 1 ? `${count} pages attendent` : '1 page attend'} la reprise d’une campagne en pause pour avoir une date : {count > 1 ? 'elles sont' : 'elle est'} dans la liste.</p>
-}
-
-function Pager({ page, count, total, hrefOf }: { page: number; count: number; total: number; hrefOf: (page: number) => string }) {
-  if (count === 1) return null
-  return (
-    <nav aria-label="Suite de la liste" className="pages__pager">
-      <span className="pages__note">{(page - 1) * ROWS + 1} à {Math.min(page * ROWS, total)} sur {total}</span>
-      <span className="pages__links">
-        {page > 1 && <Link href={hrefOf(page - 1)} className="btn-secondary btn-sm">Précédentes</Link>}
-        {page < count && <Link href={hrefOf(page + 1)} className="btn-secondary btn-sm">Suivantes</Link>}
-      </span>
-    </nav>
-  )
 }
