@@ -181,7 +181,7 @@ expliquee en [section 4 de `docs/deploiement.md`](docs/deploiement.md#4-migratio
 ## 6. Lancer en developpement
 
 ```bash
-npm run dev          # http://localhost:3000 — redirige vers /dashboard
+npm run dev          # http://localhost:3000 — redirige vers /dashboard, l'accueil
 npm run build        # build de production
 npm start            # sert le build de production
 npm run lint         # ESLint

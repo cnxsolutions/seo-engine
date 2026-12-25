@@ -1,0 +1,298 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   The home page (U2, docs/cadrage-ux.md) — what happens, what to do
+   ───────────────────────────────────────────────────────────────────────────── */
+
+.home {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+/* ── Does the tool write? ── */
+
+.home-headline {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.home-headline__day {
+  font-size: var(--fs-md);
+  color: var(--ink-muted);
+}
+
+.home-headline__day::first-letter {
+  text-transform: uppercase;
+}
+
+.home-headline__title {
+  font-family: var(--font-display);
+  font-size: var(--fs-3xl);
+  font-weight: 700;
+  line-height: var(--lh-tight);
+  letter-spacing: var(--ls-title);
+  color: var(--ink-primary);
+  text-wrap: balance;
+}
+
+.home-headline__body {
+  max-width: 78ch;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-normal);
+  color: var(--ink-secondary);
+}
+
+/* ── Sections and rows ── */
+
+.home-section {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.home-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-5);
+}
+
+.home-section__title {
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  letter-spacing: var(--ls-tight);
+  color: var(--ink-primary);
+}
+
+.home-section__aside {
+  font-size: var(--fs-md);
+  color: var(--ink-muted);
+}
+
+.home-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.home-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+  padding: var(--space-5) var(--space-6);
+}
+
+.home-row + .home-row {
+  border-top: 1px solid var(--line);
+}
+
+.home-row__main {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.home-row__title {
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: var(--lh-snug);
+  color: var(--ink-primary);
+  overflow-wrap: anywhere;
+}
+
+.home-row__title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.home-row__title a:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+.home-row__text {
+  margin-top: var(--space-1);
+  font-size: var(--fs-md);
+  line-height: var(--lh-snug);
+  color: var(--ink-muted);
+}
+
+.home-row__action {
+  display: grid;
+  justify-items: end;
+}
+
+.home-todo-empty {
+  padding: var(--space-5) var(--space-6);
+}
+
+/* ── One campaign: its name, its step, what comes next ── */
+
+.home-campaign__name {
+  flex: 1 1 13rem;
+  min-width: 0;
+}
+
+.home-campaign__site {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.home-campaign__state {
+  flex: 1 1 13rem;
+  min-width: 0;
+}
+
+.home-campaign__title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.home-steps {
+  flex: 2 1 20rem;
+  min-width: 0;
+}
+
+.home-steps__bars {
+  list-style: none;
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+}
+
+.home-step {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-2);
+  color: var(--ink-muted);
+}
+
+.home-step::before {
+  content: '';
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--line-strong);
+}
+
+.home-step--done::before { background: var(--accent); }
+.home-step--current::before { background: var(--ramp-1); }
+.home-step--yours::before { background: var(--status-warning); }
+
+.home-step__label {
+  font-size: var(--fs-sm);
+}
+
+/* The current step is said by the weight of its name too, never by the colour alone. */
+.home-step--current,
+.home-step--yours {
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+/* Read aloud everywhere; shown under the bars on a phone, where the names do not fit. */
+.home-steps__words {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── What the pages bring ── */
+
+.home-results {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-xl);
+  background: var(--hero-1);
+  color: var(--hero-ink);
+}
+
+.home-results__title {
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  letter-spacing: var(--ls-tight);
+}
+
+.home-results__link {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--hero-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.home-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.home-figure {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.home-figure__value {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-3xl);
+  font-weight: 700;
+  line-height: var(--lh-tight);
+  letter-spacing: var(--ls-title);
+}
+
+.home-figure__label,
+.home-results__note {
+  font-size: var(--fs-md);
+  color: var(--hero-ink-muted);
+}
+
+@media (max-width: 640px) {
+  .home { gap: var(--space-6); }
+  .home-headline__title { font-size: var(--fs-2xl); }
+
+  .home-row,
+  .home-todo-empty { padding: var(--space-4); }
+
+  /* A thumb reaches a full-width button; two columns would squeeze the sentence. */
+  .home-row__main,
+  .home-row__action,
+  .home-campaign__name,
+  .home-steps,
+  .home-campaign__state { flex: 1 1 100%; }
+
+  .home-row__action { justify-items: stretch; }
+  .home-row__button { width: 100%; justify-content: center; min-height: 2.75rem; }
+
+  .home-step__label { display: none; }
+
+  .home-steps__words {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    white-space: normal;
+    margin-top: var(--space-2);
+    font-size: var(--fs-sm);
+    color: var(--ink-muted);
+  }
+
+  .home-results { padding: var(--space-5) var(--space-4); }
+  .home-figure__value { font-size: var(--fs-2xl); }
+  .home-figure__label { font-size: var(--fs-sm); }
+}

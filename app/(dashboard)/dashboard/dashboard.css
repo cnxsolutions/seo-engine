@@ -2,8 +2,8 @@
    The dashboard and the Performances views — their own classes (L6b, UX-7)
    ─────────────────────────────────────────────────────────────────────────────
 
-   Read by the cross-site dashboard and by a site's Performances tab, which
-   renders the same ProductionTab and PerformanceTab. These rules were inline
+   Read by « Pages écrites » (dashboard/production) and by a site's Performances
+   tab, which render the same ProductionTab and PerformanceTab. These rules were inline
    styles; they render exactly as those did (pixel comparison before/after).
    ───────────────────────────────────────────────────────────────────────────── */
 
@@ -161,23 +161,11 @@
   max-width: 320px;
 }
 
-/* ── The cross-site page ── */
-
-.tab-intro__title.dashboard__section-title {
-  margin: var(--space-8) 0 var(--space-3);
-}
+/* ── « Pages écrites » ── */
 
 .dashboard__filters-placeholder {
   height: 44px;
   margin-bottom: var(--space-5);
-}
-
-.meta.truncate.dashboard__site-url {
-  max-width: 22rem;
-}
-
-.data-table td.dashboard__cell-end {
-  text-align: right;
 }
 
 /* ── Panel heading (ui-bits) ── */

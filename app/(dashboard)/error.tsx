@@ -31,7 +31,7 @@ export default function DashboardError({ error, reset }: { error: Error & { dige
       title="Cet écran n’a pas pu s’afficher"
       description={`Une erreur s’est produite en le préparant. Réessayer suffit souvent ; si elle revient, le journal du serveur en garde le détail${error.digest ? ` (référence ${error.digest})` : ''}.`}
       action={{ label: 'Réessayer', onClick: retry }}
-      secondaryAction={{ label: 'Tableau de bord', href: '/dashboard' }}
+      secondaryAction={{ label: 'Accueil', href: '/dashboard' }}
     />
   )
 }

@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { Competition } from '@/src/core/domain/keywords/planner'
-import { parisTime, PLANNER_PASSES, type ParisTime } from '@/src/core/domain/keywords/queue'
+import { parisTime, PLANNER_PASSES, type ParisTime, type QueuePlace } from '@/src/core/domain/keywords/queue'
 import type { SearchIntent } from '@/src/core/domain/keywords/score'
 import type { KeywordOrigin } from '@/src/core/domain/keywords/seeds'
 import type { CampaignKeywords, SearchProgress, StoredKeyword, StoredSubject, SubjectStatus } from './campaign-store'
@@ -94,15 +94,32 @@ const MOMENTS = [
   { until: 24 * 60, today: 'ce soir', tomorrow: 'demain soir', later: 'au soir' },
 ] as const
 
+const midnight = (day: string) => new Date(`${day}T00:00:00Z`)
+const daysUntil = (day: string, now: Date) => Math.round((midnight(day).getTime() - midnight(parisTime(now).day).getTime()) / DAY_MS)
+/** « vendredi 25 décembre » */
+export const longDay = (day: string) => midnight(day).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+
 /** « ce soir », « demain matin », « lundi 28 décembre au soir »: a forecast is no more precise than that. */
 export function whenLabel({ day, minutes }: ParisTime, now: Date): string {
   const moment = MOMENTS.find(({ until }) => minutes < until) ?? MOMENTS[2]
-  const date = new Date(`${day}T00:00:00Z`)
-  const days = Math.round((date.getTime() - new Date(`${parisTime(now).day}T00:00:00Z`).getTime()) / DAY_MS)
+  const days = daysUntil(day, now)
   if (days <= 0) return moment.today
   if (days === 1) return moment.tomorrow
-  return `${date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })} ${moment.later}`
+  return `${longDay(day)} ${moment.later}`
 }
+
+/** « aujourd’hui », « demain », « lundi 28 décembre ». */
+export function dayLabel(day: string, now: Date): string {
+  const days = daysUntil(day, now)
+  if (days <= 0) return 'aujourd’hui'
+  return days === 1 ? 'demain' : longDay(day)
+}
+
+/** « 9 h », « 21 h 20 ». */
+export const clockLabel = (minutes: number): string =>
+  `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${String(minutes % 60).padStart(2, '0')}` : ''}`
+
+export const rankLabel = ({ rank }: Pick<QueuePlace, 'rank'>): string => `${rank === 1 ? '1re' : `${rank}e`} dans la file`
 
 function waitingState({ total, waiting, retrying, failed, place, stopped }: SearchProgress, now: Date): ResearchState {
   if (stopped) {
@@ -115,7 +132,7 @@ function waitingState({ total, waiting, retrying, failed, place, stopped }: Sear
   }
   const answered = total - waiting - failed
   const title = place?.ready
-    ? `Sujets prévus ${whenLabel(place.ready, now)}, ${place.rank === 1 ? '1re' : `${place.rank}e`} dans la file`
+    ? `Sujets prévus ${whenLabel(place.ready, now)}, ${rankLabel(place)}`
     : 'Dernière recherche en cours dans Google Ads'
   const body = [
     answered === 0 ? 'Google Ads n’a encore répondu à aucune recherche.' : `Google Ads a répondu à ${answered} recherche${answered > 1 ? 's' : ''} sur ${total}.`,

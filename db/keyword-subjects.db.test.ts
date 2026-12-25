@@ -18,7 +18,7 @@ import {
   listDiscardedKeywords,
   mergeSubjects,
   readKeywordBoard,
-  readSiteKeywords,
+  readCampaignKeywords,
   retryFailedSearches,
   supabaseCampaignResearchStore as store,
   type StoredSubject,
@@ -65,7 +65,7 @@ async function subjectsOf(campaign: string): Promise<Record<string, StoredSubjec
 }
 
 /** The campaign's line in the site's « Mots-clés » tab. */
-const lineOf = async (campaign: string) => (await readSiteKeywords(MARTIN)).find((row) => row.id === campaign)
+const lineOf = async (campaign: string) => (await readCampaignKeywords(MARTIN)).find((row) => row.id === campaign)
 
 async function keptBy(campaign: string): Promise<string[]> {
   const { rows } = await db.query<{ keyword_normalized: string }>(

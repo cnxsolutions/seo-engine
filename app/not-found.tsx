@@ -13,7 +13,7 @@ export default function NotFound() {
         variant="no-results"
         title="Cette page n’existe pas"
         description="L’adresse ne correspond à aucun écran du moteur : le lien est peut-être incomplet, ou l’écran a été déplacé."
-        action={{ label: 'Ouvrir le tableau de bord', href: '/dashboard' }}
+        action={{ label: 'Ouvrir l’accueil', href: '/dashboard' }}
       />
     </main>
   )
