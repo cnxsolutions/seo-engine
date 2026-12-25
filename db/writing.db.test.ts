@@ -47,6 +47,7 @@ async function paused(): Promise<Scenario> {
   return s
 }
 
+/** Each case has its own words: a search belongs to one campaign of a site at most. */
 async function subject(campaign: string, words: string, score: number): Promise<string> {
   const keyword = `${words} ${STAMP}`
   const { rows: [row] } = await db.query<{ id: string }>(
@@ -135,7 +136,7 @@ describe('lancer l’écriture', () => {
 
   it('sans sujet choisi, rien ne change', async () => {
     const s = await paused()
-    await subject(s.campaign, 'pompe relevage', 90)
+    await subject(s.campaign, 'vanne arret', 90)
     expect(await launchWriting(s.campaign)).toEqual({ kind: 'no_subject' })
     expect(await calendar(s.campaign)).toHaveLength(6)
     expect(await stateOf(s.campaign)).toEqual({ is_active: false, current_cycle_id: s.plan })
@@ -145,7 +146,7 @@ describe('lancer l’écriture', () => {
 describe('pause et reprise', () => {
   it('reprendre avec des sujets choisis ne garde aucune page de l’ancien plan', async () => {
     const s = await paused()
-    const chosen = await subject(s.campaign, 'chaudiere murale', 80)
+    const chosen = await subject(s.campaign, 'radiateur bloque', 80)
     await decideSubjects(s.campaign, [chosen], 'validated')
 
     expect(await resumeCampaign(s.campaign)).toEqual({ kind: 'resumed', pages: 1 })
