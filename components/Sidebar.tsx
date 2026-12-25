@@ -5,34 +5,26 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import {
   ChevronRight,
-  Globe,
-  LayoutDashboard,
+  House,
   Menu,
-  MessageSquarePlus,
+  Plus,
   Radar,
   SlidersHorizontal,
   X,
   type LucideIcon,
 } from 'lucide-react'
 import { SHELL_TEXT } from '@/lib/console-labels'
-import { QUEUE_TEXT } from '@/lib/keyword-requests/operator-labels'
 import { LEADS_TEXT } from '@/lib/leads/labels'
 import { BrandLockup } from './BrandMark'
-import { SITE_TABS, activeSiteTab, siteIdFromPathname, siteTabHref } from './site-tabs'
+import { siteIdFromPathname } from './site-tabs'
 
 // ─── Navigation model ────────────────────────────────────────────────────────
 //
-// The rail used to carry a GLOBAL five-step path, then a group of cross-site
-// « Outils » (Calendrier, Générer, Publier, Analytics) that opened on every site
-// at once. The owner's rule (17/10/2026): everything about a site is done from
-// the site's own page — « pas de pages orphelines ailleurs ». So the rail now
-// says only WHERE to go:
-//
-//   · the cross-site overview and the list of sites;
-//   · « Vos sites », one entry per active site;
-//   · under the site being viewed, its tabs, indented — the same list as the
-//     tab bar of the site layout (components/site-tabs.ts), so the two cannot
-//     drift apart.
+// The rail says only WHERE to go (U2, docs/cadrage-ux.md § 2): the home page with
+// the count of what waits for the operator, prospecting, one entry per active
+// site, the settings. The tabs of a site are in its own page and nowhere else:
+// repeated here, they made nine links of the site being viewed, twice on the
+// screen. The clients' requests are lines of « À faire ».
 //
 // The old tool URLs still resolve: each is a site picker that redirects into a
 // site's tab (app/(dashboard)/SitePicker.tsx).
@@ -61,13 +53,12 @@ interface ToolLinkModel {
   label: string
 }
 
-const OVERVIEW: ToolLinkModel[] = [
-  { href: '/dashboard', icon: LayoutDashboard, label: 'Tableau de bord' },
-  { href: '/demandes', icon: MessageSquarePlus, label: 'Demandes' },
-  { href: '/sites', icon: Globe, label: 'Sites' },
-  { href: '/leads', icon: Radar, label: LEADS_TEXT.navLabel },
-  { href: '/parametres', icon: SlidersHorizontal, label: 'Paramètres' },
-]
+const HOME: ToolLinkModel = { href: '/dashboard', icon: House, label: 'Accueil' }
+const LEADS: ToolLinkModel = { href: '/leads', icon: Radar, label: LEADS_TEXT.navLabel }
+const SETTINGS: ToolLinkModel = { href: '/parametres', icon: SlidersHorizontal, label: 'Paramètres' }
+
+/** Sent by a screen that did something on the spot: the count is read again. */
+export const TODO_CHANGED = 'todo-changed'
 
 // ─── Site list ───────────────────────────────────────────────────────────────
 
@@ -111,28 +102,31 @@ function useSiteList(initial: SidebarSite[], pathname: string): SidebarSite[] {
 }
 
 /**
- * The requests waiting for CNX (KW-10), re-read like the sites: on every
- * navigation and on focus — an arbitration made on the queue lowers it at once.
- * A failed read keeps the last count rather than showing a zero.
+ * How many things wait for the operator, read like the sites: on every
+ * navigation, on focus, and when a screen says so. Nothing is shown before the
+ * first answer, and a failed read keeps the last count: a zero would claim there
+ * is nothing to do.
  */
-function useReviewCount(initial: number | null, pathname: string): number | null {
-  const [count, setCount] = useState(initial)
+function useTodoCount(pathname: string): number | null {
+  const [count, setCount] = useState<number | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
     const load = () => {
-      fetch('/api/demandes/compteur', { cache: 'no-store', signal: controller.signal })
+      fetch('/api/accueil/compteur', { cache: 'no-store', signal: controller.signal })
         .then((response) => (response.ok ? response.json() : null))
         .then((data) => {
-          if (data && typeof data.review === 'number') setCount(data.review)
+          if (data && typeof data.todo === 'number') setCount(data.todo)
         })
         .catch(() => undefined)
     }
     load()
     window.addEventListener('focus', load)
+    window.addEventListener(TODO_CHANGED, load)
     return () => {
       controller.abort()
       window.removeEventListener('focus', load)
+      window.removeEventListener(TODO_CHANGED, load)
     }
   }, [pathname])
 
@@ -210,28 +204,17 @@ function useDrawer(pathname: string, { toggleRef, closeRef, drawerRef }: DrawerR
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export function Sidebar({ sites: initialSites, environment, reviewCount: initialReviewCount }: {
-  sites: SidebarSite[]
-  environment: SidebarEnvironment
-  /** Requests waiting for CNX, read by the layout; null when the read failed. */
-  reviewCount: number | null
-}) {
+export function Sidebar({ sites: initialSites, environment }: { sites: SidebarSite[]; environment: SidebarEnvironment }) {
   const pathname = usePathname()
   const sites = useSiteList(initialSites, pathname)
-  const reviewCount = useReviewCount(initialReviewCount, pathname)
+  const todoCount = useTodoCount(pathname)
   const toggleRef = useRef<HTMLButtonElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const drawerRef = useRef<HTMLElement>(null)
   const { open: drawerOpen, openDrawer, closeDrawer } = useDrawer(pathname, { toggleRef, closeRef, drawerRef })
 
-  /**
-   * One row lights up at a time. « Sites » owns the list and the creation form;
-   * a site's own pages light up its entry and, below it, the tab being viewed.
-   */
-  const isActive = (href: string): boolean => {
-    if (href === '/sites') return pathname === '/sites' || pathname === '/sites/new'
-    return pathname === href || pathname.startsWith(`${href}/`)
-  }
+  /** One row lights up at a time; a site's own pages light up its entry. */
+  const isActive = (href: string): boolean => pathname === href || pathname.startsWith(`${href}/`)
 
   const currentSiteId = siteIdFromPathname(pathname)
   const activeSiteId = sites.find((site) => site.id === currentSiteId)?.id
@@ -254,11 +237,8 @@ export function Sidebar({ sites: initialSites, environment, reviewCount: initial
       <Link href="/dashboard" className="topbar__brand" aria-label={SHELL_TEXT.home}>
         <BrandLockup />
       </Link>
-      {reviewCount !== null && reviewCount > 0 && (
-        <Link href="/demandes" className="topbar__count nav-count">
-          {reviewCount}
-          <span className="sr-only"> {QUEUE_TEXT.railCount(reviewCount)}</span>
-        </Link>
+      {todoCount !== null && todoCount > 0 && (
+        <Link href="/dashboard" className="topbar__count nav-count" aria-label={SHELL_TEXT.todoCount(todoCount)}>{todoCount}</Link>
       )}
     </div>
 
@@ -277,17 +257,13 @@ export function Sidebar({ sites: initialSites, environment, reviewCount: initial
 
       <nav aria-label="Navigation principale" className="sidebar__nav">
         <div className="sidebar__spacer" />
-        {OVERVIEW.map((item) => (
-          <ToolLink key={item.href} {...item} active={isActive(item.href)} count={item.href === '/demandes' ? reviewCount : null} />
-        ))}
+        <ToolLink {...HOME} active={isActive(HOME.href)} count={todoCount} />
+        <ToolLink {...LEADS} active={isActive(LEADS.href)} />
 
-        <div className="nav-section-label" id="nav-sites-label">Vos sites</div>
-        {sites.length === 0 ? (
-          <Link href="/sites/new" className="nav-item nav-item--site">
-            <span className="nav-item__dot" aria-hidden="true" />
-            <span className="meta nav-item__label">Aucun site actif — en ajouter un</span>
-          </Link>
-        ) : (
+        <Link href="/sites" id="nav-sites-label" className="nav-section-label nav-section-label--link" aria-current={pathname === '/sites' ? 'page' : undefined}>
+          Vos sites
+        </Link>
+        {sites.length > 0 && (
           <ul className="nav-sites" aria-labelledby="nav-sites-label">
             {sites.map((site) => {
               const active = site.id === activeSiteId
@@ -297,18 +273,26 @@ export function Sidebar({ sites: initialSites, environment, reviewCount: initial
                     href={`/sites/${site.id}`}
                     className={`nav-item nav-item--site ${active ? 'active' : ''}`}
                     title={site.name}
+                    aria-current={active ? 'page' : undefined}
                   >
                     <span className="nav-item__dot" aria-hidden="true" />
                     <span className="truncate nav-item__label nav-item__label--shrink">{site.name}</span>
-                    {active && <ChevronRight size={14} className="nav-item__chevron nav-item__chevron--open" aria-hidden="true" />}
+                    {active && <ChevronRight size={14} className="nav-item__chevron" aria-hidden="true" />}
                   </Link>
-                  {active && <SiteSubTabs siteId={site.id} siteName={site.name} pathname={pathname} />}
                 </li>
               )
             })}
           </ul>
         )}
+        <Link href="/sites/new" className={`nav-item nav-item--site ${pathname === '/sites/new' ? 'active' : ''}`} aria-current={pathname === '/sites/new' ? 'page' : undefined}>
+          <Plus size={17} strokeWidth={1.8} aria-hidden="true" />
+          <span className="nav-item__label">Ajouter un site</span>
+        </Link>
       </nav>
+
+      <div className="sidebar__settings">
+        <ToolLink {...SETTINGS} active={isActive(SETTINGS.href)} />
+      </div>
 
       {/* Which deployment this tab is talking to. It replaces a hard-coded
           « Admin / Mode local » that read the same in production, where
@@ -329,45 +313,17 @@ export function Sidebar({ sites: initialSites, environment, reviewCount: initial
 
 // ─── Rows ────────────────────────────────────────────────────────────────────
 
-/**
- * The tabs of the site being viewed, indented under its entry. `aria-current`
- * sits on the TAB, not on the site entry: both would otherwise announce the
- * same page twice on the overview, and only the tab says which section it is.
- */
-function SiteSubTabs({ siteId, siteName, pathname }: { siteId: string; siteName: string; pathname: string }) {
-  const active = activeSiteTab(pathname, siteId)
-
-  return (
-    <ul className="nav-subtabs" aria-label={`Sections de ${siteName}`}>
-      {SITE_TABS.map((tab) => {
-        const current = tab.slug === active
-        return (
-          <li key={tab.slug || 'overview'}>
-            <Link
-              href={siteTabHref(siteId, tab.slug)}
-              className={`nav-subtab ${current ? 'nav-subtab--active' : ''}`}
-              aria-current={current ? 'page' : undefined}
-            >
-              {tab.label}
-            </Link>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
 function ToolLink({
   href, icon: Icon, label, active, count,
-}: ToolLinkModel & { active: boolean; count: number | null }) {
+}: ToolLinkModel & { active: boolean; count?: number | null }) {
   return (
     <Link href={href} className={`nav-item ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined}>
       <Icon size={17} strokeWidth={active ? 2.2 : 1.8} />
       <span className="nav-item__label">{label}</span>
-      {count !== null && count > 0 && (
-        <span className="nav-count" title={QUEUE_TEXT.railCount(count)}>
-          {count}
-          <span className="sr-only"> {QUEUE_TEXT.railCount(count)}</span>
+      {count != null && count > 0 && (
+        <span className="nav-count">
+          <span aria-hidden="true">{count}</span>
+          <span className="sr-only">{SHELL_TEXT.todoCount(count)}</span>
         </span>
       )}
       {active && <ChevronRight size={14} className="nav-item__chevron" />}

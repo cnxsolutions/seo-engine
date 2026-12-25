@@ -11,7 +11,8 @@ export const SHELL_TEXT = {
   openMenu: 'Ouvrir le menu',
   closeMenu: 'Fermer le menu',
   navigation: 'Navigation principale',
-  home: 'CNX SEO Engine — tableau de bord',
+  home: 'CNX SEO Engine — accueil',
+  todoCount: (count: number) => `${count} chose${count > 1 ? 's' : ''} à faire`,
 } as const
 
 export const SITE_HEADER_TEXT = {

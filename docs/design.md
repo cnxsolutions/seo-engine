@@ -290,9 +290,9 @@ Demandes                           [ À examiner 3 ] [ Toutes ] [ Site ▾ ]
 
 ### 9.6 Console opérateur — la coquille (L5)
 
-Rail blanc de 248 px : symbole CNX + « SEO Engine » en tête ; « Tableau de bord », « Demandes » (avec compteur),
-« Sites », « Prospection » ; puis la liste des sites et leurs onglets (`components/site-tabs.ts` reste la seule liste). En dessous
-de 1 024 px : barre haute + tiroir. L'en-tête d'un site devient un bandeau HÉROS compact : nom, adresse, période
+Rail blanc de 248 px : symbole CNX + « SEO Engine » en tête ; « Accueil » (avec le compteur des choses à faire),
+« Prospection » ; puis « Vos sites », un site par ligne, et « Ajouter un site » ; « Paramètres » en bas (U2). Les onglets
+d'un site ne vivent que dans sa page. En dessous de 1 024 px : barre haute + tiroir. L'en-tête d'un site devient un bandeau HÉROS compact : nom, adresse, période
 en cours tracée par le fil.
 
 ### 9.7 Prospection (docs/cadrage-leads.md)

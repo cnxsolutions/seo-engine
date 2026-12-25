@@ -1,12 +1,11 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Les onglets d'un site — la seule liste, lue par la barre d'onglets ET le rail
+// Les onglets d'un site — la seule liste, lue par la barre d'onglets du site
 //
 // Tout ce qui concerne un site vit sous /sites/<id> : calendrier, publication,
 // performances Google, réglages. Il n'y a plus d'écran « Calendrier » ou
 // « Analytics » à côté qui montrerait tous les sites à la fois et ferait choisir
 // le site une seconde fois. La barre d'onglets du site (components/SiteTabs.tsx)
-// et la sous-liste du rail (components/Sidebar.tsx) lisent CE tableau : deux
-// copies d'une même liste de neuf liens divergent au premier onglet ajouté.
+// lit CE tableau ; le rail (components/Sidebar.tsx) n'en répète rien.
 //
 // Module pur, sans React : la résolution « quel onglet pour ce chemin » est la
 // seule règle de navigation qui puisse se tromper en silence (un onglet éteint,
@@ -55,7 +54,7 @@ export function siteTabHref(siteId: string, slug: SiteTabSlug): string {
  * Le site dont le chemin relève, ou `null`.
  *
  * `/sites` (la liste) et `/sites/new` (la création) ne relèvent d'aucun site :
- * les confondre avec un identifiant allumerait une sous-liste d'onglets pour un
+ * les confondre avec un identifiant allumerait une entrée du rail pour un
  * site nommé « new ».
  */
 export function siteIdFromPathname(pathname: string): string | null {

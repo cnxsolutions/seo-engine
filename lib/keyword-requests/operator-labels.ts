@@ -103,5 +103,4 @@ export const QUEUE_TEXT = {
   } satisfies Record<DecisionProblem | 'no_campaign', string>,
   changed: 'Cette demande a changé entre-temps : la file est rechargée.',
   failed: 'L’action n’a pas abouti. Réessayez dans un instant.',
-  railCount: (count: number) => `${count} à examiner`,
 } as const

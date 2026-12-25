@@ -9,7 +9,7 @@
 import { Plus, Target } from 'lucide-react'
 import { Suspense } from 'react'
 import { EmptyState, Notice, StatusBadge, formatMetric } from '@/components/ui'
-import { readSiteKeywords, type CampaignKeywords } from '@/lib/keywords/campaign-store'
+import { readCampaignKeywords, type CampaignKeywords } from '@/lib/keywords/campaign-store'
 import { keywordStep } from '@/lib/keywords/labels'
 import { TabIntro } from '../TabIntro'
 import '@/app/(dashboard)/strategy/strategy.css'
@@ -33,7 +33,7 @@ export default async function SiteKeywordsTab({ params }: { params: Promise<{ id
 }
 
 async function Campaigns({ siteId }: { siteId: string }) {
-  const campaigns = await readSiteKeywords(siteId).catch((error: unknown) => {
+  const campaigns = await readCampaignKeywords(siteId).catch((error: unknown) => {
     console.error('[mots-cles] onglet du site :', error instanceof Error ? error.message : error)
     return null
   })

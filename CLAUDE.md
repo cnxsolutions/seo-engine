@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 591 tests (222 fichiers), tous verts
+npm test             # Vitest          — 2 618 tests (226 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -53,7 +53,7 @@ La base de developpement est un **Supabase local** (Docker Desktop doit tourner)
 ```bash
 npm run db:local:start   # API :54321 · Postgres :54322 · Studio :54323 · Mailpit :54324
 npm run db:local:reset   # baseline + migrations + demonstration (sites fictifs, campagnes inactives)
-npm run test:db          # tests d'integration *.db.test.ts (272) — rejoues en CI dans le job « base »
+npm run test:db          # tests d'integration *.db.test.ts (275) — rejoues en CI dans le job « base »
 ```
 
 `.env.local` pointe sur cette base ; il ne contient **aucun** acces a la
@@ -186,6 +186,13 @@ La DA est celle de CNX Solutions (site et films), detaillee dans `docs/design.md
   `components/ui-rules.test.ts` : la CI echoue au premier ecart. **Jamais de jargon interne** dans un texte
   visible (nom de table, « gate », « slot »).
 - Tout nouveau couple texte/fond se mesure (AA, 4,5:1) avant d'entrer dans les jetons.
+- **L'accueil (`/dashboard`) dit ce qui se passe et ce qu'il y a a faire** (U2).
+  Ses phrases, sa liste « A faire » et l'etape de chaque campagne viennent de
+  `lib/home/state.ts`, fonctions pures ; le compteur du menu compte la meme
+  liste. Un nouveau geste attendu de l'operateur s'ajoute la, nulle part
+  ailleurs. Une lecture en echec **leve** (`lib/home/read.ts`) : une base
+  illisible ne doit jamais s'afficher « Rien a faire ». Les chiffres de
+  production tous sites confondus vivent dans `/dashboard/production`.
 
 ---
 

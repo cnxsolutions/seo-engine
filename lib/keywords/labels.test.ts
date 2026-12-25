@@ -133,7 +133,7 @@ describe('keywordStep', () => {
       offerValidated: true,
       research: status ? { status, detail, summary: {}, subjects_count: null } : null,
       searches: progress(),
-      subjects: { proposed: 0, validated: 0, published: 0 },
+      subjects: { proposed: 0, validated: 0, planned: 0, published: 0 },
       ...campaign,
     }, NOW)
   }
@@ -156,15 +156,15 @@ describe('keywordStep', () => {
   })
 
   it('puts the subjects to decide first, even while a new research runs', () => {
-    const subjects = { proposed: 1, validated: 4, published: 0 }
+    const subjects = { proposed: 1, validated: 4, planned: 0, published: 0 }
     expect(step({ status: 'built', subjects })).toMatchObject({ yours: true, title: '1 sujet à décider', body: null })
     expect(step({ status: 'searching', searches: progress({ waiting: 3, place: { rank: 3, ready: TOMORROW_EVENING } }), subjects: { ...subjects, proposed: 12 } }))
       .toMatchObject({ yours: true, title: '12 sujets à décider', body: 'Sujets prévus demain soir, 3e dans la file' })
   })
 
   it('tells what is validated, and otherwise how to find more', () => {
-    expect(step({ status: 'built', subjects: { proposed: 0, validated: 2, published: 1 } })).toMatchObject({ yours: false, title: '2 sujets validés' })
+    expect(step({ status: 'built', subjects: { proposed: 0, validated: 2, planned: 0, published: 1 } })).toMatchObject({ yours: false, title: '2 sujets validés' })
     expect(step({ status: 'failed', detail: 'Google a demandé une vérification.' })).toMatchObject({ yours: true, body: 'Google a demandé une vérification.' })
-    expect(step({ status: 'built', subjects: { proposed: 0, validated: 0, published: 3 } })).toMatchObject({ yours: true, title: 'Aucun sujet en attente' })
+    expect(step({ status: 'built', subjects: { proposed: 0, validated: 0, planned: 0, published: 3 } })).toMatchObject({ yours: true, title: 'Aucun sujet en attente' })
   })
 })

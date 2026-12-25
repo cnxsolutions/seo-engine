@@ -46,7 +46,11 @@ export interface ResearchRun {
   /** On a search still waiting: the outcome of its first try. */
   outcome: PlannerOutcome | null
   detail: string | null
+  /** What Google Ads was asked. */
+  seeds: string[]
+  /** What it answered; nothing for a search without an answer. */
   keywords: string[]
+  finished_at: string | null
 }
 
 export interface StoredSubject {
@@ -200,7 +204,7 @@ export const supabaseCampaignResearchStore: CampaignResearchStore = {
     if (ids.length === 0) return []
     const { data, error } = await createServiceClient()
       .from('keyword_research_runs')
-      .select('id, status, outcome, detail, keywords')
+      .select('id, status, outcome, detail, seeds, keywords, finished_at')
       .in('id', [...ids])
     if (error) fail('passages illisibles', error.message)
     return (data ?? []) as ResearchRun[]
@@ -458,64 +462,98 @@ export async function retryFailedSearches(campaignId: string): Promise<number> {
   return data?.length ?? 0
 }
 
-/** Where a campaign stands in the choice of its subjects: a line of the site's « Mots-clés » tab. */
+/** Searches whose answers a list of subjects lacks, or will lack. */
+export interface LackingSearches {
+  /** `late`: answered since, after the list was made. */
+  state: 'unanswered' | 'late'
+  /** What was asked. */
+  seeds: string[]
+  run_ids: string[]
+}
+
+/** What only the operator can get back: a search still waiting will be in the list by itself, or say so once answered. */
+export function lackingSearches(
+  research: Pick<CampaignResearch, 'status' | 'run_ids' | 'built_at'> | null,
+  runs: readonly ResearchRun[]
+): LackingSearches | null {
+  if (research?.status !== 'searching' && research?.status !== 'built') return null
+  const own = runs.filter((run) => research.run_ids.includes(run.id))
+  const { built_at: builtAt } = research
+  const of = (state: LackingSearches['state'], lacking: readonly ResearchRun[]): LackingSearches | null =>
+    lacking.length > 0 ? { state, seeds: lacking.flatMap((run) => run.seeds), run_ids: lacking.map((run) => run.id) } : null
+
+  const unanswered = of('unanswered', own.filter((run) => run.status === 'failed'))
+  if (!builtAt || unanswered) return unanswered
+  if (own.some(isWaiting)) return null
+  return of('late', own.filter((run) => run.status === 'done' && run.finished_at !== null && Date.parse(run.finished_at) > Date.parse(builtAt)))
+}
+
+/** Where a campaign stands in the choice of its subjects: a line of the home page and of the site's « Mots-clés » tab. */
 export interface CampaignKeywords {
   id: string
   name: string
+  site: { id: string; name: string }
   active: boolean
   offerValidated: boolean
   research: Pick<CampaignResearch, 'status' | 'detail' | 'summary' | 'subjects_count'> | null
   searches: KeywordBoard['searches']
-  /** How many subjects each view of the campaign's screen holds. */
-  subjects: { proposed: number; validated: number; published: number }
+  lacking: LackingSearches | null
+  /** How many subjects each view of the campaign's screen holds; `planned` are the validated ones that have their page planned. */
+  subjects: { proposed: number; validated: number; planned: number; published: number }
 }
 
-/** The campaigns of a site, the newest first; their subjects are counted by the database. */
-export async function readSiteKeywords(siteId: string): Promise<CampaignKeywords[]> {
+/** The campaigns of a site, or of every site, the newest first; their subjects are counted by the database. */
+export async function readCampaignKeywords(siteId: string | null): Promise<CampaignKeywords[]> {
   type Count = Array<{ count: number }>
   type Row = {
     id: string
     name: string
     is_active: boolean
+    site: { id: string; name: string }
     offer: { validated_at: string | null } | null
-    researches: Array<Pick<CampaignResearch, 'id' | 'status' | 'detail' | 'summary' | 'subjects_count' | 'run_ids'>>
+    researches: Array<Pick<CampaignResearch, 'id' | 'status' | 'detail' | 'summary' | 'subjects_count' | 'run_ids' | 'built_at'>>
     proposed: Count
     validated: Count
+    planned: Count
     published: Count
   }
-  const { data, error } = await createServiceClient()
+  let query = createServiceClient()
     .from('campaigns')
     .select(
       `id, name, is_active,
+       site:sites!inner(id, name),
        offer:offer_profiles(validated_at),
-       researches:keyword_researches(id, status, detail, summary, subjects_count, run_ids),
-       proposed:keyword_subjects(count), validated:keyword_subjects(count), published:keyword_subjects(count)`
+       researches:keyword_researches(id, status, detail, summary, subjects_count, run_ids, built_at),
+       proposed:keyword_subjects(count), validated:keyword_subjects(count), planned:keyword_subjects(count), published:keyword_subjects(count)`
     )
-    .eq('site_id', siteId)
     .eq('proposed.status', 'proposed')
     .in('validated.status', ['validated', 'planned'])
+    .eq('planned.status', 'planned')
     .eq('published.status', 'published')
     .order('requested_at', { referencedTable: 'researches', ascending: false })
     .limit(1, { referencedTable: 'researches' })
     .order('created_at', { ascending: false })
-    .overrideTypes<Row[], { merge: false }>()
-  if (error) fail('campagnes du site illisibles', error.message)
+  if (siteId) query = query.eq('site_id', siteId)
+  const { data, error } = await query.overrideTypes<Row[], { merge: false }>()
+  if (error) fail('campagnes illisibles', error.message)
 
   const rows = data ?? []
-  const awaited = rows.flatMap(({ researches: [last] }) => (last?.status === 'searching' ? last.run_ids : []))
+  const searches = rows.flatMap(({ researches: [last] }) => (last?.status === 'searching' || last?.status === 'built' ? last.run_ids : []))
   const [runs, queue] = await Promise.all([
-    supabaseCampaignResearchStore.runsOf(awaited),
-    awaited.length > 0 ? readQueue(new Date()) : null,
+    supabaseCampaignResearchStore.runsOf([...new Set(searches)]),
+    rows.some(({ researches: [last] }) => last?.status === 'searching') ? readQueue(new Date()) : null,
   ])
   const counted = (rowsOf: Count) => rowsOf[0]?.count ?? 0
   return rows.map(({ researches: [last], ...row }) => ({
     id: row.id,
     name: row.name,
+    site: row.site,
     active: row.is_active,
     offerValidated: Boolean(row.offer?.validated_at),
     research: last ? { status: last.status, detail: last.detail, summary: last.summary, subjects_count: last.subjects_count } : null,
     searches: searchProgress(last ?? null, runs, queue),
-    subjects: { proposed: counted(row.proposed), validated: counted(row.validated), published: counted(row.published) },
+    lacking: lackingSearches(last ?? null, runs),
+    subjects: { proposed: counted(row.proposed), validated: counted(row.validated), planned: counted(row.planned), published: counted(row.published) },
   }))
 }
 

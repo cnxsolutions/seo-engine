@@ -2118,38 +2118,6 @@ textarea.input {
   font-size: var(--fs-sm);
 }
 
-/* ── Rail — the current site's tabs, indented under its entry ── */
-
-.nav-subtabs {
-  list-style: none;
-  margin: 2px 0 var(--space-2);
-  padding: 0 0 0 calc(var(--space-3) + 17px);
-}
-
-.nav-subtab {
-  display: block;
-  padding: 0.3125rem var(--space-3);
-  margin: 1px var(--space-3) 1px 0;
-  border-left: 1px solid var(--line);
-  color: var(--ink-secondary);
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  text-decoration: none;
-  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
-}
-
-.nav-subtab:hover {
-  color: var(--ink-primary);
-  background: var(--surface-hover);
-}
-
-/* The current tab: a rule and a weight, never the colour alone. */
-.nav-subtab--active {
-  color: var(--accent-text);
-  border-left: 2px solid var(--accent);
-  font-weight: 600;
-}
-
 @media (max-width: 560px) {
   .tab-intro__title { font-size: var(--fs-lg); }
   .strategy-plan { padding: var(--space-4); }
@@ -2158,7 +2126,7 @@ textarea.input {
 
 /* ─── Demandes clients : la file et l'arbitrage (L5a, KW-10, design.md § 9.5) ─── */
 
-/* Le compteur « à examiner » du rail : un nombre et son libellé, jamais la couleur seule. */
+/* Le compteur « à faire » du rail : un nombre et son libellé, jamais la couleur seule. */
 .nav-count {
   min-width: 1.375rem;
   padding: 0 var(--space-2);
@@ -2684,9 +2652,22 @@ textarea.input {
   opacity: 0.5;
 }
 
-.nav-item__chevron--open {
-  flex-shrink: 0;
-  transform: rotate(90deg);
+.sidebar__settings {
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}
+
+/* The section's name opens the list of every site: the inactive ones, the analyses, the removal. */
+.nav-section-label--link {
+  display: block;
+  color: var(--ink-muted);
+  text-decoration: none;
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.nav-section-label--link:hover,
+.nav-section-label--link[aria-current] {
+  color: var(--accent-text);
 }
 
 .sidebar-env__text {

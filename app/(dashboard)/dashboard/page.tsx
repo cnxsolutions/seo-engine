@@ -1,168 +1,220 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// The dashboard — the one cross-site screen
+// L'accueil — ce qui se passe, et ce qu'il y a à faire (U2, docs/cadrage-ux.md)
 //
-// Everything about ONE site now lives in its own section (/sites/<id>):
-// strategy, calendar, publication, Search Console, settings. The owner's rule
-// (17/10/2026): « Analytics doit être dans chaque site, pas dans une section à
-// part. » So this page no longer carries a Performance tab nor a site filter —
-// both measured « the site picked in a menu », which is exactly what the site's
-// own Performances tab now does without a menu.
+// En dix secondes : l'outil écrit-il, et sinon pourquoi ; ce qui attend un geste
+// de l'opérateur, un bouton par ligne ; où en est chaque campagne ; ce que les
+// pages rapportent. Les règles vivent dans lib/home/state.ts, fonctions pures :
+// cet écran ne fait que les montrer.
 //
-// What stays here is what is true ACROSS sites:
-//   · the sites themselves, each with its state and a way into its section;
-//   · what the engine manufactured on all of them (the Production figures,
-//     unchanged: our own rows, never a Google number);
-//   · whether writing from validated subjects does better than before (M6): the
-//     method changed for every site at once, so it is judged on all of them.
-//
-// Old links keep resolving: `?tab=performance` goes to the /analytics site
-// picker, `?site=<id>` to that site's Performances tab.
+// Ce que l'outil a fabriqué, tous sites confondus, a sa page (./production).
+// Les anciens liens mènent toujours quelque part (lib/home/old-links.ts).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { ChevronRight, LayoutDashboard } from 'lucide-react'
+import { Globe } from 'lucide-react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
-import {
-  getProductionMetrics,
-  listDashboardSites,
-  resolvePeriod,
-  type DashboardSite,
-} from '@/app/api/dashboard/metrics'
-import { EmptyState, PageHeader } from '@/components/ui'
-import { DashboardFilters } from './DashboardFilters'
-import { MethodReport, MethodReportLoading } from './MethodReport'
-import { ProductionTab } from './ProductionTab'
-import './dashboard.css'
+import { listDashboardSites } from '@/app/api/dashboard/metrics'
+import { EmptyState, Notice, StatusBadge, formatMetric } from '@/components/ui'
+import { oldHomeLink } from '@/lib/home/old-links'
+import { readHome } from '@/lib/home/read'
+import { CAMPAIGN_STEPS, campaignState, headline, inOrder, nextEvent, nextSearch, todoList, type CampaignState, type HomeCampaign, type HomeFacts, type Todo } from '@/lib/home/state'
+import { readMethodReport } from '@/lib/keywords/campaign-store'
+import { longDay } from '@/lib/keywords/labels'
+import { parisTime } from '@/src/core/domain/keywords/queue'
+import { TodoButton } from './TodoButton'
+import './home.css'
 
 export const dynamic = 'force-dynamic'
 
-type SearchParams = Record<string, string | string[] | undefined>
-
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const params = await searchParams
-  const days = resolvePeriod(single(params.days))
-  const requested = single(params.site)
-
-  // The two shapes of link the old dashboard handed out. `redirect()` throws,
-  // so both stay outside any try/catch.
-  if (single(params.tab) === 'performance') {
-    redirect(requested ? `/analytics?site=${encodeURIComponent(requested)}` : '/analytics')
-  }
-
-  const sites = await listDashboardSites()
-
-  // A known site in the query means « this site's figures »: they live in its
-  // own Performances tab now. An unknown id falls back to the overview rather
-  // than to an empty screen — a shared link must never dead-end.
-  if (requested && sites.some((site) => site.id === requested)) {
-    redirect(`/sites/${requested}/performances?vue=production&days=${days}`)
-  }
+export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const target = await oldHomeLink(await searchParams, async () => (await listDashboardSites()).map((site) => site.id))
+  if (target) redirect(target)
 
   return (
-    <div>
-      <PageHeader
-        icon={LayoutDashboard}
-        badge="Tableau de bord"
-        title="Tableau de bord"
-        subtitle="Tous les sites d’un coup d’œil, et ce que le moteur fabrique sur l’ensemble. Le détail d’un site — calendrier, publication, Search Console — se lit dans sa page."
-      />
-
-      {sites.length === 0 ? (
-        <EmptyState
-          variant="not-connected"
-          title="Aucun site connecté"
-          description="Le tableau de bord mesure des sites. Connectez-en un pour que la production et les statistiques Search Console aient quelque chose à raconter."
-          action={{ label: 'Connecter un site', href: '/sites/new' }}
-        />
-      ) : (
-        <>
-          <SitesOverview sites={sites} />
-
-          <h2 className="tab-intro__title dashboard__section-title">
-            Production — tous les sites
-          </h2>
-
-          <Suspense fallback={<div className="dashboard__filters-placeholder" />}>
-            <DashboardFilters days={days} />
-          </Suspense>
-
-          <ProductionTab metrics={await getProductionMetrics(null, days)} scopeLabel={`tous les sites (${sites.length})`} />
-
-          <div className="dashboard-grid dashboard-grid--spaced">
-            <Suspense fallback={<MethodReportLoading />}>
-              <MethodReport />
-            </Suspense>
-          </div>
-        </>
-      )}
+    <div className="home">
+      <Suspense fallback={<Loading label="Lecture de vos campagnes…" />}>
+        <Today />
+      </Suspense>
+      <Suspense fallback={<Loading label="Lecture des résultats…" />}>
+        <Results />
+      </Suspense>
     </div>
   )
 }
 
-/**
- * One row per site: its state in words, and the way into its section. The
- * Search Console column says which of three facts holds — never a blank cell
- * that could pass for « nothing to measure ».
- */
-function SitesOverview({ sites }: { sites: DashboardSite[] }) {
-  // Active sites first: a deactivated site stays listed — the scheduler ignores
-  // it, the operator should not forget it exists — but below the ones at work.
-  const ordered = [...sites.filter((site) => site.isActive), ...sites.filter((site) => !site.isActive)]
+const Loading = ({ label }: { label: string }) => <p className="meta" role="status">{label}</p>
 
+async function Today() {
+  const facts = await readHome().catch((error: unknown): HomeFacts | null => {
+    console.error('[accueil] lecture impossible :', error instanceof Error ? error.message : error)
+    return null
+  })
+  if (!facts) {
+    return (
+      <>
+        <h1 className="sr-only">Accueil</h1>
+        <EmptyState
+          variant="error"
+          title="Accueil illisible"
+          description="Vos campagnes n’ont pas pu être lues : impossible de dire ce qui se passe, ni ce qu’il y a à faire. Réessayez dans un instant."
+          action={{ label: 'Réessayer', href: '/dashboard' }}
+        />
+      </>
+    )
+  }
+  if (facts.sites.length === 0) {
+    return (
+      <>
+        <h1 className="sr-only">Accueil</h1>
+        <EmptyState
+          icon={Globe}
+          title="Aucun site actif"
+          description="Tout part d’un site : ses campagnes, ses pages et ses résultats se liront ici."
+          action={{ label: 'Ajouter un site', href: '/sites/new' }}
+          secondaryAction={{ label: 'Voir tous les sites', href: '/sites' }}
+        />
+      </>
+    )
+  }
+
+  const now = new Date()
+  const { title, body } = headline(facts.campaigns, now)
   return (
-    <section className="panel" aria-labelledby="dashboard-sites">
-      <div className="panel__header">
-        <h2 id="dashboard-sites" className="card-title">Vos sites</h2>
-        <Link href="/sites" className="btn-link">Gérer les sites</Link>
-      </div>
-      <div className="panel__body--flush scroll-x">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th scope="col">Site</th>
-              <th scope="col">Connecteur</th>
-              <th scope="col">Planificateur</th>
-              <th scope="col">Search Console</th>
-              <th scope="col"><span className="sr-only">Ouvrir</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {ordered.map((site) => (
-              <tr key={site.id}>
-                <th scope="row">
-                  <Link href={`/sites/${site.id}`} className="cell-strong">{site.name}</Link>
-                  <div className="meta truncate dashboard__site-url">{site.url}</div>
-                </th>
-                <td><span className="chip">{site.type === 'nextjs' ? 'Next.js' : 'WordPress'}</span></td>
-                <td>
-                  {site.isActive
-                    ? <span className="badge badge-success">Actif</span>
-                    : <span className="badge badge-muted">Désactivé</span>}
-                </td>
-                <td>
-                  {!site.googleConnected ? (
-                    <span className="badge badge-warning">Google non connecté</span>
-                  ) : !site.gscProperty ? (
-                    <span className="badge badge-warning">Propriété à choisir</span>
-                  ) : (
-                    <Link href={`/sites/${site.id}/performances`} className="btn-link">Reliée — voir les performances</Link>
-                  )}
-                </td>
-                <td className="dashboard__cell-end">
-                  <Link href={`/sites/${site.id}`} className="btn-ghost btn-sm" aria-label={`Ouvrir ${site.name}`}>
-                    Ouvrir <ChevronRight size={14} aria-hidden="true" />
-                  </Link>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <>
+      <header className="home-headline">
+        <p className="home-headline__day">{longDay(parisTime(now).day)}</p>
+        <h1 className="home-headline__title">{title}</h1>
+        <p className="home-headline__body">{body}</p>
+      </header>
+      <Todos todos={todoList(facts)} next={nextEvent(facts.campaigns, now)} />
+      <Campaigns campaigns={facts.campaigns} now={now} />
+    </>
+  )
+}
+
+// ─── À faire ─────────────────────────────────────────────────────────────────
+
+function Todos({ todos, next }: { todos: readonly Todo[]; next: string | null }) {
+  return (
+    <section className="home-section" aria-labelledby="home-todo">
+      <h2 id="home-todo" className="home-section__title">À faire</h2>
+      {todos.length === 0 ? (
+        <div className="panel home-todo-empty">
+          <p className="home-row__title">Rien à faire pour l’instant</p>
+          {next && <p className="home-row__text">{next}</p>}
+        </div>
+      ) : (
+        <ul className="panel home-list">
+          {todos.map(({ id, title, body, action }, index) => (
+            <li key={id} className="home-row">
+              <div className="home-row__main">
+                <h3 className="home-row__title">{title}</h3>
+                <p className="home-row__text">{body}</p>
+              </div>
+              <TodoButton action={action} about={title} primary={index === 0} />
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }
 
-function single(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value
+// ─── Où en sont les campagnes ────────────────────────────────────────────────
+
+function Campaigns({ campaigns, now }: { campaigns: readonly HomeCampaign[]; now: Date }) {
+  const search = nextSearch(campaigns, now)
+  return (
+    <section className="home-section" aria-labelledby="home-campaigns">
+      <div className="home-section__head">
+        <h2 id="home-campaigns" className="home-section__title">Où en sont vos campagnes</h2>
+        {search && <p className="home-section__aside">{search}</p>}
+      </div>
+      {campaigns.length === 0 ? (
+        <EmptyState
+          title="Aucune campagne"
+          description="Une campagne dit ce que vend l’entreprise, où, et à quel rythme écrire. La recherche de mots-clés part de là."
+          action={{ label: 'Créer une campagne', href: '/strategy/new' }}
+        />
+      ) : (
+        <ul className="panel home-list">
+          {inOrder(campaigns).map((campaign) => <CampaignRow key={campaign.id} campaign={campaign} state={campaignState(campaign, now)} />)}
+        </ul>
+      )}
+    </section>
+  )
 }
+
+function CampaignRow({ campaign: { id, name, site, active }, state }: { campaign: HomeCampaign; state: CampaignState }) {
+  return (
+    <li className="home-row home-campaign">
+      <div className="home-campaign__name">
+        <h3 className="home-row__title"><Link href={`/strategy/${id}/mots-cles`}>{name}</Link></h3>
+        <p className="home-row__text home-campaign__site">
+          <span>{site.name}</span>
+          <StatusBadge status={active ? 'active' : 'inactive'} label={active ? 'Active' : 'En pause'} />
+        </p>
+      </div>
+      <Steps state={state} />
+      <div className="home-campaign__state">
+        <p className="home-campaign__title">{state.title}</p>
+        {state.detail && <p className="home-row__text">{state.detail}</p>}
+      </div>
+    </li>
+  )
+}
+
+/** On a phone five labels do not fit: the bars stay, the current step is said in words. */
+function Steps({ state }: { state: CampaignState }) {
+  const current = CAMPAIGN_STEPS.findIndex(({ id }) => id === state.step)
+  return (
+    <div className="home-steps">
+      <ol className="home-steps__bars" aria-hidden="true">
+        {CAMPAIGN_STEPS.map(({ id, label }, index) => {
+          const tone = index < current ? 'done' : index > current ? 'later' : state.yours ? 'yours' : 'current'
+          return <li key={id} className={`home-step home-step--${tone}`}><span className="home-step__label">{label}</span></li>
+        })}
+      </ol>
+      <p className="home-steps__words">Étape {current + 1} sur {CAMPAIGN_STEPS.length} : {CAMPAIGN_STEPS[current].label.toLowerCase()}</p>
+    </div>
+  )
+}
+
+// ─── Ce que les pages rapportent ─────────────────────────────────────────────
+
+async function Results() {
+  const report = await readMethodReport().catch((error: unknown) => {
+    console.error('[accueil] résultats :', error instanceof Error ? error.message : error)
+    return null
+  })
+  if (!report) return <Notice tone="critical" title="Résultats illisibles" body="Les mesures n’ont pas pu être lues. Rechargez la page dans un instant." />
+
+  const total = (figure: 'published' | 'measured' | 'impressions' | 'clicks') => report.before[figure] + report.after[figure]
+  const [online, measured, impressions, clicks] = [total('published'), total('measured'), total('impressions'), total('clicks')]
+  return (
+    <section className="home-results" aria-labelledby="home-results">
+      <div className="home-section__head">
+        <h2 id="home-results" className="home-results__title">Ce que vos pages rapportent</h2>
+        <Link href="/dashboard/production" className="home-results__link">Voir le détail</Link>
+      </div>
+      <dl className="home-figures">
+        <Figure value={formatMetric(online)} label={`page${online > 1 ? 's' : ''} en ligne`} />
+        <Figure value={measured > 0 ? formatMetric(impressions) : '—'} label={`affichage${impressions > 1 ? 's' : ''} dans Google`} />
+        <Figure value={measured > 0 ? formatMetric(clicks) : '—'} label={`clic${clicks > 1 ? 's' : ''}`} />
+      </dl>
+      <p className="home-results__note">
+        {measured > 0
+          ? `Affichages et clics des 30 premiers jours ${measured > 1 ? `des ${formatMetric(measured)} pages en ligne` : 'de la seule page en ligne'} depuis au moins un mois.`
+          : 'Affichages et clics se comptent quand une page a 30 jours : aucune ne les a encore.'}
+      </p>
+    </section>
+  )
+}
+
+const Figure = ({ value, label }: { value: string; label: string }) => (
+  <div className="home-figure">
+    <dt className="home-figure__label">{label}</dt>
+    <dd className="home-figure__value">{value}</dd>
+  </div>
+)

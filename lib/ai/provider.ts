@@ -246,6 +246,9 @@ function recordOutage(outage: OpenAiOutage, key: string | null, now = Date.now()
   outageHolder[OUTAGE_KEY] = { outage, key, until: now + OUTAGE_MEMORY_MS, announced: false }
 }
 
+/** The outage seen in the last ten minutes, for the home page; null also means « not known ». */
+export const knownOpenAiOutage = async (): Promise<OpenAiOutage | null> => currentOutage(await openAiKey())
+
 /** For the tests: forget any outage seen. */
 export function forgetOpenAiOutage(): void {
   outageHolder[OUTAGE_KEY] = null
