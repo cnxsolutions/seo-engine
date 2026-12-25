@@ -345,9 +345,10 @@ reglages du planificateur Google Ads sont au § 8.6 de `docs/deploiement.md`.
   separees (`grouping.ts`), d'abord chaque recherche seule, gardee ou ecartee,
   par paquets de 60, puis le regroupement de celles qui restent. Il repond par
   le **texte** de la recherche, jamais par un numero : un petit modele se
-  decale dans ses numeros, et un texte inconnu s'ignore. Villes, fusions,
-  mot-cle principal, couverture et score sont du code pur, teste
-  (`subjects.ts`).
+  decale dans ses numeros, et un texte inconnu s'ignore. C'est **Claude Sonnet**
+  qui trie, pas le petit modele des taches de fond : aux memes questions, Haiku
+  4.5 gardait « Paiements » et « Tresorerie » (24/12). Villes, fusions, mot-cle
+  principal, couverture et score sont du code pur, teste (`subjects.ts`).
 - **Un volume inconnu n'est pas zero**, et les impressions Search Console sont
   un plancher : elles prouvent une demande, jamais son absence.
 - **Les decisions passent par les fonctions SQL** de la migration 044
