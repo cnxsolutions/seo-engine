@@ -27,6 +27,12 @@ export const loadSite = cache(async (id: string): Promise<SiteRow | null> => {
   return sites.find((candidate) => candidate.id === id) ?? null
 })
 
+/** Ce qui manque pour qu'une page parte sur le site ; null quand rien ne manque. */
+export function missingAccess(site: SiteRow): string | null {
+  if (site.type === 'nextjs') return site.github_repo ? null : 'Aucun dépôt GitHub n’est relié'
+  return site.has_credentials ? null : 'Les identifiants WordPress manquent'
+}
+
 export interface ConnectorMeta {
   label: string
   icon: LucideIcon

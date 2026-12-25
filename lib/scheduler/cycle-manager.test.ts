@@ -10,7 +10,6 @@ vi.mock('@/lib/analyzer/crawler', () => ({ crawlWebsite: vi.fn() }))
 vi.mock('@/lib/db', () => ({
   createCyclePlan: vi.fn(),
   getCampaignsWithExpiringCycles: vi.fn(),
-  getLatestCyclePlan: vi.fn(),
   updateCampaign: vi.fn(),
   updateCyclePlan: vi.fn(),
   upsertSitePages: vi.fn(),
@@ -26,13 +25,13 @@ const db = await import('@/lib/db')
 const { applyStartedPlan, releaseReplacedSlots } = await import('@/lib/keyword-requests/progress')
 const { campaignCanPlan, generateBriefPlan } = await import('@/lib/planning/brief-plan')
 const { installPlanSlots } = await import('./editorial')
-const { checkCycleCompletion, startCycle } = await import('./cycle-manager')
+const { checkCycleCompletion, clearPlan, startCycle } = await import('./cycle-manager')
 const { CAMPAIGN, briefItem } = await import('@/lib/planning/planning.fixture')
 
 const HOUR = 3_600_000
 const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString()
 
-const campaign = { ...CAMPAIGN, cycle_auto_renew: true, cycle_duration_days: 14, last_crawl_at: ago(2) }
+const campaign = { ...CAMPAIGN, is_active: true, cycle_auto_renew: true, cycle_duration_days: 14, last_crawl_at: ago(2) }
 const ended = (overrides: Record<string, unknown> = {}) =>
   ({ id: 'plan-1', campaign_id: campaign.id, cycle_number: 3, status: 'executing', campaign, ...overrides }) as never
 
@@ -47,7 +46,7 @@ beforeEach(() => {
   vi.mocked(db.getCampaignsWithExpiringCycles).mockResolvedValue([ended()])
   vi.mocked(db.createCyclePlan).mockImplementation(async (payload) => ({ id: 'plan-2', created_at: 'now', ...payload }) as CyclePlan)
   vi.mocked(campaignCanPlan).mockResolvedValue(true)
-  vi.mocked(generateBriefPlan).mockResolvedValue({ kind: 'planned', items: ITEMS, days: 7 })
+  vi.mocked(generateBriefPlan).mockResolvedValue({ kind: 'planned', items: ITEMS })
   vi.mocked(installPlanSlots).mockResolvedValue(new Set(['a', 'b']))
   vi.mocked(applyStartedPlan).mockResolvedValue({ written: 0, setAside: 0 })
   vi.mocked(releaseReplacedSlots).mockResolvedValue(0)
@@ -101,6 +100,13 @@ describe('un cycle qui finit', () => {
     expect(generateBriefPlan).not.toHaveBeenCalled()
   })
 
+  it('une campagne en pause ne prevoit rien de nouveau', async () => {
+    vi.mocked(db.getCampaignsWithExpiringCycles).mockResolvedValue([ended({ campaign: { ...campaign, is_active: false } })])
+    await checkCycleCompletion()
+    expect(campaignCanPlan).not.toHaveBeenCalled()
+    expect(db.updateCyclePlan).not.toHaveBeenCalled()
+  })
+
   it('une campagne en panne n empeche pas la suivante', async () => {
     vi.mocked(db.getCampaignsWithExpiringCycles).mockResolvedValue([ended(), ended()])
     vi.mocked(generateBriefPlan).mockRejectedValueOnce(new Error('panne'))
@@ -114,11 +120,18 @@ describe('un plan qui demarre', () => {
     vi.mocked(installPlanSlots).mockResolvedValue(new Set(['b']))
     const skipped = briefItem('adresse prise', { id: 'c', estimated_word_count: 0, action: { kind: 'skip', reasons: ['adresse prise'] } })
 
-    await startCycle(campaign, { id: 'plan-2', created_at: 'now' }, [...ITEMS, skipped])
+    const started = await startCycle(campaign, { id: 'plan-2', created_at: 'now' }, [...ITEMS, skipped])
 
     const kept = [ITEMS[1], skipped]
-    expect(db.updateCyclePlan).toHaveBeenLastCalledWith('plan-2', { plan_data: kept, total_pages: 2, total_estimated_words: 700 })
+    expect(db.updateCyclePlan).toHaveBeenCalledWith('plan-2', { plan_data: kept, total_pages: 2, total_estimated_words: 700 })
     expect(applyStartedPlan).toHaveBeenCalledWith(expect.objectContaining({ planId: 'plan-2', items: kept }))
+    expect(started).toEqual(kept)
+  })
+
+  it('celui qu il remplace est clos, une fois ses creneaux partis', async () => {
+    await startCycle(campaign, { id: 'plan-2', created_at: 'now' }, ITEMS)
+    expect(db.updateCyclePlan).toHaveBeenLastCalledWith('plan-1', { status: 'completed' })
+    expect(vi.mocked(db.updateCyclePlan).mock.invocationCallOrder.at(-1)).toBeGreaterThan(vi.mocked(installPlanSlots).mock.invocationCallOrder[0])
   })
 
   it('les demandes du client ne l arretent jamais', async () => {
@@ -126,5 +139,21 @@ describe('un plan qui demarre', () => {
     vi.mocked(applyStartedPlan).mockRejectedValue(new Error('base occupee'))
     await startCycle(campaign, { id: 'plan-2', created_at: 'now' }, ITEMS)
     expect(db.updateCampaign).toHaveBeenCalledWith(campaign.id, { current_cycle_id: 'plan-2' })
+  })
+})
+
+describe('un plan qu on retire', () => {
+  it('ses pages non ecrites partent, ses demandes retournent a la file, puis il est annule', async () => {
+    await clearPlan(campaign)
+    expect(releaseReplacedSlots).toHaveBeenCalledWith(campaign.id)
+    expect(installPlanSlots).toHaveBeenCalledWith(campaign.id, [])
+    expect(db.updateCampaign).toHaveBeenCalledWith(campaign.id, { current_cycle_id: null })
+    expect(db.updateCyclePlan).toHaveBeenCalledWith('plan-1', { status: 'cancelled' })
+  })
+
+  it('une campagne sans plan n a que ses creneaux a rendre', async () => {
+    await clearPlan({ id: campaign.id, current_cycle_id: null })
+    expect(installPlanSlots).toHaveBeenCalledWith(campaign.id, [])
+    expect(db.updateCyclePlan).not.toHaveBeenCalled()
   })
 })

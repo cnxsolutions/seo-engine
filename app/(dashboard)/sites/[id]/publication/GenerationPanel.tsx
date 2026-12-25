@@ -469,7 +469,7 @@ function RefusalActions({ generation: g, onChanged }: { generation: FeedGenerati
       <div className="inset refusal-actions">
         <p className="meta">
           Le moteur ne supprime, ne fusionne, ne redirige ni ne met à jour aucune page existante. Pour écrire une
-          autre page, choisissez un autre sujet dans « Mots-clés », depuis la stratégie du site.
+          autre page, choisissez un autre sujet dans l’onglet « Sujets ».
         </p>
       </div>
     )

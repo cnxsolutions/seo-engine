@@ -36,7 +36,7 @@ import { volumeLabel } from '@/lib/keywords/labels'
 import { buildOfferPlannerBlock } from '@/lib/offer/prompt-block'
 import { getValidatedOffer } from '@/lib/offer/repository'
 import { boundTargetLength } from '@/lib/pipeline/word-count'
-import { calendarDays } from '@/lib/scheduler/editorial'
+import { writingDays } from '@/lib/scheduler/editorial'
 import { resolveFreeSlug, type SlugResolution } from '@/lib/seo/slug'
 import { NEW_PAGE_TYPE, type Campaign, type PlanItemBrief, type SlugResolutionDto } from '@/lib/types'
 import { blindInventory, normalizeInventoryPath, servesItsOwnUrl, type SiteInventory } from '@/src/core/domain/existing/inventory'
@@ -231,17 +231,14 @@ export function planPages(input: {
 // ─── A whole cycle ───────────────────────────────────────────────────────────
 
 export type BriefPlan =
-  /** `days`: how many the calendar had. More days than pages: the queue ran out. */
-  | { kind: 'planned'; items: PlanItemBrief[]; days: number }
+  | { kind: 'planned'; items: PlanItemBrief[] }
   /** No publishing day in the cycle: manual frequency, or a cycle too short. */
   | { kind: 'no_day' }
   /** Nothing validated is left, and no client request waits (PLAN-4). */
   | { kind: 'no_subject' }
 
-export async function generateBriefPlan({ campaign, cycleDays }: { campaign: Campaign; cycleDays: number }): Promise<BriefPlan> {
-  const tomorrow = new Date()
-  tomorrow.setDate(tomorrow.getDate() + 1)
-  const days = calendarDays(campaign, tomorrow, cycleDays)
+export async function generateBriefPlan(campaign: Campaign): Promise<BriefPlan> {
+  const days = writingDays(campaign, new Date())
   if (days.length === 0) return { kind: 'no_day' }
 
   const { queue, requests } = await readQueue(campaign.id)
@@ -256,7 +253,7 @@ export async function generateBriefPlan({ campaign, cycleDays }: { campaign: Cam
     `[plan] ${plan.pages.length} page(s) pour ${days.length} jour(s) : ` +
       `${plan.pages.filter((page) => page.requestId).length} demande(s) du client, ${plan.coveredSubjects.length} sujet(s) déjà couvert(s)`
   )
-  return { kind: 'planned', items: await writePlanBriefs(knowledge, plan.pages), days: days.length }
+  return { kind: 'planned', items: await writePlanBriefs(knowledge, plan.pages) }
 }
 
 interface CampaignQueue {

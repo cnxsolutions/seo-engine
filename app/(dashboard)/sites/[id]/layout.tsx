@@ -23,7 +23,7 @@ import { SiteHero } from '@/components/SiteHero'
 import { SiteTabs } from '@/components/SiteTabs'
 import { SITE_HEADER_TEXT } from '@/lib/console-labels'
 import { readSitePeriod } from '@/lib/period'
-import { connectorOf, loadSite } from './site-data'
+import { connectorOf, loadSite, missingAccess } from './site-data'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,8 +39,9 @@ export default async function SiteLayout({
   if (!site) notFound()
 
   const connector = connectorOf(site.type)
-  // The band's thread: the cycle in progress. A failed read draws no thread rather than a wrong one.
-  const period = await readSitePeriod(site.id).catch(() => null)
+  const unpublishable = missingAccess(site)
+  // The band's thread: the calendar in progress. A failed read draws no thread rather than a wrong one.
+  const period = await readSitePeriod(site.id, { activeOnly: true }).catch(() => null)
 
   return (
     <div className="site-shell">
@@ -62,14 +63,24 @@ export default async function SiteLayout({
         <SiteTabs siteId={site.id} />
       </SiteHero>
 
-      {/* Sur chaque onglet, pas seulement la vue d'ensemble : c'est depuis le
-          calendrier ou la publication qu'on se demande pourquoi rien ne part. */}
+      {/* Sur chaque onglet : c'est depuis le calendrier ou la publication qu'on
+          se demande pourquoi rien ne part. */}
       {!site.is_active && (
         <p className="hub-warning" role="status">
           <TriangleAlert size={14} className="notice__icon" aria-hidden="true" />
           <span>
             Site désactivé : le planificateur l’ignore, rien n’y sera généré ni publié.{' '}
             <Link href={`/sites/${site.id}/reglages`} className="btn-link">Le réactiver dans les réglages</Link>
+          </span>
+        </p>
+      )}
+
+      {unpublishable && (
+        <p className="hub-warning" role="status">
+          <TriangleAlert size={14} className="notice__icon" aria-hidden="true" />
+          <span>
+            {unpublishable} : les pages s’écrivent, mais aucune ne peut être publiée.{' '}
+            <Link href={`/sites/${site.id}/reglages`} className="btn-link">Compléter les réglages</Link>
           </span>
         </p>
       )}

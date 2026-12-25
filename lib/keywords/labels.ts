@@ -1,27 +1,13 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// How the « Mots-clés » screen words a subject (M4, MOT-8)
+// How a subject and its research are worded, wherever they show (M4, MOT-8)
 // SEO Engine - Pure.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { Competition } from '@/src/core/domain/keywords/planner'
 import { parisTime, PLANNER_PASSES, type ParisTime, type QueuePlace } from '@/src/core/domain/keywords/queue'
-import type { SearchIntent } from '@/src/core/domain/keywords/score'
+import { UNKNOWN_VOLUME_REASON, type SearchIntent } from '@/src/core/domain/keywords/score'
 import type { KeywordOrigin } from '@/src/core/domain/keywords/seeds'
-import type { CampaignKeywords, SearchProgress, StoredKeyword, StoredSubject, SubjectStatus } from './campaign-store'
-
-export const INTENT_LABELS: Readonly<Record<SearchIntent, string>> = {
-  transactional: 'Veut acheter ou faire faire',
-  local: 'Cherche dans une ville',
-  commercial: 'Compare avant d’acheter',
-  informational: 'Se renseigne',
-}
-
-const COMPETITION_LABELS: Readonly<Record<Competition, string | null>> = {
-  low: 'peu d’annonceurs',
-  medium: 'annonceurs moyennement nombreux',
-  high: 'beaucoup d’annonceurs',
-  unknown: null,
-}
+import type { CampaignKeywords, SearchProgress, StoredKeyword, StoredSubject } from './campaign-store'
 
 export const ORIGIN_LABELS: Readonly<Record<KeywordOrigin, string>> = {
   request: 'demandé par le client',
@@ -42,25 +28,36 @@ export function volumeLabel({ volume_low: low, volume_high: high, volume_source:
   return `${range} recherches par mois en France (Google Ads)`
 }
 
-/** The facts of a subject on one line: how much it is searched, what for, who pays for it. */
-export function subjectFacts(subject: StoredSubject): string {
-  return [volumeLabel(subject), INTENT_LABELS[subject.intent].toLowerCase(), subject.competition && COMPETITION_LABELS[subject.competition]]
-    .filter(Boolean)
-    .join(' · ')
+/** Who types it, and what a page may expect from them. */
+const INTENT_SENTENCES: Readonly<Record<SearchIntent, string>> = {
+  transactional: 'Ces personnes veulent acheter ou faire faire.',
+  local: 'Ces personnes cherchent dans une ville précise.',
+  commercial: 'Ces personnes comparent avant d’acheter.',
+  informational: 'Ces personnes se renseignent : peu deviennent clientes tout de suite.',
 }
 
-export type SubjectView = 'proposed' | 'validated' | 'published' | 'covered' | 'discarded'
-
-const VIEW_OF: Readonly<Record<SubjectStatus, SubjectView>> = {
-  proposed: 'proposed',
-  validated: 'validated',
-  planned: 'validated',
-  published: 'published',
-  covered: 'covered',
-  discarded: 'discarded',
+/** Why a page on this search is worth writing, or not: the intent, then what moved its place in the list. */
+export function whyLabel({ intent, score_parts: { reasons = [] } }: Pick<StoredSubject, 'intent' | 'score_parts'>): string {
+  return [INTENT_SENTENCES[intent], ...reasons.filter((reason) => reason !== UNKNOWN_VOLUME_REASON)].join(' ')
 }
 
-export const viewOf = (subject: Pick<StoredSubject, 'status'>): SubjectView => VIEW_OF[subject.status]
+const COMPETITION_LABELS: Readonly<Record<Competition, string | null>> = {
+  low: 'peu d’annonceurs dans Google',
+  medium: 'quelques annonceurs dans Google',
+  high: 'beaucoup d’annonceurs dans Google',
+  unknown: null,
+}
+
+/** The figure that orders the list, and who pays for this search. */
+export const noteLabel = ({ score, competition }: Pick<StoredSubject, 'score' | 'competition'>): string =>
+  [`Note ${score}`, competition && COMPETITION_LABELS[competition]].filter(Boolean).join(', ')
+
+/** How much it is searched, as a figure and what it counts. */
+export function volumeFigure({ volume_low: low, volume_high: high, volume_source: source }: Pick<StoredKeyword, 'volume_low' | 'volume_high' | 'volume_source'>): { value: string; unit: string } {
+  if (low === null || high === null) return { value: 'Inconnu', unit: 'Google ne donne pas de volume' }
+  if (source === 'search_console') return { value: `Au moins ${number.format(low)}`, unit: 'par mois, vu sur votre site' }
+  return { value: low === high ? number.format(low) : `${number.format(low)} à ${number.format(high)}`, unit: 'recherches par mois en France' }
+}
 
 /** A subject at the plan, published or covered by a page is no longer the operator's to decide (R4). */
 export const isDecidable = (subject: Pick<StoredSubject, 'status'>): boolean =>
@@ -115,6 +112,14 @@ export function dayLabel(day: string, now: Date): string {
   return days === 1 ? 'demain' : longDay(day)
 }
 
+/** « aujourd’hui », « hier », « le 24 décembre ». */
+export function pastDayLabel(iso: string, now: Date): string {
+  const { day } = parisTime(new Date(iso))
+  const days = daysUntil(day, now)
+  if (days >= 0) return 'aujourd’hui'
+  return days === -1 ? 'hier' : `le ${midnight(day).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' })}`
+}
+
 /** « 9 h », « 21 h 20 ». */
 export const clockLabel = (minutes: number): string =>
   `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${String(minutes % 60).padStart(2, '0')}` : ''}`
@@ -143,16 +148,6 @@ function waitingState({ total, waiting, retrying, failed, place, stopped }: Sear
   return { tone: 'info', running: true, title, body: body.filter(Boolean).join(' ') }
 }
 
-/** The searches Google Ads never answered, while the others are still awaited; null when there is none. */
-export function unansweredSearches({ research, searches }: Pick<CampaignKeywords, 'research' | 'searches'>): { title: string; body: string } | null {
-  const { failed } = searches
-  if (research?.status !== 'searching' || failed === 0) return null
-  return {
-    title: failed > 1 ? `${failed} recherches sont restées sans réponse de Google Ads` : 'Une recherche est restée sans réponse de Google Ads',
-    body: `Sans ${failed > 1 ? 'elles' : 'elle'}, la liste des sujets peut être incomplète.`,
-  }
-}
-
 /** Where the research stands, in words; null before the first one. */
 export function researchState({ research, searches }: Pick<CampaignKeywords, 'research' | 'searches'>, now: Date): ResearchState | null {
   if (!research) return null
@@ -162,7 +157,7 @@ export function researchState({ research, searches }: Pick<CampaignKeywords, 're
         ? waitingState(searches, now)
         : { tone: 'info', running: true, title: 'Volumes lus, classement dans quelques minutes', body: null }
     case 'building':
-      return { tone: 'info', running: true, title: 'Classement des mots-clés en cours', body: 'Une minute environ. Vous pourrez ensuite valider et écarter à nouveau.' }
+      return { tone: 'info', running: true, title: 'Classement des mots-clés en cours', body: 'Une minute environ. Vous pourrez ensuite choisir à nouveau.' }
     case 'failed':
       return { tone: 'critical', running: false, title: 'La recherche n’a pas abouti', body: research.detail }
     case 'built': {
@@ -170,44 +165,9 @@ export function researchState({ research, searches }: Pick<CampaignKeywords, 're
       const counts = found === undefined || studied === undefined ? '' : `${number.format(found)} mots-clés trouvés, ${number.format(studied)} étudiés.`
       const subjects = research.subjects_count ?? 0
       if (subjects === 0) {
-        return { tone: 'info', running: false, title: 'Aucun sujet retenu', body: `${counts} L’onglet « Écartés » dit pourquoi.`.trim() }
+        return { tone: 'info', running: false, title: 'Aucun sujet retenu', body: `${counts} Les recherches écartées, plus bas, disent pourquoi.`.trim() }
       }
       return { tone: 'good', running: false, title: `${number.format(subjects)} sujet${subjects > 1 ? 's' : ''} trouvé${subjects > 1 ? 's' : ''}`, body: counts || null }
     }
   }
-}
-
-export interface KeywordStep {
-  title: string
-  body: string | null
-  action: { label: string; screen: 'offre' | 'mots-cles' }
-  /** The operator is awaited, not the research. */
-  yours: boolean
-}
-
-/** What a campaign waits for before it has something to write, in words: a line of the site's « Mots-clés » tab. */
-export function keywordStep(campaign: Pick<CampaignKeywords, 'offerValidated' | 'research' | 'searches' | 'subjects'>, now: Date): KeywordStep {
-  const { proposed, validated } = campaign.subjects
-  const state = researchState(campaign, now)
-  const unanswered = unansweredSearches(campaign)
-  const step = (title: string, body: string | null, label: string, yours = true): KeywordStep =>
-    ({ title, body, action: { label, screen: 'mots-cles' }, yours })
-
-  if (proposed > 0) {
-    return step(`${number.format(proposed)} sujet${proposed > 1 ? 's' : ''} à décider`, state?.running ? state.title : null, 'Choisir les sujets')
-  }
-  if (!campaign.offerValidated) {
-    return {
-      title: 'Fiche offre à valider',
-      body: 'Elle dit ce que vend l’entreprise. Sans elle, aucune recherche ne part.',
-      action: { label: 'Ouvrir la fiche offre', screen: 'offre' },
-      yours: true,
-    }
-  }
-  if (!state) return step('Aucune recherche lancée', 'Elle dit ce que les clients cherchent dans Google, et combien ils sont.', 'Lancer la recherche')
-  if (unanswered) return step(unanswered.title, `${unanswered.body} ${state.title}.`, 'Voir et relancer')
-  if (state.running) return step(state.title, state.tone === 'critical' ? state.body : 'Les sujets à choisir arriveront ici.', 'Suivre la recherche', state.tone === 'critical')
-  if (validated > 0) return step(`${number.format(validated)} sujet${validated > 1 ? 's' : ''} validé${validated > 1 ? 's' : ''}`, null, 'Voir les sujets', false)
-  if (state.tone === 'critical') return step(state.title, state.body, 'Relancer la recherche')
-  return step('Aucun sujet en attente', 'Relancez la recherche, ou reprenez un sujet écarté.', 'Ouvrir les mots-clés')
 }

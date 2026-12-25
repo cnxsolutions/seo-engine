@@ -16,7 +16,7 @@ import { emailFrame, escapeHtml, paragraph } from '@/lib/email/layout'
 import { createSmtpMailer, type Mailer } from '@/lib/email/mailer'
 import type { SmtpSettings } from '@/lib/email/config'
 import { getServiceAccountAccessToken, INDEXING_SCOPE } from '@/lib/google/indexing-api'
-import { readAccount } from '@/lib/serp/status'
+import { readAccount } from '@/lib/serp/account'
 import { checkSireneKey } from '@/src/adapters/leads/sirene'
 import type { RateLimitRule } from '@/src/core/domain/client-access/policy'
 import { parseServiceAccount, type SettingGroupId, type SettingValues } from '@/src/core/domain/settings/groups'
@@ -180,7 +180,7 @@ async function checkAnthropic(apiKey: string, deps: CheckDeps): Promise<CheckRes
 // ─── SerpApi, Google ─────────────────────────────────────────────────────────
 
 async function checkSerpApi(apiKey: string): Promise<CheckResult> {
-  const { account, accountError } = await readAccount(apiKey, { fresh: true })
+  const { account, accountError } = await readAccount(apiKey)
   if (accountError || !account) return { ok: false, message: accountError ?? 'SerpApi n’a rien répondu.' }
   const plan = account.plan ? ` (offre ${account.plan})` : ''
   if (account.searchesLeft === 0) return { ok: false, message: `Clé valide, mais le quota de recherches est épuisé${plan}.` }

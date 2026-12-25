@@ -270,7 +270,7 @@ export function Sidebar({ sites: initialSites, environment }: { sites: SidebarSi
               return (
                 <li key={site.id}>
                   <Link
-                    href={`/sites/${site.id}`}
+                    href={`/sites/${site.id}/sujets`}
                     className={`nav-item nav-item--site ${active ? 'active' : ''}`}
                     title={site.name}
                     aria-current={active ? 'page' : undefined}

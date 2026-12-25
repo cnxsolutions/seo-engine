@@ -172,7 +172,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
       values.publish_status = payload.publish_status
     }
 
-    for (const field of ['auto_publish', 'is_active', 'cycle_auto_renew', 'enable_external_links'] as const) {
+    for (const field of ['auto_publish', 'cycle_auto_renew', 'enable_external_links'] as const) {
       if (!has(field)) continue
       if (typeof payload[field] !== 'boolean') return invalid(field, 'booléen attendu')
       values[field] = payload[field]

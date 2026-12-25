@@ -129,10 +129,10 @@ export function PerformanceTab({
             )}
           </div>
 
-          {/* On a site, the cycle is planned from its own Stratégie tab; the
+          {/* On a site, what is written is chosen in its « Sujets » tab; the
               creation form only when no single site is in scope. */}
-          <Link href={siteId ? `/sites/${siteId}/strategie` : '/strategy/new'} className="btn-primary performance__cta">
-            Planifier un cycle
+          <Link href={siteId ? `/sites/${siteId}/sujets` : '/strategy/new'} className="btn-primary performance__cta">
+            {siteId ? 'Choisir les sujets' : 'Créer une campagne'}
           </Link>
         </div>
       </section>

@@ -27,9 +27,10 @@ function fail(action: string, message: string): never {
   throw new Error(`[periode] ${action} : ${message}`)
 }
 
-async function campaignIdsOf(siteId: string): Promise<string[]> {
-  const { data, error } = await createServiceClient()
-    .from('campaigns').select('id').eq('site_id', siteId).limit(CAMPAIGNS_PER_SITE_MAX)
+async function campaignIdsOf(siteId: string, activeOnly: boolean): Promise<string[]> {
+  let query = createServiceClient().from('campaigns').select('id').eq('site_id', siteId)
+  if (activeOnly) query = query.eq('is_active', true)
+  const { data, error } = await query.limit(CAMPAIGNS_PER_SITE_MAX)
   if (error) fail('campagnes du site', error.message)
   return (data ?? []).map((row) => row.id as string)
 }
@@ -41,9 +42,15 @@ async function campaignIdsOf(siteId: string): Promise<string[]> {
  *
  * Takes a site id: the client's door (readPeriod) resolves it from the
  * session's ClientSiteDto, the console's from its own gate.
+ *
+ * `activeOnly`: a paused campaign writes nothing, and resuming it removes what
+ * it had planned (U3). The console leaves its pages out, as « Sujets » does.
  */
-export async function readSitePeriod(siteId: string, today: string = parisDay(new Date())): Promise<PeriodSummary | null> {
-  const campaignIds = await campaignIdsOf(siteId)
+export async function readSitePeriod(
+  siteId: string,
+  { today = parisDay(new Date()), activeOnly = false }: { today?: string; activeOnly?: boolean } = {},
+): Promise<PeriodSummary | null> {
+  const campaignIds = await campaignIdsOf(siteId, activeOnly)
   if (campaignIds.length === 0) return null
 
   const supabase = createServiceClient()

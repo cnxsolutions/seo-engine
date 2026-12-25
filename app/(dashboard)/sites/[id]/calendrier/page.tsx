@@ -1,7 +1,7 @@
 // L'onglet « Calendrier » d'un site : la coquille serveur, le calendrier
 // lui-même est un composant client (./CalendarView.tsx) qui reçoit le site.
 
-import { CalendarDays } from 'lucide-react'
+import { ListChecks } from 'lucide-react'
 import Link from 'next/link'
 import { TabIntro } from '../TabIntro'
 import { CalendarView } from './CalendarView'
@@ -15,8 +15,8 @@ export default async function SiteCalendarPage({ params }: { params: Promise<{ i
         title="Calendrier éditorial"
         subtitle="Ce que le moteur doit publier sur ce site, ce qu’il a publié, et ce qui a échoué."
         actions={
-          <Link href={`/sites/${id}/strategie`} className="btn-secondary btn-sm">
-            <CalendarDays size={14} aria-hidden="true" /> Planifier un cycle
+          <Link href={`/sites/${id}/sujets`} className="btn-secondary btn-sm">
+            <ListChecks size={14} aria-hidden="true" /> Choisir les sujets
           </Link>
         }
       />

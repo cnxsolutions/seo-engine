@@ -217,7 +217,7 @@ export interface Campaign {
   is_active: boolean
   last_run_at?: string
   cycle_duration_days?: number
-  current_cycle_id?: string
+  current_cycle_id?: string | null
   cycle_auto_renew?: boolean
   last_crawl_at?: string
   /**

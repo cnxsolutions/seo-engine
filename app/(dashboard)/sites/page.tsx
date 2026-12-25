@@ -259,12 +259,11 @@ function nextStep(site: SiteRow, facts: SiteFacts | null): NextStep | null {
     }
   }
 
-  // From here on the destination is the site's own tab for the step: it shows
-  // the campaign, the cycle and the slots of THIS site — the cross-site
-  // /strategy and /calendar screens are now mere site pickers.
+  // From here on the destination is the site's own tab for the step — the
+  // cross-site /strategy and /calendar screens are now mere site pickers.
   if (facts.campaigns === 0) {
     return {
-      label: 'Créer une stratégie',
+      label: 'Créer une campagne',
       href: `/strategy/new?site=${site.id}`,
       why: 'Une campagne fixe les mots-clés, les communes et le rythme de publication.',
     }
@@ -272,16 +271,16 @@ function nextStep(site: SiteRow, facts: SiteFacts | null): NextStep | null {
 
   if (facts.plannedSlots === 0) {
     return {
-      label: 'Planifier un cycle',
-      href: `/sites/${site.id}/strategie`,
-      why: 'Aucun créneau n’attend : ce site ne produira rien tant qu’un cycle n’est pas lancé.',
+      label: 'Choisir les sujets',
+      href: `/sites/${site.id}/sujets`,
+      why: 'Aucune page n’est prévue : rien ne s’écrira tant que des sujets ne sont pas choisis et l’écriture lancée.',
     }
   }
 
   return {
     label: 'Voir le calendrier',
     href: `/sites/${site.id}/calendrier`,
-    why: `${facts.plannedSlots} créneau${facts.plannedSlots > 1 ? 'x' : ''} en attente de génération.`,
+    why: `${facts.plannedSlots} page${facts.plannedSlots > 1 ? 's' : ''} prévue${facts.plannedSlots > 1 ? 's' : ''}.`,
   }
 }
 
@@ -351,9 +350,7 @@ function SiteCard({ site, facts }: { site: SiteRow; facts: SiteFacts | null }) {
         <div className="site-card__identity">
           <IconBox icon={connector.icon} color={connector.color} boxSize={32} size={16} />
           <div className="site-card__names">
-            {/* The title is the way into the site's own page — the five-step
-                path, scoped to this site, lives there and nowhere else. */}
-            <Link href={`/sites/${site.id}`} className="card-title truncate site-card__name">
+            <Link href={`/sites/${site.id}/sujets`} className="card-title truncate site-card__name">
               {site.name}
             </Link>
             <a

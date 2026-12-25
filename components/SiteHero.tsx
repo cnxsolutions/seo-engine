@@ -3,7 +3,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // The site's name once (the <h1> of every tab: TabIntro opens on an <h2>), its
-// address and connector, and its cycle in progress drawn by the thread — the
+// address and connector, and its calendar in progress drawn by the thread — the
 // one signature of the CNX films, one per screen (§ 6). The tab bar sits under
 // the band, on the page's light background.
 //
@@ -48,14 +48,14 @@ export function SiteHero({
         {period ? (
           <div className="site-hero__period">
             <p className="site-hero__period-head">
-              <span className="site-hero__period-label">{SITE_HEADER_TEXT.currentCycle}</span>
+              <span className="site-hero__period-label">{SITE_HEADER_TEXT.current}</span>
               <span>{SITE_HEADER_TEXT.span(formatDay(period.startDay), formatDay(period.endDay))}</span>
             </p>
             <PeriodThread progress={period.progress} label={SITE_HEADER_TEXT.elapsed(Math.round(period.progress * 100))} />
             <p className="site-hero__period-count">{SITE_HEADER_TEXT.pages(period.planned, period.published)}</p>
           </div>
         ) : (
-          <p className="site-hero__period-empty">{SITE_HEADER_TEXT.noCycle}</p>
+          <p className="site-hero__period-empty">{SITE_HEADER_TEXT.none}</p>
         )}
       </div>
       {children && <div className="site-hero__tabs">{children}</div>}

@@ -38,10 +38,11 @@ Le cycle complet, du site connecte a la page en ligne :
    puis remplir et valider sa fiche offre.
 3. **Chercher et choisir les sujets.** Le moteur demande au planificateur de
    mots-cles de Google ce que les gens cherchent, range les recherches en
-   sujets et leur donne un score ; l'operateur valide ceux qui meritent une page.
-4. **Derouler un calendrier editorial.** Chaque jour de publication prend le
-   meilleur sujet valide que le site ne traite pas encore ; un brief est redige
-   pour chacun. Sans sujet valide, rien n'est planifie.
+   sujets et leur donne un score ; l'operateur choisit ceux qui meritent une page.
+4. **Lancer l'ecriture.** Un bouton, dans l'onglet « Sujets » du site : chaque
+   jour de publication prend le meilleur sujet choisi que le site ne traite pas
+   encore, et un brief est redige pour chacun. La suite se prevoit seule. Sans
+   sujet choisi, rien n'est planifie.
 5. **Le jour J, generer.** Le planificateur repere les creneaux echus, construit
    un contexte (taxonomies du site, concurrents, donnees Google, recherche
    vectorielle sur le contenu existant), et fait rediger l'IA en respectant le
@@ -425,7 +426,7 @@ sont exposes par aucune route HTTP : ils disparaissent a chaque redemarrage.
       ▼
   Sujets                      tables `keyword_researches`, `keyword_subjects`
       │  ce que les gens cherchent, range en pages possibles (volume, score) ;
-      │  l'operateur valide (/strategy/<id>/mots-cles)
+      │  l'operateur choisit, puis lance l'ecriture (/sites/<id>/sujets)
       ▼
   Plan de briefs              table `cycle_plans`
       │  les meilleurs sujets valides, moins ceux qu'une page du site porte

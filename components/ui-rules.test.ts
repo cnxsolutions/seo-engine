@@ -8,13 +8,17 @@
 //     stylesheets runs on `var(--ease)` (docs/design.md § 8), and no curve is
 //     written anywhere but in components/tokens.css — a hand-written
 //     cubic-bezier is how a bounce gets in. A loop (a spinner, a shimmer) is
-//     `linear`, the only other timing allowed.
+//     `linear`, the only other timing allowed;
+//   · no word of the engine on a screen the UX overhaul has rewritten (UX-R5,
+//     docs/design.md § 10): the operator reads « calendrier », « page prévue »,
+//     never « cycle », « créneau » or « brief ».
 //
 // The L6 lots took the inline styles from 675 to none; this keeps them there.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
+import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = resolve(__dirname, '..')
@@ -58,6 +62,35 @@ function onTheCurve(part: string): boolean {
   return part === 'none' || part.includes('var(--ease)') || /\blinear\b/.test(part)
 }
 
+/** What the UX overhaul has rewritten so far. Each lot adds its screens. */
+const REWRITTEN = [
+  'app/(dashboard)/dashboard/page.tsx',
+  'app/(dashboard)/sites/[id]/sujets/',
+  'app/(dashboard)/strategy/',
+  'components/SiteHero.tsx',
+  'lib/console-labels.ts',
+  'lib/home/',
+  'lib/keywords/labels.ts',
+]
+const ENGINE_WORDS = /(?<![\p{L}\d_/-])(SERP|cycles?|briefs?|créneaux?|slots?|schémas?)(?![\p{L}\d_/-])/iu
+
+/** What a file can put on a screen: the text of its JSX, and its strings that read as a sentence. Never an import, a class or a journal line. */
+function visibleTexts(file: string): Array<{ line: number; text: string }> {
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
+  const found: Array<{ line: number; text: string }> = []
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node)) return
+    if (ts.isJsxAttribute(node) && node.name.getText() === 'className') return
+    if (ts.isCallExpression(node) && node.expression.getText().startsWith('console.')) return
+    if (ts.isJsxText(node) || ((ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) && /\s|^\p{Lu}/u.test(node.text))) {
+      found.push({ line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, text: node.text })
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
 describe('interface rules', () => {
   // A scan that read nothing would pass the rules below without proving anything.
   it('reads the screens, the shared components and their stylesheets', () => {
@@ -90,5 +123,14 @@ describe('interface rules', () => {
         : [],
     )
     expect(written).toEqual([])
+  })
+
+  it('says nothing of the engine on the rewritten screens', () => {
+    const texts = ['app', 'components', 'lib']
+      .flatMap((dir) => [...sources(join(ROOT, dir), '.tsx'), ...sources(join(ROOT, dir), '.ts')])
+      .filter((file) => !file.endsWith('.test.ts') && REWRITTEN.some((path) => name(file).startsWith(path)))
+      .flatMap((file) => visibleTexts(file).map(({ line, text }) => ({ at: `${name(file)}:${line}`, text })))
+    expect(texts.length).toBeGreaterThan(200)
+    expect(texts.filter(({ text }) => ENGINE_WORDS.test(text)).map(({ at, text }) => `${at} ${text.trim()}`)).toEqual([])
   })
 })

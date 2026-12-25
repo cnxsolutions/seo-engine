@@ -1,129 +1,12 @@
 /* ─────────────────────────────────────────────────────────────────────────────
-   Stratégie — l'onglet d'un site (ses campagnes, le plan de cycle et sa
-   provenance), l'assistant de création, la modification d'une campagne, le
+   Campagnes — l'assistant de création, la modification d'une campagne, le
    dialogue de suppression (L6d).
 
-   Ces règles rendent ce que rendaient les styles en ligne, avec trois écarts
-   voulus :
-   - le téléphone (UX-12) : les grilles fixes de l'assistant (2, 3, 4 colonnes)
-     passent à 2 puis 1 colonne, chaque étape borne sa colonne pour qu'un brief
-     ou une adresse longue ne pousse plus la carte hors de l'écran, et les pieds
-     d'étape ou de formulaire passent à la ligne au lieu de couper leur bouton ;
-   - la couleur de la provenance d'un plan vit ici, une seule fois, par note
-     (mesuré, partiel, à l'aveugle, inconnu), et l'icône la reprend ;
-   - le pied du dialogue de suppression reprend `.modal__actions`, celui de
-     tous les autres dialogues (écart de 8 à 12 px entre les boutons).
+   Au téléphone (UX-12), les grilles de l'assistant (2, 3, 4 colonnes) passent à
+   2 puis 1 colonne, chaque étape borne sa colonne pour qu'une adresse longue ne
+   pousse pas la carte hors de l'écran, et les pieds d'étape ou de formulaire
+   passent à la ligne au lieu de couper leur bouton.
    ───────────────────────────────────────────────────────────────────────────── */
-
-/* ── L'onglet : les campagnes d'un site ── */
-
-.strategy-campaigns {
-  display: grid;
-  gap: var(--space-5);
-}
-
-.panel__header.campaign-panel__header {
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-
-.campaign-panel__title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.campaign-panel__actions {
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.strategy-plan__text {
-  min-width: 0;
-}
-
-.input.strategy-plan__days {
-  width: 110px;
-}
-
-.plan-lede {
-  display: grid;
-  gap: var(--space-1);
-}
-
-/* ── Un plan d'avant le choix des sujets : replié ──
-   Le texte est en --ink-secondary : `.meta` sur --surface-inset est sous AA. */
-
-.inset.old-plan {
-  min-width: 0;
-  padding: var(--space-3) var(--space-4);
-}
-
-.old-plan__summary {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-  flex-wrap: wrap;
-  cursor: pointer;
-}
-
-.old-plan__chevron {
-  flex-shrink: 0;
-  align-self: center;
-  color: var(--ink-secondary);
-  transition: transform var(--dur) var(--ease);
-}
-
-.old-plan[open] .old-plan__chevron {
-  transform: rotate(90deg);
-}
-
-.old-plan__title {
-  font-family: var(--font-display);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--ink-primary);
-}
-
-.old-plan__text,
-.old-plan__body .meta {
-  font-size: var(--fs-sm);
-  color: var(--ink-secondary);
-}
-
-.old-plan__body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  margin-top: var(--space-4);
-}
-
-/* ── L'onglet « Mots-clés » : une campagne ── */
-
-.panel__body.campaign-keywords-card {
-  display: grid;
-  gap: var(--space-4);
-}
-
-/* ── La source des SERP, en une ligne ── */
-
-.meta.serp-status {
-  display: flex;
-  gap: var(--space-2);
-  align-items: flex-start;
-}
-
-.serp-status__icon {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.serp-status__source {
-  color: var(--ink-primary);
-}
 
 /* ── Supprimer une campagne : le dialogue ── */
 
@@ -175,7 +58,7 @@
   border-color: var(--accent);
 }
 
-/* Une colonne bornée : sans elle, l'adresse d'un brief (une ligne insécable)
+/* Une colonne bornée : sans elle, une adresse longue (une ligne insécable)
    élargissait la carte et coupait le bouton de lancement sur téléphone. */
 .glass-card.wizard-step {
   display: grid;
@@ -417,27 +300,4 @@
   gap: var(--space-3);
   padding-top: var(--space-4);
   border-top: 1px solid var(--line);
-}
-
-/* Une case ou un bouton radio, son texte, et ce qu'il entraîne. */
-.check-label {
-  display: flex;
-  gap: var(--space-2);
-  align-items: flex-start;
-  cursor: pointer;
-  font-size: var(--fs-sm);
-  color: var(--ink-primary);
-}
-
-.check-label--disabled {
-  cursor: not-allowed;
-  color: var(--ink-secondary);
-}
-
-.meta.check-label__hint {
-  margin: var(--space-1) 0 0 calc(13px + var(--space-2));
-}
-
-.meta.check-label__aside {
-  display: block;
 }

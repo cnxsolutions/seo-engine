@@ -46,7 +46,7 @@ describe('headline (UX-R1)', () => {
       .toBe('Cinq campagnes sont en pause. « Toitures » attend que vous choisissiez ses sujets.')
     expect(headline([waiting(1, at('2026-12-25', 19, 50)), paused], NOW).body)
       .toBe('Une campagne est en pause. « Toitures » attend la fin de sa recherche de mots-clés.')
-    expect(headline([campaign({ subjects: { validated: 2 } })], NOW).body).toBe('« Toitures » a des sujets validés, mais aucune page prévue.')
+    expect(headline([campaign({ subjects: { validated: 2 } })], NOW).body).toBe('« Toitures » attend que vous lanciez l’écriture.')
     expect(headline([campaign()], NOW).body).toBe('« Toitures » n’a plus de sujet à écrire.')
     expect(headline([campaign({ research: null })], NOW).body).toContain('attend que vous lanciez sa recherche')
     expect(headline([], NOW).body).toContain('Aucune campagne n’existe encore')
@@ -87,7 +87,8 @@ describe('campaignState', () => {
     expect(state({ research: { status: 'building' } })).toMatchObject({ step: 'research', title: 'Classement des mots-clés en cours', yours: false })
     expect(state({ research: { status: 'failed' } })).toMatchObject({ step: 'research', yours: true })
     expect(state({ subjects: { proposed: 1 } })).toMatchObject({ step: 'choice', detail: '1 sujet à décider', yours: true })
-    expect(state({ subjects: { validated: 3 } })).toMatchObject({ step: 'writing', title: 'Pages à prévoir', detail: '3 sujets validés', yours: true })
+    expect(state({ subjects: { validated: 3 } })).toMatchObject({ step: 'writing', title: 'Écriture à lancer', detail: '3 sujets choisis', yours: true })
+    expect(state({ active: false, subjects: { validated: 3, planned: 3 } })).toMatchObject({ step: 'writing', title: 'Écriture en pause', detail: '3 pages à écrire à la reprise', yours: false })
     expect(state({ subjects: { validated: 3, planned: 3, proposed: 2 }, pages: { planned: 3, next: at('2026-12-26', 9) } }))
       .toMatchObject({ step: 'writing', title: 'Prochaine page demain à 9 h', detail: '3 pages prévues, 2 sujets à décider', yours: false })
     expect(state({ subjects: { published: 2 } })).toMatchObject({ step: 'results', detail: '2 pages en ligne' })
@@ -159,12 +160,16 @@ describe('todoList (UX-R2, UX-R4)', () => {
     expect(ids({ campaigns: [late, { ...late, id: 'c2' }] })).toEqual(['search-c1', 'search-c2'])
   })
 
-  it('asks for a plan only when validated subjects have none, and before resuming', () => {
+  it('asks to launch the writing only when chosen subjects have no page planned', () => {
     expect(ids({ campaigns: [campaign({ subjects: { validated: 2 } })] })).toEqual(['plan-c1'])
     // The next plan takes them by itself.
     expect(ids({ campaigns: [campaign({ subjects: { validated: 2 }, pages: { planned: 3, next: at('2026-12-26', 9) } })] })).toEqual([])
     const [paused] = todoList(facts({ campaigns: [campaign({ active: false, subjects: { validated: 2 }, pages: { planned: 8, next: at('2026-12-26', 9) } })] }))
-    expect(paused.body).toBe('2 sujets validés, sans page prévue. Refaites le plan avant de réactiver la campagne.')
+    expect(paused).toMatchObject({
+      title: 'Lancer l’écriture de « Toitures »',
+      body: '2 sujets choisis, sans page prévue. La campagne reprendra en même temps.',
+      action: { href: '/sites/s1/sujets?campagne=c1' },
+    })
   })
 })
 

@@ -198,11 +198,11 @@ export default function NewStrategyWorkflowPage() {
         }),
       })
       const data: { campaign?: Campaign; error?: string } = await res.json()
-      if (!res.ok || !data.campaign) throw new Error(data.error || 'Création de la stratégie impossible')
+      if (!res.ok || !data.campaign) throw new Error(data.error || 'Création de la campagne impossible')
       // `loading` stays set until the page changes: a second click would create a second campaign.
       router.push(`/strategy/${data.campaign.id}/offre`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Création de la stratégie impossible')
+      setError(err instanceof Error ? err.message : 'Création de la campagne impossible')
       setLoading('')
     }
   }
@@ -211,10 +211,10 @@ export default function NewStrategyWorkflowPage() {
     <div className="strategy-wizard">
       <PageHeader
         icon={Target}
-        badge="Stratégie"
-        title="Nouvelle stratégie"
+        badge="Campagne"
+        title="Nouvelle campagne"
         subtitle="Le site et ses concurrents sont analysés, puis vous validez la fiche offre et choisissez les sujets que vos clients cherchent."
-        backHref={originSiteId ? `/sites/${originSiteId}/strategie` : '/strategy'}
+        backHref={originSiteId ? `/sites/${originSiteId}/sujets` : '/strategy'}
       />
 
       <Stepper step={step} />
@@ -269,7 +269,7 @@ export default function NewStrategyWorkflowPage() {
       {step === 1 && (
         <div className="glass-card wizard-step">
           <div className="wizard-grid">
-            <FormField label="Nom de la stratégie"><input name="name" value={contextForm.name} onChange={updateContextForm} className="input" placeholder="SEO Plombier Troyes" /></FormField>
+            <FormField label="Nom de la campagne"><input name="name" value={contextForm.name} onChange={updateContextForm} className="input" placeholder="SEO Plombier Troyes" /></FormField>
             <FormField label="Nom du business"><input name="business_name" value={contextForm.business_name} onChange={updateContextForm} className="input" /></FormField>
             <FormField label="Type d’activité"><input name="business_type" value={contextForm.business_type} onChange={updateContextForm} className="input" placeholder="plombier, coach, avocat..." /></FormField>
             {!national && <FormField label="Département" hint="facultatif, déduit de chaque commune"><input name="department" value={contextForm.department} onChange={updateContextForm} className="input" /></FormField>}
@@ -300,7 +300,7 @@ export default function NewStrategyWorkflowPage() {
           </FormField>
           <div className="wizard-grid wizard-grid--4">
             <FormField label="Fréquence"><select name="schedule_frequency" value={contextForm.schedule_frequency} onChange={updateContextForm} className="input">{FREQUENCIES.map((frequency) => <option key={frequency.value} value={frequency.value}>{frequency.label}</option>)}</select></FormField>
-            <FormField label="Durée du cycle"><select name="cycle_duration_days" value={contextForm.cycle_duration_days} onChange={updateContextForm} className="input"><option value="7">7 jours</option><option value="14">14 jours</option><option value="21">21 jours</option><option value="30">30 jours</option></select></FormField>
+            <FormField label="Jours prévus d’avance"><select name="cycle_duration_days" value={contextForm.cycle_duration_days} onChange={updateContextForm} className="input"><option value="7">7 jours</option><option value="14">14 jours</option><option value="21">21 jours</option><option value="30">30 jours</option></select></FormField>
             <FormField label="Modèle IA"><select name="ai_model" value={contextForm.ai_model} onChange={updateContextForm} className="input">{AI_MODEL_OPTIONS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</select></FormField>
             <FormField label="Longueur"><select name="target_length" value={contextForm.target_length} onChange={updateContextForm} className="input"><option value="800">800 mots</option><option value="1200">1200 mots</option><option value="2000">2000 mots</option></select></FormField>
           </div>
@@ -359,7 +359,7 @@ export default function NewStrategyWorkflowPage() {
           <div className="wizard-nav">
             <button onClick={() => setStep(1)} className="btn-ghost">Retour</button>
             <button onClick={createCampaign} disabled={loading === 'campaign'} className="btn-primary">
-              {loading === 'campaign' ? <Loader2 size={15} className="animate-spin" /> : <ArrowRight size={15} />} Créer la stratégie et remplir la fiche offre
+              {loading === 'campaign' ? <Loader2 size={15} className="animate-spin" /> : <ArrowRight size={15} />} Créer la campagne et remplir la fiche offre
             </button>
           </div>
         </div>

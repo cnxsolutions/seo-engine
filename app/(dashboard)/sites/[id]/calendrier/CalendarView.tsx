@@ -359,7 +359,7 @@ export function CalendarView({ siteId }: { siteId: string }) {
     setCursor({ year: now.getFullYear(), month: now.getMonth() })
   }
 
-  const strategyHref = `/sites/${siteId}/strategie`
+  const subjectsTab = `/sites/${siteId}/sujets`
 
   return (
     <div>
@@ -509,9 +509,9 @@ export function CalendarView({ siteId }: { siteId: string }) {
           description={
             statusFilter || campaignId || artifactFilter
               ? 'Aucun créneau ne correspond aux filtres pour ce mois. Changez de mois ou retirez les filtres.'
-              : 'Le calendrier se remplit quand un cycle est confirmé depuis l’onglet Stratégie. Rien n’est planifié pour ce mois.'
+              : 'Le calendrier se remplit quand vous lancez l’écriture depuis l’onglet Sujets. Rien n’est prévu ce mois-ci.'
           }
-          action={{ label: 'Planifier un cycle', href: strategyHref }}
+          action={{ label: 'Choisir les sujets', href: subjectsTab }}
         />
         )
       )}

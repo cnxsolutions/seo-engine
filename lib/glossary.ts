@@ -22,7 +22,7 @@ export interface Term {
 
 export const GLOSSARY = {
   cycle: { operator: 'Cycle', client: 'Période' },
-  currentCycle: { operator: 'Cycle en cours', client: 'Période en cours' },
+  currentCycle: { operator: 'Calendrier en cours', client: 'Période en cours' },
   slot: { operator: 'Créneau', client: 'Page prévue' },
   brief: { operator: 'Brief', client: null },
   qualityRefusal: { operator: 'Bloquée au contrôle qualité', client: null },

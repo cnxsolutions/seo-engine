@@ -1,5 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// The facts of the home page, all sites together (U2)
+// The facts of the home page, all sites together (U2), and the campaigns of a
+// site as its « Sujets » screen reads them (U3): the same rows, the same words
 // SEO Engine - Supabase, service key, named columns.
 // ─────────────────────────────────────────────────────────────────────────────
 //
@@ -22,10 +23,9 @@ function fail(what: string, message: string): never {
 }
 
 export async function readHome(): Promise<HomeFacts> {
-  const [sites, campaigns, pages, reviews, requests, session, outage] = await Promise.all([
+  const [sites, campaigns, reviews, requests, session, outage] = await Promise.all([
     activeSites(),
-    readCampaignKeywords(null),
-    plannedPages(),
+    readCampaigns(null),
     pagesToReview(),
     countRequestsToReview(),
     supabaseIndexRequestStore.session(),
@@ -34,7 +34,7 @@ export async function readHome(): Promise<HomeFacts> {
   const nameOf = new Map(sites.map(({ id, name }) => [id, name]))
   return {
     sites,
-    campaigns: campaigns.map((campaign) => ({ ...campaign, pages: pages.get(campaign.id) ?? { writing: 0, planned: 0, next: null } })),
+    campaigns,
     reviews: [...reviews].flatMap(([siteId, count]) => {
       const siteName = nameOf.get(siteId)
       return siteName ? [{ siteId, siteName, pages: count }] : []
@@ -45,6 +45,12 @@ export async function readHome(): Promise<HomeFacts> {
   }
 }
 
+/** The campaigns of a site, or of every site, the newest first, with their pages still to write. */
+export async function readCampaigns(siteId: string | null): Promise<HomeCampaign[]> {
+  const [campaigns, pages] = await Promise.all([readCampaignKeywords(siteId), plannedPages(siteId)])
+  return campaigns.map((campaign) => ({ ...campaign, pages: pages.get(campaign.id) ?? { writing: 0, planned: 0, next: null } }))
+}
+
 async function activeSites(): Promise<HomeFacts['sites']> {
   const { data, error } = await createServiceClient().from('sites').select('id, name').eq('is_active', true).order('name')
   if (error) fail('sites illisibles', error.message)
@@ -52,10 +58,10 @@ async function activeSites(): Promise<HomeFacts['sites']> {
 }
 
 /** The pages of each campaign still to write; the posts of a Google profile are not pages. */
-async function plannedPages(): Promise<Map<string, HomeCampaign['pages']>> {
+async function plannedPages(siteId: string | null): Promise<Map<string, HomeCampaign['pages']>> {
   type Count = Array<{ count: number }>
   type Row = { id: string; schedule_time: string | null; writing: Count; planned: Count; next: Array<{ scheduled_date: string }> }
-  const { data, error } = await createServiceClient()
+  let query = createServiceClient()
     .from('campaigns')
     .select(
       `id, schedule_time,
@@ -69,7 +75,8 @@ async function plannedPages(): Promise<Map<string, HomeCampaign['pages']>> {
     .eq('next.artifact_kind', 'page')
     .order('scheduled_date', { referencedTable: 'next', ascending: true })
     .limit(1, { referencedTable: 'next' })
-    .overrideTypes<Row[], { merge: false }>()
+  if (siteId) query = query.eq('site_id', siteId)
+  const { data, error } = await query.overrideTypes<Row[], { merge: false }>()
   if (error) fail('pages prévues illisibles', error.message)
   return new Map((data ?? []).map(({ id, schedule_time: time, writing, planned, next: [first] }) => [id, {
     writing: writing[0]?.count ?? 0,

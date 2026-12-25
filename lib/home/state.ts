@@ -4,9 +4,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // Three answers, from the same facts: does the tool write, and if not, why;
-// what is the operator's to do; where does each campaign stand. The words of a
-// research come from lib/keywords/labels.ts, which the site's « Mots-clés » tab
-// reads too: two screens cannot contradict each other.
+// what is the operator's to do; where does each campaign stand. The site's
+// « Sujets » screen says the same of a campaign (./steps.ts): two screens
+// cannot contradict each other.
 
 import type { OpenAiOutage } from '@/lib/ai/availability'
 import type { CampaignKeywords } from '@/lib/keywords/campaign-store'
@@ -40,7 +40,7 @@ export interface HomeFacts {
 
 const number = new Intl.NumberFormat('fr-FR')
 const plural = (count: number) => (count > 1 ? 's' : '')
-const counted = (count: number, noun: string, adjective = '') =>
+export const counted = (count: number, noun: string, adjective = '') =>
   `${number.format(count)} ${noun}${plural(count)}${adjective && ` ${adjective}${plural(count)}`}`
 const quoted = (name: string) => `« ${name} »`
 const listed = (names: readonly string[]) => new Intl.ListFormat('fr-FR', { type: 'conjunction' }).format(names.map(quoted))
@@ -61,7 +61,7 @@ const isDue = ({ day, minutes }: ParisTime, now: Date) => {
 }
 
 /** The scheduler looks for due pages every quarter of an hour: a late one leaves at its next look. */
-const pageTime = (next: ParisTime, now: Date) =>
+export const pageTime = (next: ParisTime, now: Date) =>
   isDue(next, now) ? 'dans le quart d’heure' : `${dayLabel(next.day, now)} à ${clockLabel(next.minutes)}`
 
 // ─── One campaign ────────────────────────────────────────────────────────────
@@ -73,6 +73,9 @@ export const CAMPAIGN_STEPS = [
   { id: 'writing', label: 'Écriture' },
   { id: 'results', label: 'Résultats' },
 ] as const
+
+/** Where a campaign is followed: its searches, the operator's choices, its pages to come. */
+export const subjectsHref = (siteId: string, campaignId: string) => `/sites/${siteId}/sujets?campagne=${campaignId}`
 
 export type CampaignStepId = (typeof CAMPAIGN_STEPS)[number]['id']
 
@@ -87,7 +90,7 @@ export interface CampaignState {
 }
 
 /** The validated subjects that have no page planned yet. */
-const toPlan = ({ subjects }: Pick<HomeCampaign, 'subjects'>) => subjects.validated - subjects.planned
+export const toPlan = ({ subjects }: Pick<HomeCampaign, 'subjects'>) => subjects.validated - subjects.planned
 
 export function campaignState(campaign: HomeCampaign, now: Date): CampaignState {
   const { active, offerValidated, research, searches, lacking, pages, subjects } = campaign
@@ -124,7 +127,10 @@ export function campaignState(campaign: HomeCampaign, now: Date): CampaignState 
     return { step: 'research', title: 'La recherche n’a pas abouti', detail: null, yours: true, because: 'attend que vous relanciez sa recherche de mots-clés' }
   }
   if (toPlan(campaign) > 0) {
-    return { step: 'writing', title: 'Pages à prévoir', detail: counted(toPlan(campaign), 'sujet', 'validé'), yours: true, because: 'a des sujets validés, mais aucune page prévue' }
+    return { step: 'writing', title: 'Écriture à lancer', detail: counted(toPlan(campaign), 'sujet', 'choisi'), yours: true, because: 'attend que vous lanciez l’écriture' }
+  }
+  if (!active && subjects.planned > 0) {
+    return { step: 'writing', title: 'Écriture en pause', detail: `${counted(subjects.planned, 'page')} à écrire à la reprise`, yours: false, because: 'est en pause' }
   }
   const online = subjects.published > 0 ? `${counted(subjects.published, 'page')} en ligne` : null
   return { step: online ? 'results' : 'choice', title: 'Aucun sujet en attente', detail: online, yours: false, because: 'n’a plus de sujet à écrire' }
@@ -228,7 +234,7 @@ export function todoList(facts: HomeFacts): Todo[] {
   return todos
 }
 
-function chooseSubjects({ id, name, active, subjects: { proposed }, pages }: HomeCampaign): Todo {
+function chooseSubjects({ id, name, site, active, subjects: { proposed }, pages }: HomeCampaign): Todo {
   const consequence = !active
     ? 'La campagne est en pause : rien ne sera publié avant sa reprise.'
     : pages.planned > 0 ? 'Les pages déjà prévues continuent.' : 'Rien ne s’écrit pour cette campagne avant votre choix.'
@@ -236,12 +242,12 @@ function chooseSubjects({ id, name, active, subjects: { proposed }, pages }: Hom
     id: `choose-${id}`,
     title: `Choisir les sujets de ${quoted(name)}`,
     body: `${counted(proposed, 'sujet', 'proposé')}. ${consequence}`,
-    action: { label: 'Choisir les sujets', href: `/strategy/${id}/mots-cles` },
+    action: { label: 'Choisir les sujets', href: subjectsHref(site.id, id) },
   }
 }
 
 /** Two campaigns may wait for the same search: asked again by the first, it is asked for both. */
-function searchesToAskAgain(campaigns: readonly HomeCampaign[]): Todo[] {
+export function searchesToAskAgain(campaigns: readonly HomeCampaign[]): Todo[] {
   const covered = new Set<string>()
   return campaigns.flatMap(({ id, name, research, lacking }): Todo[] => {
     if (research?.status === 'failed') {
@@ -276,9 +282,9 @@ function prepare(campaign: HomeCampaign): Todo[] {
   if (toPlan(campaign) > 0 && campaign.subjects.planned === 0 && (pages.planned === 0 || !active)) {
     return [{
       id: `plan-${id}`,
-      title: `Prévoir les pages de ${quoted(name)}`,
-      body: `${counted(toPlan(campaign), 'sujet', 'validé')}, sans page prévue.${active ? '' : ' Refaites le plan avant de réactiver la campagne.'}`,
-      action: { label: 'Ouvrir la stratégie', href: `/sites/${site.id}/strategie` },
+      title: `Lancer l’écriture de ${quoted(name)}`,
+      body: `${counted(toPlan(campaign), 'sujet', 'choisi')}, sans page prévue.${active ? '' : ' La campagne reprendra en même temps.'}`,
+      action: { label: 'Ouvrir les sujets', href: subjectsHref(site.id, id) },
     }]
   }
   if (!active) return []
@@ -295,7 +301,7 @@ function prepare(campaign: HomeCampaign): Todo[] {
     id: `research-${id}`,
     title: `Lancer la recherche de ${quoted(name)}`,
     body: 'Elle dit ce que les clients cherchent dans Google, et combien ils sont.',
-    action: { label: 'Ouvrir les mots-clés', href: `/strategy/${id}/mots-cles` },
+    action: { label: 'Ouvrir les sujets', href: subjectsHref(site.id, id) },
   }]
 }
 

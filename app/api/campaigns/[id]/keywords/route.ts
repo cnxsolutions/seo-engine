@@ -1,16 +1,14 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { getCampaignByIdSafe } from '@/lib/db'
 import { startCampaignResearch } from '@/lib/keywords/campaign-research'
-import { BuildInProgressError, decideSubjects, mergeSubjects, readKeywordBoard } from '@/lib/keywords/campaign-store'
+import { BuildInProgressError, decideSubjects, mergeSubjects } from '@/lib/keywords/campaign-store'
 import { MAX_MERGED_SUBJECTS } from '@/lib/keywords/labels'
-import { readValidatedOffer } from '@/lib/offer/repository'
 import { MAX_PENDING_RUNS } from '@/src/core/domain/keywords/planner'
 
 /**
- * /api/campaigns/<id>/keywords — the keyword research of a campaign (M4).
+ * /api/campaigns/<id>/keywords — the keyword research of a campaign (M4). The
+ * « Sujets » screen reads it on the server (lib/home/read-subjects.ts).
  *
- *   GET     { research, built, searches, subjects, keywords, offerValidated }
  *   POST    asks for a research. Its searches wait for the passes of the day
  *           (R9); a research whose seeds are all answered already is built
  *           within five minutes.
@@ -52,18 +50,6 @@ const REFUSALS = {
 function serverError(what: string, error: unknown) {
   console.error(`[mots-cles] ${what} :`, error instanceof Error ? error.message : error)
   return NextResponse.json({ error: 'Les mots-clés n’ont pas pu être lus ou enregistrés. Réessayez dans un instant.' }, { status: 500 })
-}
-
-export async function GET(_req: Request, context: Context) {
-  const { id } = await context.params
-  if (!Id.safeParse(id).success) return NextResponse.json(NOT_FOUND, { status: 404 })
-  try {
-    if (!(await getCampaignByIdSafe(id))) return NextResponse.json(NOT_FOUND, { status: 404 })
-    const [board, offer] = await Promise.all([readKeywordBoard(id), readValidatedOffer(id)])
-    return NextResponse.json({ ...board, offerValidated: offer !== null })
-  } catch (error) {
-    return serverError('lecture', error)
-  }
 }
 
 export async function POST(_req: Request, context: Context) {

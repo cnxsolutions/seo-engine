@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Client } from 'pg'
 import { placeInCurrentCycle } from '@/lib/keyword-requests/placement'
-import { countQueue, coverSubject, plannableSubjects } from '@/lib/keywords/campaign-store'
+import { coverSubject, plannableSubjects } from '@/lib/keywords/campaign-store'
 import { briefItem } from '@/lib/planning/planning.fixture'
 import { installPlanSlots, replaceSlotSubject, slotsFromPlan } from '@/lib/scheduler/editorial'
 import type { PlanItemBrief } from '@/lib/types'
@@ -135,7 +135,6 @@ describe('un cycle qui commence (install_plan_slots)', () => {
     expect(await statusOf(writing)).toBe('planned')
     // L'essai rate garde sa trace, sans retenir le sujet.
     expect(await slotOf(items[1].id)).toMatchObject({ status: 'failed', subject_id: null })
-    expect(await countQueue(s.campaign)).toEqual({ validated: 1, proposed: 0, researching: false })
   })
 
   it('un sujet n a jamais deux creneaux ouverts, et une pose refusee ne touche a rien', async () => {

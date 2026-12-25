@@ -18,7 +18,7 @@ import { listDashboardSites } from '@/app/api/dashboard/metrics'
 import { EmptyState, Notice, StatusBadge, formatMetric } from '@/components/ui'
 import { oldHomeLink } from '@/lib/home/old-links'
 import { readHome } from '@/lib/home/read'
-import { CAMPAIGN_STEPS, campaignState, headline, inOrder, nextEvent, nextSearch, todoList, type CampaignState, type HomeCampaign, type HomeFacts, type Todo } from '@/lib/home/state'
+import { CAMPAIGN_STEPS, campaignState, headline, inOrder, nextEvent, nextSearch, subjectsHref, todoList, type CampaignState, type HomeCampaign, type HomeFacts, type Todo } from '@/lib/home/state'
 import { readMethodReport } from '@/lib/keywords/campaign-store'
 import { longDay } from '@/lib/keywords/labels'
 import { parisTime } from '@/src/core/domain/keywords/queue'
@@ -150,7 +150,7 @@ function CampaignRow({ campaign: { id, name, site, active }, state }: { campaign
   return (
     <li className="home-row home-campaign">
       <div className="home-campaign__name">
-        <h3 className="home-row__title"><Link href={`/strategy/${id}/mots-cles`}>{name}</Link></h3>
+        <h3 className="home-row__title"><Link href={subjectsHref(site.id, id)}>{name}</Link></h3>
         <p className="home-row__text home-campaign__site">
           <span>{site.name}</span>
           <StatusBadge status={active ? 'active' : 'inactive'} label={active ? 'Active' : 'En pause'} />

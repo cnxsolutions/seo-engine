@@ -5,7 +5,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/settings/values', () => ({ serpApiKey: async () => 'cle-de-test' }))
-vi.mock('./status', () => ({ recordSerpFailure: vi.fn(), recordSerpSuccess: vi.fn() }))
 
 const { buildSearchUrl, fetchSerp, SerpUnavailableError } = await import('./fetch')
 

@@ -3,10 +3,10 @@ import { createServiceClient } from '@/lib/supabase'
 import { SITE_SAFE_COLUMNS, type SafeCampaign } from '@/lib/db'
 
 /** A slot whose embedded campaign carries no site credentials. */
-export type SafeEditorialSlot = Omit<EditorialSlot, 'campaign'> & { campaign?: SafeCampaign }
+type SafeEditorialSlot = Omit<EditorialSlot, 'campaign'> & { campaign?: SafeCampaign }
 
 /** Fallback publishing time when a campaign never set `schedule_time`. */
-export const DEFAULT_SCHEDULE_TIME = '09:00'
+const DEFAULT_SCHEDULE_TIME = '09:00'
 
 const FREQUENCY_DAYS: Record<ScheduleFrequency, number> = {
   manual: 0,
@@ -45,6 +45,20 @@ export function calendarDays(
     if (weekdays.length === 0 || weekdays.includes(day.getDay())) days.push(formatLocalDate(day))
   }
   return days
+}
+
+const DEFAULT_CYCLE_DAYS = 14
+
+/** How many days ahead a campaign plans its pages. */
+export const cycleDaysOf = (campaign: Pick<Campaign, 'cycle_duration_days'>): number => campaign.cycle_duration_days || DEFAULT_CYCLE_DAYS
+
+/** The days a plan written now would fill, from tomorrow on: what the « Sujets » screen announces is what the planner takes. */
+export function writingDays(
+  campaign: Pick<Campaign, 'schedule_frequency' | 'schedule_days' | 'cycle_duration_days'>,
+  now: Date
+): string[] {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+  return calendarDays(campaign, tomorrow, cycleDaysOf(campaign))
 }
 
 // ─── Local Calendar Dates ───────────────────────────────────────────────────────
