@@ -264,9 +264,8 @@ export default function EditCampaignPage() {
         setError(data.error || `Enregistrement refusé (erreur ${res.status})`)
         return
       }
-      // `refresh()` après `push()` : la liste est un composant client qui lit
-      // /api/campaigns à son montage, mais une navigation retour vers une page
-      // déjà visitée peut la servir depuis le cache du routeur.
+      // `refresh()` après `push()` : une page déjà visitée peut être servie
+      // depuis le cache du routeur, avec les anciennes valeurs.
       router.push(backHref)
       router.refresh()
     } catch {

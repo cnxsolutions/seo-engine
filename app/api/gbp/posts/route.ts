@@ -4,14 +4,9 @@
 // POST /api/gbp/posts — composer un post maintenant
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// POURQUOI CE CANAL EST SEPARE DE /api/generate, ET NON UN ONGLET DE PLUS DESSUS.
-//
-// Le chantier de la conscience de l'existant (migration 018) doit rester
-// livrable sans celui-ci (migration 019). Si les posts etaient servis par
-// /api/generate, un depot ou 019 n'est pas appliquee verrait le feed des PAGES
-// tomber avec celui des posts : le premier `select` sur une table absente fait
-// echouer la reponse entiere. Deux routes, deux migrations, deux pannes
-// independantes — la raison est operationnelle avant d'etre esthetique.
+// Ce canal est separe des pages : le chantier de la conscience de l'existant
+// (migration 018) reste livrable sans celui-ci (migration 019), et les pages ne
+// tombent pas avec les posts.
 //
 // CETTE ROUTE EST UN AIGUILLAGE. Elle n'implemente aucune regle.
 //
@@ -101,11 +96,6 @@ type SplitOnComma<S extends string> = S extends `${infer Head},${infer Rest}`
  * dans la vue et ne leve d'erreur nulle part — la colonne n'est simplement jamais
  * demandee a PostgREST. L'inverse, un nom mal orthographie, coute un 400 de
  * PostgREST a l'execution et un feed vide.
- *
- * Le meme garde-fou existe sur app/api/generate/route.ts ; l'utilitaire de types
- * y est local et non exporte, donc redeclare ici plutot qu'importe. Deux lignes
- * de type, aucune regle metier : la duplication qu'on refuse est celle des
- * SEUILS, pas celle d'un `Exclude`.
  */
 type _ProjectionMatchesContract = [
   | Exclude<ProjectedColumn, SplitOnComma<typeof FEED_COLUMNS>[number]>
@@ -574,11 +564,6 @@ function parseLimit(raw: string | null): number {
  *
  * `total` suit la meme regle : une somme a laquelle il manque un terme n'est pas
  * un total, c'est le meme mensonge en moins visible.
- *
- * ECART ASSUME face a app/api/generate/route.ts, qui JETTE sur un comptage en
- * echec. Sa raison est bonne — ne pas afficher zero — mais son prix ne l'est
- * pas : il paie l'honnetete d'un compteur par la disparition de tout l'ecran.
- * `number | null` obtient la meme honnetete sans ce prix.
  */
 function tallyStatuses(
   results: Array<{ count: number | null; error: { message: string } | null }>

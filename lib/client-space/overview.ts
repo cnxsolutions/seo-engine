@@ -7,7 +7,7 @@
 // the member's client without each one re-checking it.
 //
 // Narrow on purpose. The operator's helpers (getActiveCyclePlan,
-// listEditorialSlots, fetchPublishedGenerations…) select `*` or join campaigns,
+// fetchPublishedGenerations…) select `*` or join campaigns,
 // which carry prompts, model names, page types and error messages: none of it
 // may reach a client. Each query below names its columns, is bounded, and its
 // result is turned into the client's words by src/core/domain/client-space.

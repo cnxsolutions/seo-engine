@@ -254,7 +254,7 @@ function nextStep(site: SiteRow, facts: SiteFacts | null): NextStep | null {
   if ((facts.crawledCount ?? 0) === 0) {
     return {
       label: 'Lire les pages du site',
-      href: `/sites/${site.id}/pages`,
+      href: `/sites/${site.id}/reglages#analyse`,
       why: 'Le moteur ne connaît aucune page de ce site : il générera sans savoir ce qui est déjà en ligne, et peut doubler une page qui vous positionne.',
     }
   }
@@ -278,8 +278,8 @@ function nextStep(site: SiteRow, facts: SiteFacts | null): NextStep | null {
   }
 
   return {
-    label: 'Voir le calendrier',
-    href: `/sites/${site.id}/calendrier`,
+    label: 'Voir les pages',
+    href: `/sites/${site.id}/pages`,
     why: `${facts.plannedSlots} page${facts.plannedSlots > 1 ? 's' : ''} prévue${facts.plannedSlots > 1 ? 's' : ''}.`,
   }
 }
@@ -546,7 +546,7 @@ function KnownPages({ siteId, facts }: { siteId: string; facts: SiteFacts | null
           </span>
         </>
       )}
-      <Link href={`/sites/${siteId}/pages`} className="btn-link">Voir</Link>
+      <Link href={`/sites/${siteId}/pages?vue=site`} className="btn-link">Voir</Link>
       {/* Where the « À rafraîchir » badge is, the way to act on it. */}
       {facts !== null && facts.freshness.state !== 'fresh' && <RefreshPagesButton siteId={siteId} compact />}
     </span>

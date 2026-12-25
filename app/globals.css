@@ -801,7 +801,6 @@ textarea.input {
 
 .badge-success { background: var(--status-good-wash);     color: var(--status-good-text); }
 .badge-warning { background: var(--status-warning-wash);  color: var(--status-warning-text); }
-.badge-serious { background: var(--status-serious-wash);  color: var(--status-serious-text); }
 .badge-danger  { background: var(--status-critical-wash); color: var(--status-critical-text); }
 .badge-info    { background: var(--accent-wash);          color: var(--accent-text); }
 .badge-muted   { background: var(--status-neutral-wash);  color: var(--status-neutral-text); }

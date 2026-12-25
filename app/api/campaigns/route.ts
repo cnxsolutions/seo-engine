@@ -1,16 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createCampaign, listCampaigns } from '@/lib/db'
+import { createCampaign } from '@/lib/db'
 import { normalizeCommunes } from '@/lib/geo/locations'
 import { isNationalRequest, targetCommunes } from '@/lib/geo/scope'
-
-export async function GET() {
-  try {
-    const campaigns = await listCampaigns()
-    return NextResponse.json({ campaigns })
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Erreur interne' }, { status: 500 })
-  }
-}
 
 export async function POST(req: NextRequest) {
   try {

@@ -7,7 +7,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { StatusBadge } from '@/components/ui'
 import type { HomeCampaign } from '@/lib/home/state'
 import type { CampaignStep } from '@/lib/home/steps'
-import { ask, reasonOf } from './ask'
+import { ask, reasonOf } from '../ask'
 
 const TONES: Readonly<Record<CampaignStep['tone'], string>> = {
   done: 'fait',

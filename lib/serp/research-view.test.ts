@@ -1,46 +1,10 @@
-// SERP-7 — ce que l'écran reçoit de la fiche d'une page : deux chiffres dans le
-// flux, la fiche entière quand on la déplie.
+// SERP-7 — ce que l'écran reçoit de la fiche d'une page quand on l'ouvre.
 
 import { describe, expect, it } from 'vitest'
 import type { SearchResearch } from '@/src/core/domain/serp/research'
-import { toFeedResearch, toResearchResponse, toResearchSheetView } from './research-view'
+import { toResearchResponse, toResearchSheetView } from './research-view'
 
 const READ_AT = '2026-12-10T08:47:00.000Z'
-
-const ALIASES = {
-  research_read_at: READ_AT,
-  coverage_total: 6,
-  coverage_covered: 5,
-  coverage_skipped: 1,
-  coverage_applies: true,
-  coverage_meets: true,
-}
-
-describe('toFeedResearch', () => {
-  it('la date de lecture et les chiffres de la couverture', () => {
-    expect(toFeedResearch(ALIASES)).toEqual({
-      readAt: READ_AT,
-      coverage: { total: 6, covered: 5, skipped: 1, applies: true, meetsThreshold: true },
-    })
-  })
-
-  it('sans fiche, rien : une page écrite avant le L12a', () => {
-    expect(toFeedResearch({ ...ALIASES, research_read_at: null })).toBeNull()
-    expect(toFeedResearch({ ...ALIASES, research_read_at: '' })).toBeNull()
-  })
-
-  it('une fiche sans couverture : une page écrite avant le L12b, ou sans question relevée', () => {
-    const empty = { coverage_total: null, coverage_covered: null, coverage_skipped: null, coverage_applies: null, coverage_meets: null }
-    expect(toFeedResearch({ ...ALIASES, ...empty })).toEqual({ readAt: READ_AT, coverage: null })
-  })
-
-  it('des comptes qui ne tiennent pas ensemble ne s’affichent pas', () => {
-    expect(toFeedResearch({ ...ALIASES, coverage_covered: 7 })?.coverage).toBeNull()
-    expect(toFeedResearch({ ...ALIASES, coverage_total: 0, coverage_covered: 0, coverage_skipped: 0 })?.coverage).toBeNull()
-    expect(toFeedResearch({ ...ALIASES, coverage_total: '6' })?.coverage).toBeNull()
-    expect(toFeedResearch({ ...ALIASES, coverage_covered: 2.5 })?.coverage).toBeNull()
-  })
-})
 
 const RESEARCH: SearchResearch = {
   query: 'plombier Troyes',

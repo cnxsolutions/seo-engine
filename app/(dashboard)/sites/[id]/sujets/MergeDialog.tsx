@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import type { StoredSubject } from '@/lib/keywords/campaign-store'
 import { MAX_MERGED_SUBJECTS, volumeLabel } from '@/lib/keywords/labels'
-import { ask, reasonOf } from './ask'
+import { ask, reasonOf } from '../ask'
 
 /** One page for several searches: the row it was opened from names the page. It cannot be undone. */
 export function MergeDialog({ campaignId, target, others, onClose, onMerged }: {

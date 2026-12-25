@@ -5,7 +5,7 @@ import { Search } from 'lucide-react'
 import { Button, Notice } from '@/components/ui'
 import type { HomeCampaign, Todo } from '@/lib/home/state'
 import { researchState } from '@/lib/keywords/labels'
-import { ask, reasonOf } from './ask'
+import { ask, reasonOf } from '../ask'
 
 /** What stands between the campaign and a list to choose from, and the button that settles it. */
 export function ResearchNotices({ campaign, todos, now, onChanged }: {

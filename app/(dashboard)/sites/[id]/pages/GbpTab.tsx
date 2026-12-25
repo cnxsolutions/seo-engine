@@ -1,19 +1,10 @@
 'use client'
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Onglet Publication d'un site, « Fiche Google » — composer, relire, publier
+// Les posts de la fiche Google d'un site : composer, relire, publier
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// ZÉRO ÉCRAN NOUVEAU. Le chantier des posts de fiche tient dans un sous-onglet
-// de la publication du site : le patron de file de ./PublishQueue (panneau,
-// ligne, une action par ligne avec `busy` et son erreur locale) et le patron de
-// lancement de ./GenerationPanel sont réemployés tels quels, jusqu'aux
-// composants — `Panel` et `rowClass` viennent de ./queue-bits, sans un pixel
-// réécrit.
-//
-// LE SITE EST FIXÉ. L'onglet vit sous /sites/[id] et reçoit `siteId` : plus de
-// sélecteur de site, et donc plus d'éligibilité à initialiser sur « le premier
-// site de la liste » faute de choix.
+// Ouvert depuis l'écran « Pages » (`?vue=fiche`, ./page.tsx).
 //
 // L'OPÉRATEUR CHOISIT UN ANGLE, PAS UN TEXTE. Il n'y a délibérément aucun champ
 // de saisie libre ici : un texte tapé à la main contournerait le contrôle
@@ -75,7 +66,7 @@ import {
   type GbpPostFeedResponse,
   type GbpPostPublishResponse,
 } from '@/app/api/gbp/posts/feed-types'
-import { Panel, rowClass } from './queue-bits'
+import './gbp.css'
 
 // ─── Vocabulaire ─────────────────────────────────────────────────────────────
 
@@ -94,7 +85,7 @@ import { Panel, rowClass } from './queue-bits'
  * donc cette table d'ici, en attendant qu'elle remonte dans le système de
  * design ; les deux modules sont des composants clients du même bundle.
  */
-export const GBP_ANGLE_LABELS: Record<GbpAngle, string> = {
+const GBP_ANGLE_LABELS: Record<GbpAngle, string> = {
   service: 'Une prestation',
   zone: 'Une zone desservie',
   horaires: 'Les horaires',
@@ -112,7 +103,7 @@ export const GBP_ANGLE_LABELS: Record<GbpAngle, string> = {
  * le propriétaire n'a choisi dans aucune de nos listes. Le dire vaut mieux que
  * le tiret cadratin, qui se lit « on a perdu quelque chose ».
  */
-export function angleLabel(value: string | null): string {
+function angleLabel(value: string | null): string {
   if (!value) return 'Sans angle'
   return (GBP_ANGLE_LABELS as Record<string, string | undefined>)[value] ?? value
 }
@@ -149,7 +140,7 @@ const REFUSAL_LABELS: Record<string, { title: string; help: string }> = {
   duplicat: {
     title: 'Post refusé — trop proche d’un post récent',
     help:
-      'Le moteur l’a comparé aux douze derniers posts de la fiche, y compris ceux que vous avez '
+      'L’outil l’a comparé aux douze derniers posts de la fiche, y compris ceux que vous avez '
       + 'écrits vous-même.',
   },
   identifiants: {
@@ -158,7 +149,7 @@ const REFUSAL_LABELS: Record<string, { title: string; help: string }> = {
   },
   quota: {
     title: 'Post non parti — Google n’accepte aucune écriture sur cette fiche pour l’instant',
-    help: 'Ce n’est pas une panne du moteur : c’est un quota à demander.',
+    help: 'Ce n’est pas une panne de l’outil : c’est un quota à demander.',
   },
   format: {
     title: 'Post refusé — Google a rejeté le format',
@@ -470,7 +461,7 @@ export function GbpTab({ siteId }: { siteId: string }) {
                   bare
                   icon={Store}
                   title="Aucun post n’attend une publication"
-                  description="Composez un post ci-dessus, ou attendez le prochain créneau planifié de la campagne."
+                  description="Composez un post ci-dessus, ou attendez le prochain jour prévu par la campagne."
                 />
               </div>
             ) : (
@@ -495,7 +486,7 @@ export function GbpTab({ siteId }: { siteId: string }) {
             <Panel
               title="Écriture incertaine"
               count={uncertain.length}
-              hint="Le moteur n’a pas su si Google avait enregistré ces posts. Rien n’est réécrit à l’aveugle : la prochaine tentative commence par relire la fiche."
+              hint="L’outil n’a pas su si Google avait enregistré ces posts. Rien n’est réécrit à l’aveugle : la prochaine tentative commence par relire la fiche."
             >
               <div className="panel__body--flush">
                 {uncertain.map((post, index) => (
@@ -549,6 +540,27 @@ function countValue(value: number | null): ReactNode {
 
 // ─── Composer ────────────────────────────────────────────────────────────────
 
+/** Un panneau de file : son titre, son compte, ce qu'il faut savoir. */
+function Panel({ title, count, hint, children }: { title: string; count: number; hint?: string; children: ReactNode }) {
+  return (
+    <div className="panel queue-panel">
+      <div className="panel__header">
+        <div className="queue-panel__titles">
+          <h2 className="card-title">{title}</h2>
+          {hint && <p className="meta queue-panel__hint">{hint}</p>}
+        </div>
+        <span className="badge badge-muted">{count}</span>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+/** A queue row: the last one draws no rule under it, `gap` spaces its blocks. */
+const rowClass = (last: boolean, gap: boolean): string =>
+  `queue-row${last ? ' queue-row--last' : ''}${gap ? ' queue-row--gap' : ''}`
+
+
 function ComposePanel({
   siteId,
   siteName,
@@ -584,7 +596,7 @@ function ComposePanel({
         <div className="queue-panel__titles">
           <h2 className="card-title">Composer un post</h2>
           <p className="meta queue-panel__hint">
-            Vous choisissez l’angle ; le moteur écrit le texte à partir de ce que la fiche déclare, et rien d’autre.
+            Vous choisissez l’angle ; l’outil écrit le texte à partir de ce que la fiche déclare, et rien d’autre.
           </p>
         </div>
       </div>
@@ -631,7 +643,7 @@ function ComposePanel({
                     qui rétrécit sans qu'il sache ni quoi corriger ni s'il doit
                     attendre. Le motif vient de la politique, jamais d'ici. */}
                 <select className="input" value={angle} onChange={(e) => onAngleChange(e.target.value)}>
-                  <option value="">Laisser le moteur choisir</option>
+                  <option value="">Laisser l’outil choisir</option>
                   {(eligibility?.anglesAvailable ?? []).map((value) => (
                     <option key={value} value={value}>{GBP_ANGLE_LABELS[value]}</option>
                   ))}
@@ -665,7 +677,7 @@ function ComposePanel({
                   </a>
                 )}
                 <span className="gbp-compose__target-note">
-                  Ce post pointera vers cette page. Le maillage post → page est une précondition, pas un bonus.
+                  Ce post mène à cette page : un post sans page à ouvrir ne part pas.
                 </span>
               </div>
             ) : (
@@ -827,7 +839,7 @@ function QueueRow({
       <div className="queue-row__line">
         <AngleChip post={post} />
         <StatusBadge status={post.status} />
-        {post.scheduled_for && <span className="meta">créneau du {formatDay(post.scheduled_for)}</span>}
+        {post.scheduled_for && <span className="meta">prévu le {formatDay(post.scheduled_for)}</span>}
         <span className="queue-row__spacer" />
         <Button
           variant="secondary"
@@ -896,7 +908,7 @@ function UncertainRow({
 
       <div className="inset gbp-doubt">
         <strong className="gbp-doubt__title">
-          Le moteur ne sait pas si ce post a été publié
+          L’outil ne sait pas si ce post a été publié
         </strong>
         <p className="gbp-doubt__text">
           L’envoi a été tenté et la fiche n’a ni confirmé ni refusé. Le post a peut-être été créé. Rien ne sera

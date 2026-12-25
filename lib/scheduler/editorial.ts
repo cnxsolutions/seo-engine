@@ -1,9 +1,5 @@
 import { NEW_PAGE_TYPE, type Campaign, type PageType, type PlanItemBrief, type ScheduleFrequency, type EditorialSlot } from '@/lib/types'
 import { createServiceClient } from '@/lib/supabase'
-import { SITE_SAFE_COLUMNS, type SafeCampaign } from '@/lib/db'
-
-/** A slot whose embedded campaign carries no site credentials. */
-type SafeEditorialSlot = Omit<EditorialSlot, 'campaign'> & { campaign?: SafeCampaign }
 
 /** Fallback publishing time when a campaign never set `schedule_time`. */
 const DEFAULT_SCHEDULE_TIME = '09:00'
@@ -146,33 +142,6 @@ export async function installPlanSlots(campaignId: string, slots: readonly PlanS
   const { data, error } = await createServiceClient().rpc('install_plan_slots', { p_campaign_id: campaignId, p_slots: [...slots] })
   if (error) throw new Error(error.message)
   return new Set((data ?? []) as string[])
-}
-
-/**
- * The calendar as the dashboard reads it.
- *
- * The embedded site is PROJECTED, unlike `listDueEditorialSlots()` below: this
- * is the query behind `GET /api/calendar`, whose result is serialised to the
- * browser as-is. An unqualified `site:sites(*)` here shipped every campaign's
- * WordPress application password and GitHub token in the calendar payload —
- * the same leak `lib/db.ts` closed on the sites and campaigns routes, reopened
- * one join deeper.
- *
- * Nothing on this path publishes, so nothing on it needs the secrets.
- */
-export async function listEditorialSlots(campaignId?: string, fromDate?: string, toDate?: string) {
-  const supabase = createServiceClient()
-  let query = supabase
-    .from('editorial_calendar')
-    .select(`*, campaign:campaigns(*, site:sites(${SITE_SAFE_COLUMNS}))`)
-
-  if (campaignId) query = query.eq('campaign_id', campaignId)
-  if (fromDate) query = query.gte('scheduled_date', fromDate)
-  if (toDate) query = query.lte('scheduled_date', toDate)
-
-  const { data, error } = await query.order('scheduled_date', { ascending: true })
-  if (error) throw new Error(error.message)
-  return data as SafeEditorialSlot[]
 }
 
 export async function updateEditorialSlot(id: string, values: Partial<EditorialSlot>) {

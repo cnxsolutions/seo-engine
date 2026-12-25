@@ -1,54 +1,65 @@
 import { NextResponse } from 'next/server'
-import { updateEditorialSlot } from '@/lib/scheduler/editorial'
-import type { EditorialSlot } from '@/lib/types'
+import { z } from 'zod'
+import { cancelPlannedPage, movePlannedPage, type PlannedRefusal } from '@/lib/pages/planned'
+import { parisTime } from '@/src/core/domain/keywords/queue'
 
 /**
- * Fields a human may edit on a slot.
+ * /api/calendar/<id> — the day of a planned page (U4).
  *
- * The body used to be forwarded to `updateEditorialSlot()` verbatim, which meant
- * any caller could write `status` and `attempt_count` directly. That contradicts
- * the scheduler outright: it owns those two columns and moves them through
- * compare-and-swap claims (`claimEditorialSlot`, `releaseEditorialSlot`) so that
- * exactly one runner can own a slot. A blind write could hand a slot that is
- * mid-generation back to 'planned' and have it produced twice, or reset the
- * attempt budget and let a broken slot burn tokens forever.
+ *   PATCH   { scheduled_date }   « Changer la date »: today or later, never
+ *           back in the past, where it would leave at the next pass.
+ *   DELETE  « Annuler cette page »: it leaves the calendar, and its search
+ *           joins those the operator refused.
  *
- * `campaign_id` and `generation_id` are excluded for the same reason: they are
- * the links the reaper follows to decide whether a page was already published.
+ *   404 { error }   no such page
+ *   409 { error }   no longer planned, asked by a client, or a research is
+ *                   being sorted: the reason in words
  *
- * Its keyword and its town are those of the subject it was planned on (M5b):
- * another page is another subject, chosen in « Mots-clés ».
+ * Nothing else of a day can be written here: its status belongs to the
+ * scheduler, which moves it through compare-and-swap claims, and its search is
+ * the subject it was planned on — another page is another subject.
  */
-const EDITABLE_FIELDS = ['scheduled_date'] as const satisfies readonly (keyof EditorialSlot)[]
 
-export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
+type Context = { params: Promise<{ id: string }> }
+
+const Move = z.strictObject({ scheduled_date: z.iso.date() })
+
+const REFUSALS: Readonly<Record<PlannedRefusal, { status: number; error: string }>> = {
+  not_found: { status: 404, error: 'Page introuvable : rechargez la liste.' },
+  not_planned: { status: 409, error: 'Cette page n’attend plus sa date : elle s’écrit, ou elle est déjà écrite. Rechargez la liste.' },
+  from_client: { status: 409, error: 'Cette page a été demandée par un client : sa demande se règle dans « Demandes ».' },
+  busy: { status: 409, error: 'Une recherche de mots-clés est en cours de tri pour cette campagne : réessayez dans quelques minutes.' },
+}
+
+const refuse = (kind: PlannedRefusal) => NextResponse.json({ error: REFUSALS[kind].error }, { status: REFUSALS[kind].status })
+
+function serverError(what: string, error: unknown) {
+  console.error(`[pages] ${what} :`, error instanceof Error ? error.message : error)
+  return NextResponse.json({ error: 'L’opération n’a pas abouti. Réessayez dans un instant.' }, { status: 500 })
+}
+
+export async function PATCH(request: Request, { params }: Context) {
+  const { id } = await params
+  if (!z.guid().safeParse(id).success) return refuse('not_found')
+  const wanted = Move.safeParse(await request.json().catch(() => null))
+  if (!wanted.success) return NextResponse.json({ error: 'Choisissez une date.' }, { status: 400 })
+  const { scheduled_date: day } = wanted.data
+  if (day < parisTime(new Date()).day) return NextResponse.json({ error: 'Cette date est passée : choisissez aujourd’hui ou plus tard.' }, { status: 400 })
   try {
-    const { id } = await params
-    const body: unknown = await request.json().catch(() => null)
-
-    if (!body || typeof body !== 'object') {
-      return NextResponse.json({ error: 'Corps de requete invalide' }, { status: 400 })
-    }
-
-    const received = body as Record<string, unknown>
-    const values: Record<string, unknown> = {}
-    for (const field of EDITABLE_FIELDS) {
-      if (field in received) values[field] = received[field]
-    }
-
-    if (Object.keys(values).length === 0) {
-      return NextResponse.json(
-        { error: `Aucun champ modifiable fourni. Champs acceptes : ${EDITABLE_FIELDS.join(', ')}.` },
-        { status: 400 }
-      )
-    }
-
-    await updateEditorialSlot(id, values as Partial<EditorialSlot>)
-    return NextResponse.json({ success: true, updated: Object.keys(values) })
+    const outcome = await movePlannedPage(id, day)
+    return outcome === 'moved' ? NextResponse.json({ day }) : refuse(outcome)
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Erreur serveur' },
-      { status: 500 }
-    )
+    return serverError(`nouvelle date de la page ${id}`, error)
+  }
+}
+
+export async function DELETE(_request: Request, { params }: Context) {
+  const { id } = await params
+  if (!z.guid().safeParse(id).success) return refuse('not_found')
+  try {
+    const outcome = await cancelPlannedPage(id)
+    return outcome === 'cancelled' ? NextResponse.json({ cancelled: true }) : refuse(outcome)
+  } catch (error) {
+    return serverError(`annulation de la page ${id}`, error)
   }
 }

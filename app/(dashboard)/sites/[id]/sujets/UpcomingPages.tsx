@@ -4,6 +4,7 @@ import Link from 'next/link'
 import type { UpcomingPage } from '@/lib/home/read-subjects'
 import { counted, type HomeCampaign } from '@/lib/home/state'
 import { clockLabel, dayLabel, longDay } from '@/lib/keywords/labels'
+import { pagesHref } from '@/lib/pages/state'
 import { useShowMore } from './use-show-more'
 
 const ROWS = 10
@@ -28,7 +29,7 @@ export function UpcomingPages({ campaign, pages, minutes, waiting, autoPublish, 
     <section id="pages-prevues" className="subjects__section" aria-labelledby="upcoming">
       <div className="subjects__head">
         <h3 id="upcoming" className="subjects__title">Pages prévues</h3>
-        <Link href={`/sites/${campaign.site.id}/calendrier`} className="btn-link subject-link">Voir le calendrier</Link>
+        <Link href={pagesHref(campaign.site.id, { vue: 'calendrier' })} className="btn-link subject-link">Voir le calendrier</Link>
       </div>
       {!campaign.active && <p className="subjects__text">La campagne est en pause. À la reprise, ces pages auront de nouvelles dates, à partir du lendemain.</p>}
       <ul className="panel subject-rows subject-rows--pages">
@@ -83,8 +84,8 @@ function UpcomingRow({ page: { keyword, day, state, fromClient, brief }, siteId,
         <span className="subject-figure__unit">{unit}</span>
       </p>
       <div className="subject-row__actions">
-        {state === 'written' && !autoPublish && <Link href={`/sites/${siteId}/publication`} className="btn-secondary subject-choice">Relire</Link>}
-        {state === 'failed' && <Link href={`/sites/${siteId}/calendrier`} className="btn-secondary subject-choice">Voir pourquoi</Link>}
+        {state === 'written' && !autoPublish && <Link href={pagesHref(siteId, { etat: 'a-relire' })} className="btn-secondary subject-choice">Relire</Link>}
+        {state === 'failed' && <Link href={pagesHref(siteId, { etat: 'refusees' })} className="btn-secondary subject-choice">Voir pourquoi</Link>}
       </div>
     </li>
   )

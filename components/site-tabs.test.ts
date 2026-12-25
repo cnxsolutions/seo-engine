@@ -17,15 +17,16 @@ describe('activeSiteTab', () => {
   })
 
   it('rend l’onglet du premier segment, et le garde sur ses sous-pages', () => {
-    expect(activeSiteTab(`/sites/${ID}/calendrier`, ID)).toBe('calendrier')
     expect(activeSiteTab(`/sites/${ID}/reglages/quoi-que-ce-soit`, ID)).toBe('reglages')
-    expect(activeSiteTab(`/sites/${ID}/publication?canal=fiche`, ID)).toBe('publication')
+    expect(activeSiteTab(`/sites/${ID}/pages?vue=calendrier`, ID)).toBe('pages')
   })
 
   it('range les anciennes adresses sous l’onglet qui les a recueillies', () => {
     expect(activeSiteTab(`/sites/${ID}/google/select`, ID)).toBe('reglages')
     expect(activeSiteTab(`/sites/${ID}/edit`, ID)).toBe('reglages')
     expect(activeSiteTab(`/sites/${ID}/existing`, ID)).toBe('pages')
+    expect(activeSiteTab(`/sites/${ID}/calendrier`, ID)).toBe('pages')
+    expect(activeSiteTab(`/sites/${ID}/publication?canal=fiche`, ID)).toBe('pages')
     expect(activeSiteTab(`/sites/${ID}/strategie`, ID)).toBe('sujets')
     expect(activeSiteTab(`/sites/${ID}/mots-cles`, ID)).toBe('sujets')
   })

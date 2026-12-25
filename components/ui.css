@@ -330,112 +330,6 @@
 
 /* ── SimilarityScore, ComparePanel, CompareField ── */
 
-.similarity__figures {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
-}
-
-.num.similarity__score {
-  font-size: var(--fs-md);
-  font-weight: 700;
-  color: var(--ink-primary);
-}
-
-.num.similarity__score--partial {
-  color: var(--ink-muted);
-}
-
-.num.similarity__scale {
-  font-size: var(--fs-sm);
-  color: var(--ink-muted);
-}
-
-.num.similarity__threshold {
-  font-size: var(--fs-xs);
-  color: var(--ink-secondary);
-}
-
-.similarity__meter {
-  margin-top: var(--space-2);
-}
-
-.similarity__partial {
-  margin-top: var(--space-1);
-  font-size: var(--fs-xs);
-  color: var(--ink-secondary);
-  line-height: var(--lh-snug);
-}
-
-.card-title.compare__title {
-  min-width: 0;
-}
-
-.compare__columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-}
-
-.compare__column {
-  min-width: 0;
-  padding: var(--space-4) var(--space-5);
-  border-left: 2px solid var(--line-strong);
-}
-
-.compare__column--proposed {
-  border-left-color: var(--accent);
-}
-
-.eyebrow.compare__eyebrow--proposed {
-  color: var(--accent-text);
-}
-
-.compare__path {
-  margin-top: var(--space-2);
-}
-
-.meta.compare__line {
-  margin-top: var(--space-1);
-}
-
-.compare__note {
-  margin-top: var(--space-2);
-  font-size: var(--fs-sm);
-  color: var(--ink-secondary);
-  line-height: var(--lh-snug);
-}
-
-.compare__field {
-  padding: var(--space-4) var(--space-5);
-  border-top: 1px solid var(--line);
-}
-
-.compare__values {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: var(--space-4);
-}
-
-.compare__similarity {
-  margin-top: var(--space-3);
-}
-
-.compare__value {
-  margin: 0;
-  min-width: 0;
-  padding-left: var(--space-3);
-  border-left: 2px solid var(--line-strong);
-  font-size: var(--fs-sm);
-  color: var(--ink-secondary);
-  line-height: var(--lh-snug);
-}
-
-.compare__value--proposed {
-  border-left-color: var(--accent);
-}
-
 /* ── Notice ── */
 
 .notice {
@@ -643,10 +537,6 @@
 
 /* ── RiskBadge ── */
 
-.badge.risk-badge--sm {
-  padding: 0.0625rem 0.375rem;
-}
-
 /* ── SourceNote, MagnitudeBar ── */
 
 .meta.source-note {
@@ -781,19 +671,4 @@
   flex-wrap: wrap;
 }
 
-.panel__body.modal__confirm-body {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.inset.modal__danger {
-  border-left: 3px solid var(--status-critical);
-  display: flex;
-  gap: var(--space-3);
-  align-items: flex-start;
-}
-
 /* --ink-secondary, not .meta: --ink-muted on --surface-inset is 4.42:1, under AA. */
-.modal__text {
-  color: var(--ink-secondary);
-}

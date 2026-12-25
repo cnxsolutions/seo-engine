@@ -2,34 +2,27 @@
 // Forme de GET /api/gbp/posts, POST /api/gbp/posts et POST /api/gbp/posts/publish
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// Declare une fois, importe par les routes qui produisent et par l'onglet
-// « Fiche Google » qui rend — exactement le patron de app/api/generate/feed-types.ts,
-// et pour la raison ecrite dans son en-tete : les deux vues de /generate et
-// /publish redeclaraient chacune leur `Generation`, et les deux avaient derive de
-// la table.
+// Declare une fois, importe par les routes qui produisent et par la carte
+// « Fiche Google » de l'ecran « Pages » qui rend.
 //
-// POURQUOI UN SECOND MODULE PLUTOT QUE DES CHAMPS DE PLUS DANS LE PREMIER.
+// Un module a part, et une route a part : `gbp_posts_status_check` autorise
+// 'incertain', absent de `GenerationStatus`, et un post de fiche n'a ni ville, ni
+// adresse, ni type de page. Les pages ne dependent donc jamais de la migration 019.
 //
-// `GenerationFeedResponse` ne peut pas porter les posts, et ce n'est pas une
-// question de gout : `gbp_posts_status_check` autorise 'incertain', absent de
-// `GenerationStatus` ; `generations.city` est NOT NULL alors qu'un post de fiche
-// n'a pas de ville ; `slug`, `page_type`, `published_url` et `publish_mode`
-// seraient nuls et mensongers sur chaque ligne de post.
-//
-// La raison de LIVRAISON pese plus lourd encore : le chantier A (conscience de
-// l'existant) ne doit jamais dependre de la migration 019. Si les posts
-// partageaient /api/generate, un depot ou 019 n'est pas appliquee verrait le feed
-// des PAGES tomber avec le feed des posts. Deux routes, deux migrations, deux
-// pannes independantes.
-//
-// CE QUE CE MODULE TIRE : deux types, et rien d'autre. `FeedSite`, pour que la
-// liste des sites soit la meme des deux cotes, et `GbpPostAngle`, la seule
-// declaration des sept angles du produit. Les deux sont effacables a la
-// compilation ; l'onglet est un composant client et n'embarque donc aucun code de
-// domaine par ce chemin.
+// CE QUE CE MODULE TIRE : un type, et rien d'autre. `GbpPostAngle`, la seule
+// declaration des sept angles du produit, est effacable a la compilation ; la
+// carte est un composant client et n'embarque donc aucun code de domaine par ce
+// chemin.
 
-import type { FeedSite } from '@/app/api/generate/feed-types'
 import type { GbpPostAngle } from '@/src/core/domain/gbp/rotation'
+
+/** Le site d'un post, sans aucun identifiant de publication. */
+export interface FeedSite {
+  id: string
+  name: string
+  type: string
+  url: string
+}
 
 // ─── Angles ─────────────────────────────────────────────────────────────────
 

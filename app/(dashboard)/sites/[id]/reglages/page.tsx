@@ -9,16 +9,18 @@
 //   1. Connexion Google   — c'est là que reviennent /api/google/sync et
 //                           /api/google/select, avec leur verdict en requête
 //   2. Identité et accès  — nom, adresse, état actif, identifiants du connecteur
-//   3. Accès client       — qui peut ouvrir l'espace client de ce site (L1)
-//   4. Schéma CMS         — WordPress seulement : un site Next.js se décrit par
+//   3. Lecture du site    — les pages que l'outil a vues, et les relire (U4)
+//   4. Accès client       — qui peut ouvrir l'espace client de ce site (L1)
+//   5. Schéma CMS         — WordPress seulement : un site Next.js se décrit par
 //                           l'analyse de son dépôt, pas par un CMS
-//   5. Zone dangereuse    — en dernier, toujours
+//   6. Zone dangereuse    — en dernier, toujours
 //
 // Lecture par `loadSite()` (../site-data) : `SITE_SAFE_COLUMNS`, aucun secret,
 // et le formulaire client ne reçoit qu'une projection à la main de la ligne.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { notFound } from 'next/navigation'
+import { Suspense } from 'react'
 import { DeleteSiteZone } from '../../SiteActions'
 import { EditSiteForm, type EditableSite } from '../../EditSiteForm'
 import { AnalyzeRepoButton } from '../../AnalyzeRepoButton'
@@ -27,6 +29,7 @@ import { TabIntro } from '../TabIntro'
 import { ClientAccessSection } from './ClientAccess'
 import { GoogleConnectionSection } from './GoogleConnection'
 import { SchemaPanel } from './SchemaPanel'
+import { SiteReadingSection } from './SiteReading'
 import '../../sites.css'
 
 export const dynamic = 'force-dynamic'
@@ -79,6 +82,10 @@ export default async function SiteSettingsPage({
         </p>
         <EditSiteForm site={editable} />
       </section>
+
+      <Suspense fallback={null}>
+        <SiteReadingSection siteId={site.id} />
+      </Suspense>
 
       <ClientAccessSection siteId={site.id} />
 

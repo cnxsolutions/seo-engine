@@ -3,10 +3,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // Declaree une fois, importee par la route qui la produit, par la projection
-// partagee (./project) et par les vues qui la rendent — meme patron que
-// app/api/generate/feed-types.ts, dont l'en-tete raconte ce qu'a coute une
-// seconde declaration de la meme forme : deux `Generation` cote front, tous deux
-// derives de la table, dont l'un ne savait pas nommer 'rejected'.
+// partagee (./project) et par les vues qui la rendent.
 //
 // CE QUI N'EST PAS LA, ET POURQUOI
 //
@@ -79,9 +76,7 @@ export interface InventoryEntryDto {
 /**
  * Ce que le moteur sait du site, en une poignee de faits.
  *
- * `InventorySummary` est le SEUL resume de fraicheur du produit : les autres
- * contrats (app/api/generate/feed-types.ts) l'importent d'ici plutot que d'en
- * redeclarer les sept champs.
+ * `InventorySummary` est le SEUL resume de fraicheur du produit.
  */
 export interface InventorySummary {
   siteId: string

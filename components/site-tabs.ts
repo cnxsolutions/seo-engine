@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Les onglets d'un site — la seule liste, lue par la barre d'onglets du site
 //
-// Tout ce qui concerne un site vit sous /sites/<id> : calendrier, publication,
+// Tout ce qui concerne un site vit sous /sites/<id> : sujets, pages,
 // performances Google, réglages. Il n'y a plus d'écran « Calendrier » ou
 // « Analytics » à côté qui montrerait tous les sites à la fois et ferait choisir
 // le site une seconde fois. La barre d'onglets du site (components/SiteTabs.tsx)
@@ -15,8 +15,6 @@
 
 export const SITE_TABS = [
   { slug: 'sujets', label: 'Sujets' },
-  { slug: 'calendrier', label: 'Calendrier' },
-  { slug: 'publication', label: 'Publication' },
   { slug: 'pages', label: 'Pages' },
   { slug: 'performances', label: 'Performances' },
   { slug: 'demandes', label: 'Demandes' },
@@ -37,6 +35,8 @@ const SEGMENT_ALIASES: Record<string, SiteTabSlug> = {
   edit: 'reglages',
   google: 'reglages',
   existing: 'pages',
+  calendrier: 'pages',
+  publication: 'pages',
   strategie: 'sujets',
   'mots-cles': 'sujets',
 }

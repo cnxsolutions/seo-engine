@@ -49,7 +49,7 @@ export async function PublishedTracking({ site }: { site: { id: string; name: st
         icon={FileText}
         title="Aucune page publiée par le moteur depuis six mois"
         description="Le suivi commence le jour où une page du calendrier est publiée : ses impressions, ses positions et les requêtes qui la montrent s’afficheront ici."
-        action={{ label: 'Voir le calendrier', href: `/sites/${site.id}/calendrier` }}
+        action={{ label: 'Voir les pages', href: `/sites/${site.id}/pages` }}
       />
     )
   }
