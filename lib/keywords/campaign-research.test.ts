@@ -3,14 +3,17 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { generateJson } from '@/lib/ai/provider'
 import type { SafeCampaign } from '@/lib/db'
 import type { SiteInventory } from '@/src/core/domain/existing/inventory'
 import { MAX_PENDING_RUNS, normalizeKeyword, type KeywordMetrics } from '@/src/core/domain/keywords/planner'
 import type { OfferProfileFields } from '@/src/core/domain/offer/profile'
-import { buildReadyResearches, refreshOldestResearch, startCampaignResearch, type CampaignResearchDeps } from './campaign-research'
+import { buildReadyResearches, defaultCampaignResearchDeps, refreshOldestResearch, startCampaignResearch, type CampaignResearchDeps } from './campaign-research'
 import type { CampaignResearch, CampaignResearchStore, ResearchRun } from './campaign-store'
 import type { Prompt } from './grouping'
 import type { ResearchPayload } from './subjects'
+
+vi.mock('@/lib/ai/provider', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/ai/provider')>()), generateJson: vi.fn(async () => '{}') }))
 
 const NOW = new Date('2026-12-23T12:00:00Z')
 
@@ -248,5 +251,13 @@ describe('buildReadyResearches', () => {
     expect(saved).toEqual([])
     expect(store.failResearch).toHaveBeenCalledWith('r1', expect.not.stringContaining('401'))
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('401'))
+  })
+})
+
+describe('who sorts the keywords', () => {
+  it('is Sonnet, whatever the state of the OpenAI account', async () => {
+    await defaultCampaignResearchDeps().ask({ systemPrompt: 's', userPrompt: 'u' })
+
+    expect(vi.mocked(generateJson)).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-sonnet', systemPrompt: 's', userPrompt: 'u' }))
   })
 })

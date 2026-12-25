@@ -24,7 +24,7 @@
 // search: its seeds are read from the same ones, still fresh.
 
 import { parseAiJsonObject } from '@/lib/ai/openai'
-import { DEFAULT_PLANNING_MODEL, generateJson } from '@/lib/ai/provider'
+import { generateJson, type AiModel } from '@/lib/ai/provider'
 import { getCampaignByIdSafe, type SafeCampaign } from '@/lib/db'
 import { loadSiteInventory } from '@/lib/existing/inventory'
 import { campaignCityNames, isNationalCampaign, targetCommunes } from '@/lib/geo/scope'
@@ -62,6 +62,13 @@ export interface CampaignResearchDeps {
   now(): Date
 }
 
+/**
+ * Not the small tier of the other background tasks: with the same questions,
+ * Haiku 4.5 kept the bare service names (« Paiements », « Trésorerie ») and a
+ * page written from one is a page nobody asked for (24/12/2026).
+ */
+const SORTING_MODEL: AiModel = 'claude-sonnet'
+
 export function defaultCampaignResearchDeps(): CampaignResearchDeps {
   return {
     store: supabaseCampaignResearchStore,
@@ -85,7 +92,7 @@ export function defaultCampaignResearchDeps(): CampaignResearchDeps {
     pendingRuns: countPendingRuns,
     // 60 searches and their verdicts, or the groups of the ones kept: 3 000 tokens at most. Room for a model that reasons first.
     ask: ({ systemPrompt, userPrompt }) =>
-      generateJson({ systemPrompt, userPrompt, model: DEFAULT_PLANNING_MODEL, maxTokens: 8_000, temperature: 0.2, standIn: true }),
+      generateJson({ systemPrompt, userPrompt, model: SORTING_MODEL, maxTokens: 8_000 }),
     now: () => new Date(),
   }
 }
