@@ -32,8 +32,8 @@ const slot = (campaign: string, day: string, status: string, kind: 'page' | 'gbp
   )
 const generation = (campaign: string | null, status: string, intent = 'create') =>
   db.query(
-    `insert into public.generations (campaign_id, site_id, city, page_type, status, intent, title) values ($1, $2, 'Troyes', 'pillar', $3, $4, $5)`,
-    [campaign, MARTIN, status, intent, `Accueil ${STAMP}`],
+    `insert into public.generations (campaign_id, site_id, city, page_type, status, intent, refresh_target_path, title) values ($1, $2, 'Troyes', 'pillar', $3, $4, $5, $6)`,
+    [campaign, MARTIN, status, intent, intent === 'refresh' ? '/accueil' : null, `Accueil ${STAMP}`],
   )
 
 beforeAll(async () => {
