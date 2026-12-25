@@ -48,6 +48,9 @@ Le cycle complet, du site connecte a la page en ligne :
    vectorielle sur le contenu existant), et fait rediger l'IA en respectant le
    brief. La page complete est persistee — HTML, JSON-LD, FAQ, maillage interne.
 6. **Publier.** Sur WordPress via l'API REST, sur Next.js via un commit GitHub.
+   L'onglet « Pages » du site montre chaque page, de la prevue a la publiee : on
+   y relit et publie celles qui attendent un accord, on y lit pourquoi une page
+   est refusee, on y change une date.
    Puis notifier les moteurs de recherche (IndexNow, ping sitemap, API Indexing).
 
 Tout cela se pilote depuis un tableau de bord web, mais le deroule quotidien

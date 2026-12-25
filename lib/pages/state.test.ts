@@ -149,6 +149,11 @@ describe('a page turned down', () => {
     expect(only({ slots: [slot({ status: 'failed', error: 'Gateway Timeout' })] }))
       .toMatchObject({ state: 'failed', title: 'Couvreur à Troyes : prix et délais', sentence: 'Pas écrite : le service qui écrit les pages n’a pas répondu à temps.' })
   })
+
+  it('is said unwritten when nothing recorded says it was judged', () => {
+    expect(only({ slots: [slot({ status: 'failed', writtenId: 'g1' })], written: [written({ status: 'rejected', error: 'Rejete par le pipeline : JSON malforme' })] }))
+      .toMatchObject({ state: 'failed', sentence: 'Pas écrite : le service qui écrit les pages a rendu un texte illisible.' })
+  })
 })
 
 describe('one line per page', () => {

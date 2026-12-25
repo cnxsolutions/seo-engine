@@ -1,17 +1,16 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { TODO_CHANGED } from '@/components/Sidebar'
 import { Button, FieldError } from '@/components/ui'
+import { useScreenRefresh } from '@/components/use-screen-refresh'
 import type { Todo } from '@/lib/home/state'
 
 /** The one button of a line: it opens the screen, or does it on the spot and the line leaves. */
 export function TodoButton({ action, about, primary }: { action: Todo['action']; about: string; primary: boolean }) {
-  const router = useRouter()
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [refreshing, startRefresh] = useTransition()
+  const { refresh, refreshing } = useScreenRefresh()
   const variant = primary ? 'primary' : 'secondary'
   const ariaLabel = `${action.label} : ${about}`
 
@@ -28,7 +27,7 @@ export function TodoButton({ action, about, primary }: { action: Todo['action'];
         return
       }
       window.dispatchEvent(new Event(TODO_CHANGED))
-      startRefresh(() => router.refresh())
+      refresh()
     } catch {
       setError('Impossible de joindre le serveur.')
     } finally {

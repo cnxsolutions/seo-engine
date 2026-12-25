@@ -307,6 +307,19 @@ Premier onglet du site : de l'offre à l'écriture, une campagne à la fois.
   lancer. Il dit combien de pages, la première et la dernière date.
 - Dessous : pages prévues, recherches auxquelles le site répond déjà, pages en ligne, recherches écartées.
 
+### 9.6 ter L'onglet « Pages » d'un site (U4)
+
+Une ligne par page, de la prévue à la publiée : date, titre, une phrase, une étiquette, un bouton.
+
+- L'ordre dit quoi faire : d'abord ce qui attend l'accord de l'opérateur, puis ce qui s'écrit ou va s'écrire, puis le passé.
+- Cinq filtres avec leur nombre (Toutes, À relire, Prévues, En ligne, Refusées), dans l'adresse. « Voir en calendrier »
+  montre la même liste au mois ; à 375 px le mois devient une liste.
+- **La ligne s'ouvre sur place** : le plan et la date d'une page prévue, le texte d'une page écrite (jamais son HTML
+  brut) avec « Publier la page » juste dessous, les raisons en français d'une page refusée et le geste qui la débloque.
+- Ce qu'un geste a donné se dit au pied de l'écran, pas dans la ligne : la page change de place, ou quitte la liste.
+- « En ligne » ne compte que ce que les visiteurs voient ; une page envoyée mais pas visible dit « Pas visible », et pourquoi.
+- Les pages trouvées sur le site et les posts de la fiche Google s'ouvrent d'ici, sans onglet à eux.
+
 ### 9.7 Prospection (docs/cadrage-leads.md)
 
 Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN » à l'écran : « prospect », « lien »,

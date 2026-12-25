@@ -8,9 +8,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { TODO_CHANGED } from '@/components/Sidebar'
 import { Notice } from '@/components/ui'
+import { useScreenRefresh } from '@/components/use-screen-refresh'
 import type { Sent } from '@/lib/pages/publication'
 import type { SitePage } from '@/lib/pages/state'
 import { PageRow } from './PageRow'
@@ -19,24 +19,24 @@ import { PageRow } from './PageRow'
 const REFRESH_MS = 30_000
 
 export function PagesList({ siteId, pages, now }: { siteId: string; pages: readonly SitePage[]; now: string }) {
-  const router = useRouter()
+  const { refresh } = useScreenRefresh()
   const [outcome, setOutcome] = useState<Sent | null>(null)
 
   const moving = pages.some(({ state }) => state === 'writing' || state === 'ready')
   useEffect(() => {
     if (!moving) return
     const timer = setInterval(() => {
-      if (!document.hidden) router.refresh()
+      if (!document.hidden) refresh()
     }, REFRESH_MS)
     return () => clearInterval(timer)
-  }, [moving, router])
+  }, [moving, refresh])
 
   /** The server is read again; the home's count follows. */
   const done = useCallback((sent: Sent) => {
     setOutcome(sent)
     window.dispatchEvent(new Event(TODO_CHANGED))
-    router.refresh()
-  }, [router])
+    refresh()
+  }, [refresh])
 
   return (
     <>

@@ -236,10 +236,12 @@ interface Known {
   landing: Landing
 }
 
-function describe(state: PageState, known: Known, now: Date): SitePage {
+function describe(found: PageState, known: Known, now: Date): SitePage {
   const { slot, attempt, landing } = known
-  const turnedDown = state === 'refused' || state === 'failed'
+  const turnedDown = found === 'refused' || found === 'failed'
   const refusal = turnedDown ? readRefusal(attempt?.error ?? slot?.error ?? null, attempt?.refusalKind ?? null) : null
+  // What was recorded wins: a page « refusée » whose writing broke down was never judged, and its sentence says so.
+  const state = refusal?.cause === 'breakdown' ? 'failed' : found
   const toCome = state === 'planned' || state === 'writing'
   const gestures = gesturesOf(state, known, refusal)
   return {

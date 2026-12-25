@@ -447,7 +447,7 @@ interface BlockedInput {
  */
 function firstBlockedReason(input: BlockedInput): string | null {
   if (!input.enabled) {
-    return 'Les posts de fiche sont désactivés pour ce site : activez-les sur la campagne pour que le moteur puisse écrire sur la fiche.'
+    return 'Les posts de fiche sont désactivés pour ce site : activez-les sur la campagne pour que l’outil puisse écrire sur la fiche.'
   }
 
   if (!input.credentialsReady) {
