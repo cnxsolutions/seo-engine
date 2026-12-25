@@ -19,6 +19,7 @@ import {
   mergeSubjects,
   readKeywordBoard,
   readSiteKeywords,
+  retryFailedSearches,
   supabaseCampaignResearchStore as store,
   type StoredSubject,
 } from '@/lib/keywords/campaign-store'
@@ -111,7 +112,7 @@ describe('une recherche', () => {
 
     expect(await lineOf(FIRST)).toMatchObject({
       active: false, offerValidated: false, research: { status: 'built', subjects_count: 3 },
-      searches: { total: 0, waiting: 0 }, subjects: { proposed: 2, validated: 0, published: 0 },
+      searches: { total: 0, waiting: 0, place: null }, subjects: { proposed: 2, validated: 0, published: 0 },
     })
     expect(await lineOf(SECOND)).toMatchObject({ research: null, subjects: { proposed: 0, validated: 0, published: 0 } })
   })
@@ -124,7 +125,15 @@ describe('une recherche', () => {
       'select id, seeds from public.keyword_research_runs where campaign_id = $1 order by requested_at', [SECOND])
     expect(queued.map((run) => run.seeds)).toEqual([[key('couvreur'), key('toiture')], [key('zinguerie')]])
     expect((await latestResearch(SECOND))?.run_ids.sort()).toEqual(queued.map((run) => run.id).sort())
-    expect(await lineOf(SECOND)).toMatchObject({ research: { status: 'searching' }, searches: { total: 2, waiting: 2 } })
+    expect(await lineOf(SECOND)).toMatchObject({ research: { status: 'searching' }, searches: { total: 2, waiting: 2, retrying: 0, failed: 0 } })
+
+    // One search given up, the other asked again: the operator puts the first back in the queue, once.
+    await db.query("update public.keyword_research_runs set status = 'failed', outcome = 'failed', detail = 'x', finished_at = now() where id = $1", [queued[0].id])
+    await db.query("update public.keyword_research_runs set outcome = 'failed' where id = $1", [queued[1].id])
+    expect((await readKeywordBoard(SECOND)).searches).toMatchObject({ total: 2, waiting: 1, retrying: 1, failed: 1, place: { rank: expect.any(Number), ready: { day: expect.any(String) } } })
+    expect(await retryFailedSearches(SECOND)).toBe(1)
+    expect(await retryFailedSearches(SECOND)).toBe(0)
+    expect((await readKeywordBoard(SECOND)).searches).toMatchObject({ waiting: 2, retrying: 1, failed: 0 })
 
     const claims = await Promise.all([store.claimBuilding(id, NOW), store.claimBuilding(id, NOW)])
     expect(claims.filter(Boolean)).toHaveLength(1)

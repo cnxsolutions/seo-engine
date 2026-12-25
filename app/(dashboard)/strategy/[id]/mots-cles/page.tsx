@@ -18,7 +18,7 @@ import { useParams } from 'next/navigation'
 import { Tabs } from '@/components/charts'
 import { Button, EmptyState, Notice, PageHeader } from '@/components/ui'
 import type { KeywordBoard, StoredKeyword, StoredSubject, SubjectDecision } from '@/lib/keywords/campaign-store'
-import { isDecidable, MAX_MERGED_SUBJECTS, researchState, viewOf, type SubjectView } from '@/lib/keywords/labels'
+import { isDecidable, MAX_MERGED_SUBJECTS, researchState, unansweredSearches, viewOf, type SubjectView } from '@/lib/keywords/labels'
 import type { Campaign } from '@/lib/types'
 import { DiscardedKeywords } from './DiscardedKeywords'
 import { MergeDialog } from './MergeDialog'
@@ -80,7 +80,8 @@ export default function CampaignKeywordsPage() {
     load()
   }, [load])
 
-  const state = board ? researchState(board) : null
+  const state = board ? researchState(board, new Date()) : null
+  const unanswered = board ? unansweredSearches(board) : null
   const running = state?.running ?? false
   useEffect(() => {
     if (!running) return
@@ -89,11 +90,12 @@ export default function CampaignKeywordsPage() {
     return () => clearInterval(timer)
   }, [running, loadBoard])
 
-  const launch = async () => {
+  const ask = async (path: 'keywords' | 'keywords/retry') => {
+    if (launching) return
     setLaunching(true)
     setActionError(null)
     try {
-      await readJsonOrThrow(await fetch(`/api/campaigns/${id}/keywords`, { method: 'POST' }))
+      await readJsonOrThrow(await fetch(`/api/campaigns/${id}/${path}`, { method: 'POST' }))
       await loadBoard()
     } catch (error) {
       setActionError(messageOf(error))
@@ -147,8 +149,10 @@ export default function CampaignKeywordsPage() {
   const shown = subjects.filter((subject) => viewOf(subject) === view)
   const chosen = shown.filter((subject) => selected.has(subject.id))
   const locked = board?.research?.status === 'building'
+  /** The searches already answered are read back: only the others are asked again. */
+  const relaunch = board?.offerValidated ? { label: 'Relancer', onClick: () => ask('keywords') } : undefined
   const launchButton = (
-    <Button variant={board?.research ? 'secondary' : 'primary'} icon={Search} loading={launching} disabled={!board?.offerValidated || running} onClick={launch}>
+    <Button variant={board?.research ? 'secondary' : 'primary'} icon={Search} loading={launching} disabled={!board?.offerValidated || running} onClick={() => ask('keywords')}>
       {board?.research ? 'Relancer la recherche' : 'Lancer la recherche'}
     </Button>
   )
@@ -192,9 +196,14 @@ export default function CampaignKeywordsPage() {
               action={{ label: 'Ouvrir la fiche', href: `/strategy/${id}/offre` }}
             />
           )}
-          {state && <Notice tone={state.tone} title={state.title} body={state.body ?? undefined} />}
+          {state && (
+            <Notice tone={state.tone} title={state.title} body={state.body ?? undefined} action={board.research?.status === 'failed' ? relaunch : undefined} />
+          )}
+          {unanswered && (
+            <Notice tone="warning" title={unanswered.title} body={unanswered.body} action={{ label: 'Relancer', onClick: () => ask('keywords/retry') }} />
+          )}
           {board.research?.status === 'built' && board.research.detail && (
-            <Notice tone="warning" title="À savoir avant de lire la liste" body={board.research.detail} />
+            <Notice tone="warning" title="À savoir avant de lire la liste" body={board.research.detail} action={board.searches.failed > 0 ? relaunch : undefined} />
           )}
           {actionError && <Notice tone="critical" title="Action non effectuée" body={actionError} onDismiss={() => setActionError(null)} />}
 

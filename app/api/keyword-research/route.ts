@@ -8,7 +8,7 @@ import { MAX_PENDING_RUNS, MAX_PLANNER_SEED_LENGTH, MAX_PLANNER_SEEDS, seedBatch
  * /api/keyword-research — the Keyword Planner searches (M3, ADS-1 to ADS-5).
  *
  *   POST { campaignId?, seeds }  queues one search; the scheduler hands it to
- *                                the indexer's Chrome at its next pass (three a
+ *                                the indexer's Chrome at its next pass (six a
  *                                day, R9), never at once.
  *   GET                          the latest searches, newest first.
  *

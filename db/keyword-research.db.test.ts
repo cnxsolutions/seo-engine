@@ -2,7 +2,7 @@
 // M3 — le planificateur Google Ads against the LOCAL Supabase (migration 041)
 //
 // The store's queries on real rows: a run claimed once only, a run cut by a
-// restart closed as failed, volumes upserted then read back, and the rights:
+// restart asked again once, volumes upserted then read back, and the rights:
 // nothing for the public keys. Every row carries a unique stamp and is removed
 // in afterAll.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -14,6 +14,7 @@ import {
   STALE_RUN_DETAIL,
   countPendingRuns,
   getKeywordRun,
+  pendingRunIds,
   readKeywordMetrics,
   supabaseKeywordResearchStore as store,
 } from '@/lib/keywords/store'
@@ -72,17 +73,29 @@ describe('planificateur Google Ads — migration 041 et ses requetes', () => {
     expect(row).toMatchObject({ keywordNormalized: keyword, volumeLow: 1000, volumeHigh: 10000, trend3m: 12.5, bidLow: 0.91, competition: 'low' })
   })
 
-  it('une recherche coupee par un redemarrage est fermee en echec, jamais rejouee', async () => {
+  it('une recherche coupee par un redemarrage est redemandee une fois, puis fermee en echec', async () => {
     const queued = await store.enqueue({ campaignId: null, seeds: [`zinguerie ${STAMP}`] })
     runIds.push(queued.id)
-    await db.query(
-      "update public.keyword_research_runs set status = 'running', started_at = now() - interval '1 hour' where id = $1",
-      [queued.id],
-    )
+    const cut = async () => {
+      await db.query("update public.keyword_research_runs set status = 'running', started_at = now() - interval '1 hour' where id = $1", [queued.id])
+      expect(await store.closeStaleRuns(new Date(NOW.getTime() - 15 * 60_000), NOW)).toBeGreaterThanOrEqual(1)
+      return getKeywordRun(queued.id)
+    }
 
-    expect(await store.closeStaleRuns(new Date(NOW.getTime() - 15 * 60_000), NOW)).toBeGreaterThanOrEqual(1)
+    expect(await cut()).toMatchObject({ status: 'pending', outcome: 'failed', detail: STALE_RUN_DETAIL, finished_at: null })
+    expect(await cut()).toMatchObject({ status: 'failed', outcome: 'failed', detail: STALE_RUN_DETAIL, finished_at: expect.any(String) })
+  })
 
-    expect(await getKeywordRun(queued.id)).toMatchObject({ status: 'failed', outcome: 'failed', detail: STALE_RUN_DETAIL })
+  it('une recherche sans reponse garde sa place, et son second essai se reconnait', async () => {
+    const queued = await store.enqueue({ campaignId: null, seeds: [`faitage ${STAMP}`] })
+    runIds.push(queued.id)
+    await db.query("update public.keyword_research_runs set requested_at = '2000-01-01' where id = $1", [queued.id])
+    expect(await store.claimNext(NOW)).toMatchObject({ id: queued.id, outcome: null })
+
+    await store.askAgain(queued.id, 'Pas de résultats en 2 min.')
+
+    expect((await pendingRunIds())[0]).toBe(queued.id)
+    expect(await store.claimNext(NOW)).toMatchObject({ id: queued.id, status: 'running', outcome: 'failed' })
   })
 
   it('le resultat d une recherche s enregistre avec ses mots-cles', async () => {

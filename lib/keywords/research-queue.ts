@@ -12,14 +12,14 @@
 //     account): blocked there, nothing runs here, and the reverse;
 //   - sign-in page or challenge: the session is blocked for EVERY Chrome action
 //     until someone signs in again and presses « Reprendre ». Never a retry.
-//   - a run cut by a restart (Chrome killed mid-search, seen in M0) is closed as
-//     failed and must be asked again: never replayed on its own.
+//   - no answer (a page that never loads, a restart mid-search): asked again
+//     once, at the next pass, then left as failed for the operator to relaunch.
 
 import { indexerFromEnv } from '@/lib/indexing/requester'
 import { supabaseIndexRequestStore, type IndexRequestStore } from '@/lib/indexing/request-store'
 import { normalizeKeyword, runsLeftToday, STALE_RUN_MINUTES, stopsTheSession, type PlannerOutcome } from '@/src/core/domain/keywords/planner'
 import { keywordPlannerFromEnv, type KeywordPlanner } from './planner-client'
-import { supabaseKeywordResearchStore, type KeywordResearchStore, type RunResult } from './store'
+import { supabaseKeywordResearchStore, type KeywordResearchStore, type KeywordRun, type RunResult } from './store'
 
 export interface KeywordResearchDeps {
   store: KeywordResearchStore
@@ -46,7 +46,7 @@ export interface KeywordResearchReport {
   runId: string | null
   outcome: PlannerOutcome | null
   ideas: number
-  /** Runs found cut by a restart, closed as failed on this pass. */
+  /** Runs found cut by a restart on this pass, asked again or closed. */
   closedStale: number
   error: string | null
 }
@@ -62,7 +62,7 @@ export async function processKeywordResearchQueue(
   const { planner, store } = deps
   if (!planner) return { ...report, status: 'skipped', skipReason: 'not_configured' }
 
-  let claimedId: string | null = null
+  let claimed: KeywordRun | null = null
   try {
     const now = deps.now()
     report.closedStale = await store.closeStaleRuns(new Date(now.getTime() - STALE_RUN_MINUTES * 60_000), now)
@@ -78,7 +78,7 @@ export async function processKeywordResearchQueue(
 
     const run = await store.claimNext(now)
     if (!run) return { ...report, status: 'skipped', skipReason: 'nothing_queued' }
-    claimedId = run.id
+    claimed = run
     report.runId = run.id
 
     const answer = await planner.findIdeas(run.seeds)
@@ -92,8 +92,8 @@ export async function processKeywordResearchQueue(
       return { ...report, status: 'stopped' }
     }
     if (answer.outcome === 'failed') {
-      await store.finishRun(run.id, result('failed', 'failed', answer.detail), answeredAt)
-      console.warn(`[mots-cles] recherche ${run.id} échouée : ${answer.detail}`)
+      const again = await askAgainOnce(store, run, answer.detail, answeredAt)
+      console.warn(`[mots-cles] recherche ${run.id} sans réponse, ${again ? 'redemandée au prochain passage' : 'pour la seconde fois : abandonnée'} : ${answer.detail}`)
       return report
     }
 
@@ -105,13 +105,23 @@ export async function processKeywordResearchQueue(
     return report
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    if (claimedId) {
+    if (claimed) {
       // Best effort: the run must not stay « running » for the next pass to close.
-      await store.finishRun(claimedId, result('failed', 'failed', `Erreur du moteur : ${message}`), deps.now()).catch(() => undefined)
+      await askAgainOnce(store, claimed, `Erreur du moteur : ${message}`, deps.now()).catch(() => undefined)
     }
     console.error('[mots-cles] passage en erreur', message)
     return { ...report, status: 'failed', error: message }
   }
+}
+
+/** False when this was its second try: the run is then closed as failed. */
+async function askAgainOnce(store: KeywordResearchStore, run: KeywordRun, detail: string | null, now: Date): Promise<boolean> {
+  if (run.outcome === null) {
+    await store.askAgain(run.id, detail)
+    return true
+  }
+  await store.finishRun(run.id, result('failed', 'failed', detail), now)
+  return false
 }
 
 function result(status: RunResult['status'], outcome: PlannerOutcome, detail: string | null): RunResult {

@@ -30,7 +30,7 @@ export interface ResearchSeed {
   origin: Extract<KeywordOrigin, 'request' | 'seed' | 'offer' | 'search_console'>
 }
 
-/** New searches per research, three at most (R9): six campaigns stay within a week at three a day. */
+/** New searches per research, three at most (R9): six campaigns make three days of passes. */
 export const MAX_RESEARCH_RUNS = 3
 
 export interface SeedInput {

@@ -32,7 +32,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.mocked(getCampaignByIdSafe).mockResolvedValue({ id: ID } as Awaited<ReturnType<typeof getCampaignByIdSafe>>)
   vi.mocked(readValidatedOffer).mockResolvedValue(null)
-  vi.mocked(readKeywordBoard).mockResolvedValue({ research: null, built: null, searches: { total: 0, waiting: 0 }, subjects: [], keywords: [] })
+  vi.mocked(readKeywordBoard).mockResolvedValue({ research: null, built: null, searches: { total: 0, waiting: 0, retrying: 0, failed: 0, place: null, stopped: false }, subjects: [], keywords: [] })
 })
 
 describe('GET', () => {
