@@ -1,10 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { RotateCcw, Save, ShieldCheck } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button, FormField, Notice, formatDay } from '@/components/ui'
+import { useScreenRefresh } from '@/components/use-screen-refresh'
 import { GROUP_TEXT, SETTINGS_TEXT, SOURCE_TEXT } from '@/lib/settings/labels'
 import type { FieldView, GroupView, SettingSource } from '@/src/core/domain/settings/groups'
 
@@ -65,7 +65,7 @@ function hintOf(group: GroupView, field: FieldView, own: string | undefined): st
 }
 
 export function SettingsGroupCard({ group, canSave, redirectUri }: { group: GroupView; canSave: boolean; redirectUri: string | null }) {
-  const router = useRouter()
+  const { refresh } = useScreenRefresh()
   const text = GROUP_TEXT[group.id]
   const [draft, setDraft] = useState<Draft>(() => draftOf(group))
   const [busy, setBusy] = useState<'save' | 'check' | 'revert' | null>(null)
@@ -97,7 +97,7 @@ export function SettingsGroupCard({ group, canSave, redirectUri }: { group: Grou
       for (const field of group.fields) if (field.kind === 'secret' || field.kind === 'secret_json') next[field.key] = ''
       return next
     })
-    router.refresh()
+    refresh()
   }
 
   const submit = (event: React.FormEvent) => {
@@ -141,7 +141,7 @@ export function SettingsGroupCard({ group, canSave, redirectUri }: { group: Grou
     // The form now shows what the server has, not what was just forgotten.
     if (data.group) setDraft(draftOf(data.group as GroupView))
     setOutcome({ tone: 'good', title: 'Valeurs du serveur', text: SETTINGS_TEXT.reverted })
-    router.refresh()
+    refresh()
   }
 
   const errorOf = (key: string) => (fieldError?.field === key ? fieldError.message : undefined)

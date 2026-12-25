@@ -16,13 +16,13 @@ export const SHELL_TEXT = {
 } as const
 
 export const SITE_HEADER_TEXT = {
-  back: 'Sites',
+  back: 'Accueil',
   current: GLOSSARY.currentCycle.operator,
   span: (from: string, to: string) => `du ${from} au ${to}`,
   elapsed: (percent: number) => `Calendrier écoulé à ${percent} %`,
   pages: (planned: number, published: number) =>
     `${planned} page${planned > 1 ? 's' : ''} prévue${planned > 1 ? 's' : ''} · ${published} en ligne`,
-  none: 'Aucun calendrier en cours.',
+  none: 'Aucune écriture en cours.',
   repository: (repo: string, branch?: string | null) => `dépôt ${repo} · branche ${branch || 'par défaut'}`,
   wordpressUser: (user: string) => `utilisateur ${user}`,
 } as const

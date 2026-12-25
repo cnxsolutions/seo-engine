@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ParisTime } from '@/src/core/domain/keywords/queue'
-import { campaignState, headline, inOrder, nextEvent, nextSearch, todoList, type HomeCampaign, type HomeFacts } from './state'
+import { campaignState, headline, inOrder, nextEvent, nextSearch, todoList, type HomeCampaign, type HomeFacts, type HomeSite } from './state'
 
 /** Friday 25 December 2026, 16:00 in Paris. */
 const NOW = new Date('2026-12-25T15:00:00Z')
@@ -28,8 +28,9 @@ const campaign = ({ searches, subjects, pages, research, ...rest }: Overrides = 
 })
 const waiting = (rank: number, ready: ParisTime, extra: Overrides = {}) =>
   campaign({ research: { status: 'searching' }, ...extra, searches: { waiting: 2, place: { rank, ready }, ...extra.searches } })
+const site = (overrides: Partial<HomeSite> = {}): HomeSite => ({ id: 's1', name: 'Lambert', access: true, described: true, google: 'ok', read: true, ...overrides })
 const facts = (overrides: Partial<HomeFacts> = {}): HomeFacts => ({
-  sites: [{ id: 's1', name: 'Lambert' }], campaigns: [], reviews: [], requests: 0, googleStopped: false, outage: null, ...overrides,
+  sites: [site()], disabled: [], campaigns: [], reviews: [], requests: 0, googleStopped: false, outage: null, ...overrides,
 })
 const ids = (overrides: Partial<HomeFacts>) => todoList(facts(overrides)).map(({ id }) => id)
 
@@ -120,6 +121,7 @@ describe('todoList (UX-R2, UX-R4)', () => {
 
   it('puts what blocks everything first, then the choices, then the rest', () => {
     const all = facts({
+      sites: [site(), site({ id: 's2', google: 'missing' }), site({ id: 's3', access: false })],
       googleStopped: true, requests: 2, outage: 'no_credit', reviews: [{ siteId: 's2', siteName: 'Durand', pages: 10 }],
       campaigns: [
         campaign({ id: 'paused', active: false, subjects: { proposed: 14 } }),
@@ -129,8 +131,24 @@ describe('todoList (UX-R2, UX-R4)', () => {
         campaign({ id: 'start', research: null }),
       ],
     })
-    expect(todoList(all).map(({ id }) => id)).toEqual(['google', 'choose-choose', 'choose-paused', 'search-failed', 'offer-offer', 'research-start', 'requests', 'review-s2', 'openai'])
+    expect(todoList(all).map(({ id }) => id)).toEqual(['google', 'access-s3', 'choose-choose', 'choose-paused', 'search-failed', 'offer-offer', 'research-start', 'requests', 'review-s2', 'connect-s2', 'openai'])
     expect(todoList(all).every(({ title, body, action }) => title && body && action.label)).toBe(true)
+  })
+
+  it('asks for one thing at a time on a site, the most blocking first', () => {
+    const steps: Array<[Partial<HomeSite>, string, string]> = [
+      [{ access: false, described: false, google: 'missing', read: false }, 'access-s1', 'reglages#site'],
+      [{ described: false, google: 'missing', read: false }, 'model-s1', 'reglages#modele'],
+      [{ google: 'missing', read: false }, 'connect-s1', 'reglages#google'],
+      [{ google: 'unchosen', read: false }, 'property-s1', 'google/select'],
+      [{ google: 'failing', read: false }, 'figures-s1', 'reglages#google'],
+      [{ read: false }, 'read-s1', 'reglages#analyse'],
+    ]
+    for (const [lacks, id, address] of steps) {
+      const todos = todoList(facts({ sites: [site(lacks)] }))
+      expect(todos.map((todo) => [todo.id, todo.action])).toEqual([[id, { label: expect.any(String), href: `/sites/s1/${address}` }]])
+      expect(todos[0].title).toContain('Lambert')
+    }
   })
 
   it('says what a choice changes', () => {

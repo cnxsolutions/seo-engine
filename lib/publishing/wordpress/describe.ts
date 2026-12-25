@@ -11,7 +11,7 @@
 // So the question is not "can you log in". It is "can you publish here, and who
 // will read the SEO metadata once you do".
 
-import { detectDialect, dialectNote, type SeoDialect } from './dialect'
+import { detectDialect, dialectNote, EXTENSION_NAMES, type SeoDialect } from './dialect'
 import { createWpClient, looksLikeApplicationPassword, WpError, type WpClient } from './rest'
 
 export interface WpDiagnosis {
@@ -19,6 +19,8 @@ export interface WpDiagnosis {
   message: string
   siteName?: string
   dialect?: SeoDialect
+  /** The account may put a page online, not only write one. Absent when the account could not be read. */
+  canPublish?: boolean
   /** Everything true but worth saying. */
   notes: string[]
 }
@@ -72,9 +74,9 @@ export async function diagnose(options: {
       ok: false,
       siteName: discovery.name,
       message: wrongKind
-        ? "Ce n'est pas un mot de passe d'application. WordPress en genere un de 24 caracteres " +
-          '(lettres et chiffres, en six groupes de quatre) dans Utilisateurs → Profil → ' +
-          "Application Passwords. Le mot de passe du compte n'est jamais accepte par l'API REST."
+        ? "Ce n'est pas un mot de passe d'application. WordPress en génère un de 24 caractères " +
+          '(lettres et chiffres, en six groupes de quatre) dans Utilisateurs, Profil, ' +
+          "Mots de passe d'application. Le mot de passe du compte n'est jamais accepté."
         : describeError(error),
       notes: [],
     }
@@ -97,15 +99,16 @@ export async function diagnose(options: {
       ok: false,
       siteName: discovery.name,
       dialect,
+      canPublish: false,
       message:
-        `Le compte « ${user.name ?? options.username} » ne peut pas creer de page sur ce site. ` +
-        `Un role Editeur ou Administrateur est requis.`,
+        `Le compte « ${user.name ?? options.username} » ne peut pas créer de page sur ce site. ` +
+        `Un rôle Éditeur ou Administrateur est requis.`,
       notes,
     }
   }
   if (!canPublish) {
     notes.push(
-      `Le compte « ${user.name ?? options.username} » peut rediger mais pas publier : ` +
+      `Le compte « ${user.name ?? options.username} » peut rédiger mais pas publier : ` +
         `les pages resteront en attente de relecture.`
     )
   }
@@ -114,9 +117,10 @@ export async function diagnose(options: {
     ok: true,
     siteName: discovery.name,
     dialect,
+    canPublish,
     message:
-      `${discovery.name ?? client.origin} · compte ${user.name ?? options.username} · ` +
-      `SEO : ${dialect === 'aucun' ? 'aucune extension' : dialect}`,
+      `Connecté à ${discovery.name ?? client.origin} avec le compte « ${user.name ?? options.username} ».` +
+      (dialect === 'aucun' ? '' : ` ${EXTENSION_NAMES[dialect]} recevra le titre et la description des pages.`),
     notes,
   }
 }

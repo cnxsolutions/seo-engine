@@ -1377,7 +1377,7 @@ textarea.input {
   flex-wrap: wrap;
 }
 
-/* ── Settings tab — four stacked sections, each reachable by its anchor ── */
+/* ── Settings tab — stacked sections, each reachable by its anchor ── */
 
 .settings {
   display: flex;
@@ -1389,7 +1389,7 @@ textarea.input {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  /* `#google`, `#schema`: an anchor lands with the heading visible. */
+  /* `#google`, `#modele`: an anchor lands with the heading visible. */
   scroll-margin-top: var(--space-5);
 }
 
@@ -1411,13 +1411,6 @@ textarea.input {
   font-size: var(--fs-lg);
   font-weight: 600;
   color: var(--ink-primary);
-}
-
-.settings-section__actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
 }
 
 .settings-section__lead {
@@ -1494,58 +1487,8 @@ textarea.input {
   min-width: 0;
 }
 
-/* ── Site picker — what the old cross-site screens became ── */
-
-.site-picker-page {
-  max-width: 720px;
-}
-
-.site-picker__chevron {
-  flex-shrink: 0;
-  color: var(--ink-faint);
-}
-
-.site-picker {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--space-2);
-}
-
-.site-picker__row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  background: var(--surface-card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  color: var(--ink-primary);
-  text-decoration: none;
-  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
-}
-
-.site-picker__row:hover {
-  border-color: var(--accent);
-  background: var(--surface-hover);
-}
-
-.site-picker__body {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-
-.site-picker__name {
-  font-weight: 600;
-  font-size: var(--fs-sm);
-}
-
 @media (max-width: 560px) {
   .tab-intro__title { font-size: var(--fs-lg); }
-  .site-picker__row { flex-wrap: wrap; }
 }
 
 /* ─── Demandes clients : la file et l'arbitrage (L5a, KW-10, design.md § 9.5) ─── */
@@ -2082,18 +2025,6 @@ textarea.input {
 }
 
 /* The section's name opens the list of every site: the inactive ones, the analyses, the removal. */
-.nav-section-label--link {
-  display: block;
-  color: var(--ink-muted);
-  text-decoration: none;
-  transition: color var(--dur-fast) var(--ease);
-}
-
-.nav-section-label--link:hover,
-.nav-section-label--link[aria-current] {
-  color: var(--accent-text);
-}
-
 .sidebar-env__text {
   min-width: 0;
 }

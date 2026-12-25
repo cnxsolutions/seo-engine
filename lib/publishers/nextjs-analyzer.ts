@@ -145,14 +145,14 @@ export async function analyzeNextJsRepo(
       throw new Error(`Branche « ${branch} » introuvable sur ${githubRepo} (GitHub ${treeRes.status})`)
     }
     const fallbackRes = await fetch(`${repoApi}/git/trees/master?recursive=1`, { headers })
-    if (!fallbackRes.ok) throw new Error('Impossible de lire le repo GitHub')
+    if (!fallbackRes.ok) throw new Error('Impossible de lire le dépôt GitHub : vérifiez son nom, et que le jeton y donne accès.')
     tree = (await fallbackRes.json()).tree || []
   } else {
     const payload = await treeRes.json()
     // GitHub caps a recursive tree and says so. Reading an amputated tree as if
     // it were complete is how a site silently gets "no sitemap detected".
     if (payload.truncated) {
-      throw new Error(`Arborescence tronquee par GitHub sur ${githubRepo} : depot trop volumineux pour une analyse fiable`)
+      throw new Error(`Le dépôt ${githubRepo} est trop gros pour être analysé en entier.`)
     }
     tree = payload.tree || []
   }

@@ -12,11 +12,11 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ id: s
     }
 
     if (site.type !== 'nextjs') {
-      return NextResponse.json({ error: 'Analyse repo uniquement pour les sites Next.js' }, { status: 400 })
+      return NextResponse.json({ error: 'Cette analyse est réservée aux sites tenus dans un dépôt GitHub.' }, { status: 400 })
     }
 
     if (!site.github_repo || !site.github_token) {
-      return NextResponse.json({ error: 'GitHub repo et token requis' }, { status: 400 })
+      return NextResponse.json({ error: 'Le dépôt GitHub et son jeton manquent.' }, { status: 400 })
     }
 
     // Analyse the branch we publish to, not the default one.
@@ -26,7 +26,7 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ id: s
     return NextResponse.json({ success: true, profile })
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Erreur analyse repo' },
+      { error: error instanceof Error ? error.message : 'Analyse impossible' },
       { status: 500 }
     )
   }

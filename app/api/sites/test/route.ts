@@ -42,14 +42,14 @@ export async function POST(req: NextRequest) {
     // Interpolated straight into the API path below: `owner/../../gists` would
     // otherwise point the caller's token at an endpoint we never meant to call.
     if (!GITHUB_REPO_PATTERN.test(githubRepo))
-      return NextResponse.json({ success: false, error: 'github_repo doit etre au format owner/repo' }, { status: 400 })
+      return NextResponse.json({ success: false, error: 'Le dépôt GitHub s’écrit « compte/dépôt ».' }, { status: 400 })
 
     // Test GitHub token validity
     try {
       const res = await fetch(`https://api.github.com/repos/${githubRepo}`, {
         headers: { Authorization: `token ${githubToken}`, Accept: 'application/vnd.github.v3+json' },
       })
-      if (!res.ok) return NextResponse.json({ success: false, error: `Repo GitHub inaccessible (HTTP ${res.status})` })
+      if (!res.ok) return NextResponse.json({ success: false, error: `Dépôt GitHub inaccessible (GitHub ${res.status}) : vérifiez son nom, et que le jeton y donne accès.` })
       const data = await res.json()
       return NextResponse.json({ success: true, siteName: data.full_name })
     } catch {

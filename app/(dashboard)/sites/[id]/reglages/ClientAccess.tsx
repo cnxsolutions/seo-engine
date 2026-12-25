@@ -6,6 +6,7 @@
 // rest of the settings tab alone.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import Link from 'next/link'
 import { Notice } from '@/components/ui'
 import { loadSiteAccess, type SiteAccess } from '@/lib/client-space/access'
 import { ClientAccessControls } from './ClientAccessControls'
@@ -19,23 +20,20 @@ async function readAccess(siteId: string): Promise<SiteAccess | null | 'error'> 
   }
 }
 
-export async function ClientAccessSection({ siteId }: { siteId: string }) {
+export async function ClientAccess({ siteId }: { siteId: string }) {
   const access = await readAccess(siteId)
 
   return (
-    <section id="acces-client" className="settings-section" aria-labelledby="h-acces-client">
-      <div className="settings-section__head">
-        <h3 id="h-acces-client" className="settings-section__title">Accès client</h3>
-      </div>
+    <>
       <p className="meta settings-section__lead">
         Les personnes invitées se connectent à leur espace avec un code reçu par e-mail. Elles voient tous les sites de
-        leur client, et rien d’autre.
+        leur client, et rien d’autre. <Link href={`/demandes?site=${siteId}`} className="btn-link">Voir les demandes de ce site</Link>
       </p>
       {access === 'error' ? (
         <Notice tone="critical" title="Accès client illisible" body="La liste des accès n’a pas pu être lue. Rechargez la page." inline />
       ) : access === null ? null : (
         <ClientAccessControls access={access} />
       )}
-    </section>
+    </>
   )
 }

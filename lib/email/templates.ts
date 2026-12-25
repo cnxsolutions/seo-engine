@@ -123,14 +123,14 @@ export function renderOperatorEmail(delivery: OperatorDelivery, publicUrl: strin
   const items = delivery.entries.map((entry) => ({
     title: entry.request.city ? `${entry.request.keyword} · ${entry.request.city}` : entry.request.keyword,
     context: entry.request.siteName,
-    text: entry.request.reasons.join(' ') || 'Le moteur n’a pas pu conclure seul.',
-    href: `${publicUrl}/sites/${entry.request.siteId}/demandes`,
+    text: entry.request.reasons.join(' ') || 'L’outil n’a pas pu conclure seul.',
+    href: `${publicUrl}/demandes?site=${entry.request.siteId}`,
   }))
 
   const html = emailFrame({
     eyebrow: 'CNX SEO Engine',
     title: delivery.entries.length === 1 ? 'Une demande attend votre décision' : 'Des demandes attendent votre décision',
-    body: paragraph('Le moteur n’a pas pu conclure seul&nbsp;: à vous de prévoir, de reporter ou de refuser.')
+    body: paragraph('L’outil n’a pas pu conclure seul&nbsp;: à vous de prévoir, de reporter ou de refuser.')
       + newsList(items.map((item) => newsItem({
         title: item.title,
         context: item.context,
@@ -143,7 +143,7 @@ export function renderOperatorEmail(delivery: OperatorDelivery, publicUrl: strin
   })
 
   const text = [
-    'Le moteur n’a pas pu conclure seul : à vous de prévoir, de reporter ou de refuser.',
+    'L’outil n’a pas pu conclure seul : à vous de prévoir, de reporter ou de refuser.',
     '',
     ...items.flatMap((item) => [`${item.title} (${item.context})`, item.text, item.href, '']),
     `La file des demandes : ${queue}`,

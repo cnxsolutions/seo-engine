@@ -9,13 +9,13 @@ export async function GET(req: NextRequest) {
   const siteId = req.nextUrl.searchParams.get('state')
   const error = req.nextUrl.searchParams.get('error')
 
-  if (error) {
-    return NextResponse.redirect(publicUrl(`/sites?error=${encodeURIComponent(error)}`, req))
-  }
+  if (!siteId) return NextResponse.redirect(publicUrl('/dashboard', req))
+  // The settings of the site are where the connection was asked for: they say why it was not made.
+  const refused = (reason: string) =>
+    NextResponse.redirect(publicUrl(`/sites/${encodeURIComponent(siteId)}/reglages?error=${encodeURIComponent(reason)}`, req))
 
-  if (!code || !siteId) {
-    return NextResponse.redirect(publicUrl('/sites?error=missing_params', req))
-  }
+  if (error) return refused(error === 'access_denied' ? 'L’accès n’a pas été accordé sur la page de Google.' : `Google a refusé la connexion (${error}).`)
+  if (!code) return refused('Google n’a pas renvoyé de réponse complète. Recommencez.')
 
   try {
     const tokens = await exchangeCode(code)
@@ -44,7 +44,6 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.redirect(publicUrl(`/sites/${siteId}/google/select`, req))
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Erreur OAuth'
-    return NextResponse.redirect(publicUrl(`/sites?error=${encodeURIComponent(message)}`, req))
+    return refused(err instanceof Error ? err.message : 'La connexion n’a pas abouti.')
   }
 }

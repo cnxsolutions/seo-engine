@@ -23,9 +23,25 @@ export interface HomeCampaign extends CampaignKeywords {
   }
 }
 
+/** An active site, and what it still lacks for the tool to publish on it and measure it. */
+export interface HomeSite {
+  id: string
+  name: string
+  /** Its WordPress password, or its repository and token, are on file. */
+  access: boolean
+  /** The tool knows how to build a page that looks like the others: always so on WordPress, where the theme does it. */
+  described: boolean
+  /** Where its figures come from: no account, no property chosen, or a last reading that failed. */
+  google: 'missing' | 'unchosen' | 'failing' | 'ok'
+  /** Some of its own pages are known. */
+  read: boolean
+}
+
 export interface HomeFacts {
   /** Active sites, by name. */
-  sites: Array<{ id: string; name: string }>
+  sites: HomeSite[]
+  /** The others: nothing is written there, and they are in no menu. */
+  disabled: Array<{ id: string; name: string }>
   campaigns: HomeCampaign[]
   /** Written pages that wait for an agreement before going online. */
   reviews: Array<{ siteId: string; siteName: string; pages: number }>
@@ -213,6 +229,7 @@ export function todoList(facts: HomeFacts): Todo[] {
       action: { label: 'Voir comment', href: `/sites/${(facts.campaigns[0]?.site ?? facts.sites[0]).id}/resultats?vue=site` },
     })
   }
+  todos.push(...facts.sites.filter(({ access }) => !access).flatMap(finishSite))
   todos.push(...campaigns.filter(({ subjects }) => subjects.proposed > 0).map(chooseSubjects))
   todos.push(...searchesToAskAgain(campaigns))
   todos.push(...campaigns.flatMap(prepare))
@@ -230,8 +247,23 @@ export function todoList(facts: HomeFacts): Todo[] {
     body: pages > 1 ? `${number.format(pages)} pages sont écrites et attendent votre accord pour être publiées.` : 'Une page est écrite et attend votre accord pour être publiée.',
     action: { label: 'Relire', href: `/sites/${siteId}/pages?etat=a-relire` },
   })))
+  todos.push(...facts.sites.filter(({ access }) => access).flatMap(finishSite))
   if (facts.outage) todos.push({ id: 'openai', ...OUTAGES[facts.outage], action: { label: 'Ouvrir les paramètres', href: '/parametres' } })
   return todos
+}
+
+/** The first thing a site lacks, the most blocking first: one line per site, the next one comes once it is done. */
+function finishSite({ id, name, access, described, google, read }: HomeSite): Todo[] {
+  const todo = (what: string, title: string, body: string, label: string, address: string): Todo[] =>
+    [{ id: `${what}-${id}`, title, body, action: { label, href: `/sites/${id}/${address}` } }]
+
+  if (!access) return todo('access', `Compléter les accès de ${name}`, 'Sans eux, les pages s’écrivent mais aucune ne peut être publiée.', 'Ouvrir les réglages', 'reglages#site')
+  if (!described) return todo('model', `Faire analyser ${name}`, 'L’outil n’a pas encore lu comment ses pages sont construites : celles qu’il publierait ne leur ressembleraient pas.', 'Ouvrir les réglages', 'reglages#modele')
+  if (google === 'missing') return todo('connect', `Relier ${name} à Google`, 'Sans Google, impossible de savoir ce que ses pages rapportent.', 'Ouvrir les réglages', 'reglages#google')
+  if (google === 'unchosen') return todo('property', `Dire à Google quel site suivre pour ${name}`, 'Le compte est relié, mais aucun site n’y est choisi : aucun chiffre n’arrive.', 'Choisir le site', 'google/select')
+  if (google === 'failing') return todo('figures', `Rétablir les chiffres de ${name}`, 'La dernière lecture de Google a échoué : affichages et clics ne sont plus à jour.', 'Voir pourquoi', 'reglages#google')
+  if (!read) return todo('read', `Faire lire ${name} par l’outil`, 'Il ne connaît aucune de ses pages : il pourrait écrire sur un sujet déjà traité.', 'Ouvrir les réglages', 'reglages#analyse')
+  return []
 }
 
 function chooseSubjects({ id, name, site, active, subjects: { proposed }, pages }: HomeCampaign): Todo {

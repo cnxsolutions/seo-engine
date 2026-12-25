@@ -36,7 +36,7 @@ export async function releaseReplacedSlots(campaignId: string): Promise<number> 
   return written.length
 }
 
-export const WITHDRAWN_BEFORE_START = 'Demande retirée par le client avant le début du cycle : aucune page à produire.'
+export const WITHDRAWN_BEFORE_START = "Demande retirée par le client avant le début de l'écriture : aucune page à écrire."
 
 /**
  * A plan that starts — its slots are saved — and the campaign's waiting

@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 729 tests (238 fichiers), tous verts
+npm test             # Vitest          — 2 791 tests (243 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -53,7 +53,7 @@ La base de developpement est un **Supabase local** (Docker Desktop doit tourner)
 ```bash
 npm run db:local:start   # API :54321 · Postgres :54322 · Studio :54323 · Mailpit :54324
 npm run db:local:reset   # baseline + migrations + demonstration (sites fictifs, campagnes inactives)
-npm run test:db          # tests d'integration *.db.test.ts (290) — rejoues en CI dans le job « base »
+npm run test:db          # tests d'integration *.db.test.ts (291) — rejoues en CI dans le job « base »
 ```
 
 `.env.local` pointe sur cette base ; il ne contient **aucun** acces a la
@@ -216,6 +216,17 @@ La DA est celle de CNX Solutions (site et films), detaillee dans `docs/design.md
   se jugent (`publish_live`). Toute periode finit au **dernier jour mesure par
   Google**, jamais aujourd'hui, sinon l'ecran et ses details ne donnent plus le
   meme chiffre. L'ancienne adresse `performances` y mene.
+- **« Reglages » (`/sites/<id>/reglages`) porte tout ce qui se regle** (U6) :
+  Google, acces, lecture du site, publication, acces client, suppression. Ses
+  phrases viennent de fonctions pures, `lib/google/connection-state.ts` et
+  `lib/sites/model.ts`. Ce qui n'a pas ete verifie se dit « Pas verifie » : la
+  verification d'un WordPress garde ce que `diagnose()` a vraiment vu, la meme
+  detection que la publication.
+- **Un site a quatre onglets, et rien d'autre** (`components/site-tabs.ts`). La
+  liste des sites, les campagnes et l'onglet « Demandes » n'existent plus :
+  l'accueil dit ce qui manque a chaque site (`finishSite`, `lib/home/state.ts`)
+  et `/demandes` est la seule file. **Retirer un ecran, c'est rediriger son
+  adresse** : une ligne dans `app/(dashboard)/old-addresses.test.ts`.
 - **Relire l'ecran apres un geste passe par `useScreenRefresh`**
   (`components/use-screen-refresh.ts`), pas par `router.refresh()` seul : avec
   le React de Next 16.1, l'ecran restait une fois sur deux sur l'ancienne liste

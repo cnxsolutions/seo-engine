@@ -2,8 +2,8 @@
 
 import { useState } from 'react'
 import { Unplug } from 'lucide-react'
-import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui'
+import { useScreenRefresh } from '@/components/use-screen-refresh'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 
 /**
@@ -17,7 +17,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
  * continues the series rather than starting it over.
  */
 export function DisconnectGoogleButton({ siteId }: { siteId: string }) {
-  const router = useRouter()
+  const { refresh } = useScreenRefresh()
   const [open, setOpen] = useState(false)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -35,7 +35,7 @@ export function DisconnectGoogleButton({ siteId }: { siteId: string }) {
       setOpen(false)
       // The page is a server component keyed on the stored connection: a
       // refresh is what turns it back into the « non connecté » state.
-      router.refresh()
+      refresh()
     } catch {
       setError('Impossible de joindre le serveur')
     } finally {
@@ -59,10 +59,9 @@ export function DisconnectGoogleButton({ siteId }: { siteId: string }) {
         onConfirm={disconnect}
         onClose={() => { setOpen(false); setError(null) }}
       >
-        <p>Les données déjà synchronisées sont conservées.</p>
+        <p>Les chiffres déjà lus sont gardés.</p>
         <p>
-          Plus aucune synchronisation ne tournera, et aucun post de fiche ne pourra être publié tant que
-          Google n’est pas reconnecté.
+          Tant que Google n’est pas reconnecté, plus aucun chiffre n’arrive et aucun post ne paraît sur la fiche.
         </p>
       </ConfirmDialog>
     </>

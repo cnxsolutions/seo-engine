@@ -33,7 +33,7 @@ export function SiteHero({
   return (
     <header className="site-hero">
       <div className="site-hero__band">
-        <Link href="/sites" className="site-hero__back">
+        <Link href="/dashboard" className="site-hero__back">
           <ArrowLeft size={14} aria-hidden="true" /> {SITE_HEADER_TEXT.back}
         </Link>
         <p className="site-hero__eyebrow">

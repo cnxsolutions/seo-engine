@@ -4,8 +4,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // Opens on what waits for CNX (« À examiner »), oldest first; « Toutes » is the
-// history, newest first. The filters live in the URL. Each site's own tab
-// (/sites/<id>/demandes) shows the same queue, for that site only.
+// history, newest first. The filters live in the URL: /demandes?site=<id> is what
+// the settings of a site and the e-mails to CNX open.
 
 import { CheckCheck, MessageSquarePlus } from 'lucide-react'
 import { RequestQueue } from '@/components/RequestQueue'
@@ -29,7 +29,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div>
-      <PageHeader icon={MessageSquarePlus} badge={QUEUE_TEXT.eyebrow} title={QUEUE_TEXT.title} subtitle={QUEUE_TEXT.subtitle} />
+      <PageHeader icon={MessageSquarePlus} badge={QUEUE_TEXT.eyebrow} title={QUEUE_TEXT.title} subtitle={QUEUE_TEXT.subtitle} backHref="/dashboard" />
 
       <div className="request-queue-toolbar">
         <QueueViews basePath={BASE} view={view} reviewCount={screen.reviewCount} siteId={siteId} />

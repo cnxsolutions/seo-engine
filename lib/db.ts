@@ -44,6 +44,11 @@ export type SafeSite = Omit<Site, 'wp_app_password' | 'github_token'>
 /** A campaign whose embedded site carries no credentials. */
 export type SafeCampaign = Omit<Campaign, 'site'> & { site?: SafeSite }
 
+/** The sites whose publishing secrets are on file: a filter, so that the secrets are never selected. */
+export const HAS_CREDENTIALS =
+  'and(type.eq.wordpress,wp_username.not.is.null,wp_app_password.not.is.null),' +
+  'and(type.eq.nextjs,github_repo.not.is.null,github_token.not.is.null)'
+
 export async function listSites() {
   const supabase = requireSupabase()
   const { data: sites, error } = await supabase
@@ -68,10 +73,7 @@ export async function listSites() {
       .from('sites')
       .select('id')
       .in('id', siteIds)
-      .or(
-        'and(type.eq.wordpress,wp_username.not.is.null,wp_app_password.not.is.null),' +
-          'and(type.eq.nextjs,github_repo.not.is.null,github_token.not.is.null)'
-      )
+      .or(HAS_CREDENTIALS)
     credentialedIds = new Set((credentialed.data ?? []).map((s) => s.id))
 
     // `has_schema` now means what it says: a schema HAS been read and kept.

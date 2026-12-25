@@ -8,13 +8,14 @@
 // looks like. The screen then says it could not read.
 
 import { knownOpenAiOutage } from '@/lib/ai/provider'
+import { HAS_CREDENTIALS } from '@/lib/db'
 import { supabaseIndexRequestStore } from '@/lib/indexing/request-store'
 import { countRequestsToReview } from '@/lib/keyword-requests/repository'
 import { readCampaignKeywords } from '@/lib/keywords/campaign-store'
 import { readPaged } from '@/lib/leads/paged'
 import { scheduleTimeToMinutes } from '@/lib/scheduler/editorial'
 import { createServiceClient } from '@/lib/supabase'
-import type { HomeCampaign, HomeFacts } from './state'
+import type { HomeCampaign, HomeFacts, HomeSite } from './state'
 
 const MAX_WAITING_PAGES = 5_000
 
@@ -23,8 +24,8 @@ function fail(what: string, message: string): never {
 }
 
 export async function readHome(): Promise<HomeFacts> {
-  const [sites, campaigns, reviews, requests, session, outage] = await Promise.all([
-    activeSites(),
+  const [{ sites, disabled }, campaigns, reviews, requests, session, outage] = await Promise.all([
+    readSites(),
     readCampaigns(null),
     pagesToReview(),
     countRequestsToReview(),
@@ -34,6 +35,7 @@ export async function readHome(): Promise<HomeFacts> {
   const nameOf = new Map(sites.map(({ id, name }) => [id, name]))
   return {
     sites,
+    disabled,
     campaigns,
     reviews: [...reviews].flatMap(([siteId, count]) => {
       const siteName = nameOf.get(siteId)
@@ -51,10 +53,49 @@ export async function readCampaigns(siteId: string | null): Promise<HomeCampaign
   return campaigns.map((campaign) => ({ ...campaign, pages: pages.get(campaign.id) ?? { writing: 0, planned: 0, next: null } }))
 }
 
-async function activeSites(): Promise<HomeFacts['sites']> {
-  const { data, error } = await createServiceClient().from('sites').select('id, name').eq('is_active', true).order('name')
-  if (error) fail('sites illisibles', error.message)
-  return data ?? []
+/** A WordPress theme dresses the page by itself; on a repository, it is the tool that must know how. */
+const IS_DESCRIBED = 'type.eq.wordpress,repo_profile.not.is.null'
+
+/** Every site with what it lacks. A secret or the reading of a repository are only tested for presence, never read. */
+async function readSites(): Promise<Pick<HomeFacts, 'sites' | 'disabled'>> {
+  type Row = {
+    id: string
+    name: string
+    is_active: boolean
+    google: { gsc_site_url: string | null; gsc_last_sync_status: string | null } | null
+    known: Array<{ count: number }>
+  }
+  const sites = () => createServiceClient().from('sites')
+  const [rows, ready, described] = await Promise.all([
+    sites()
+      .select('id, name, is_active, google:google_connections(gsc_site_url, gsc_last_sync_status), known:site_pages(count)')
+      .eq('known.origin', 'crawl')
+      .order('name')
+      .overrideTypes<Row[], { merge: false }>(),
+    sites().select('id').or(HAS_CREDENTIALS),
+    sites().select('id').or(IS_DESCRIBED),
+  ])
+  for (const { error } of [rows, ready, described]) if (error) fail('sites illisibles', error.message)
+
+  const [withAccess, withModel] = [ready, described].map(({ data }) => new Set((data ?? []).map(({ id }) => id as string)))
+  const all = rows.data ?? []
+  return {
+    sites: all.filter((site) => site.is_active).map(({ id, name, google, known }) => ({
+      id,
+      name,
+      access: withAccess.has(id),
+      described: withModel.has(id),
+      google: googleState(google),
+      read: (known[0]?.count ?? 0) > 0,
+    })),
+    disabled: all.filter((site) => !site.is_active).map(({ id, name }) => ({ id, name })),
+  }
+}
+
+function googleState(connection: { gsc_site_url: string | null; gsc_last_sync_status: string | null } | null): HomeSite['google'] {
+  if (!connection) return 'missing'
+  if (!connection.gsc_site_url) return 'unchosen'
+  return connection.gsc_last_sync_status === 'failed' ? 'failing' : 'ok'
 }
 
 /** The pages of each campaign still to write; the posts of a Google profile are not pages. */

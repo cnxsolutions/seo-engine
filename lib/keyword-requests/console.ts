@@ -1,10 +1,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// What the console's « Demandes » screens read — KW-10
+// What the console's « Demandes » screen reads — KW-10
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// One reader for the cross-site queue (/demandes) and each site's tab
-// (/sites/<id>/demandes): the same filter, order and page size, so the two
-// screens cannot disagree about what « à examiner » means.
+// The rows, and the count of what waits, of every site or of one
+// (/demandes?site=<id>): one meaning of « à examiner » whatever is shown.
 
 import { createServiceClient } from '@/lib/supabase'
 import { countRequestsToReview, listOperatorRequests } from './repository'

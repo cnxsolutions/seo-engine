@@ -715,9 +715,6 @@ export async function markGscSyncStarted(siteId: string): Promise<void> {
   }
 }
 
-/** A `running` status older than this was left behind by a process that died. */
-export const SYNC_STALE_AFTER_MS = 10 * 60 * 1000
-
 // ─── State exposed to the interface ──────────────────────────────────────────
 
 /**
@@ -726,6 +723,8 @@ export const SYNC_STALE_AFTER_MS = 10 * 60 * 1000
  * Selects `*` on purpose: the observability columns come from migration 013, and
  * naming a column PostgREST does not know makes it reject the entire request —
  * which would break the page on a database that is merely one migration behind.
+ *
+ * A failed read throws: « not connected » must never be what an unreadable base looks like.
  */
 export async function getGoogleSyncState(siteId: string): Promise<GoogleSyncState> {
   const empty: GoogleSyncState = {
@@ -746,7 +745,8 @@ export async function getGoogleSyncState(siteId: string): Promise<GoogleSyncStat
     .eq('site_id', siteId)
     .maybeSingle()
 
-  if (error || !data) return empty
+  if (error) throw new Error(`connexion Google illisible (${error.message})`)
+  if (!data) return empty
 
   const row = data as Record<string, unknown>
   const historyAvailable = 'gsc_last_sync_at' in row

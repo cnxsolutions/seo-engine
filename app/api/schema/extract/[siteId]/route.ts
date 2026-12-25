@@ -1,21 +1,20 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Schema Extraction API
-// GET  /api/schema/extract/[siteId] — schéma complet du site WordPress
-// POST /api/schema/extract/[siteId] — test de connexion + résumé d'extraction
+// POST /api/schema/extract/[siteId] — vérifie un site WordPress et garde la réponse
+//
+// Deux questions, posées avec les identifiants enregistrés : ce compte peut-il
+// publier, et quelle extension portera le titre et la description (la même
+// détection que la publication, lib/publishing/wordpress/describe.ts) ; puis les
+// contenus du site. Les Réglages lisent la réponse gardée (lib/sites/model.ts).
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { NextRequest, NextResponse } from 'next/server'
 import { getSiteById, updateSite } from '@/lib/db'
+import { diagnose } from '@/lib/publishing/wordpress/describe'
+import type { WordPressPublishing } from '@/lib/sites/model'
 import type { Site } from '@/lib/types'
 import { createWordPressExtractor, WordPressApiError } from '@/src/adapters/extractors/wordpress/WordPressExtractor'
 import { createFederatedSite } from '@/src/core/domain/entities'
 import type { ContentSchema, ContentType, FederatedSite } from '@/src/core/domain/entities'
-
-// Le schéma n'est jamais persisté : il est relu depuis l'API REST WordPress à
-// chaque appel. La seule table candidate, content_schemas, est déclarée avec une
-// clé étrangère vers federated_sites — une table qui n'appartient pas au schéma
-// réellement utilisé par l'application. Une copie périmée des CPT et des champs
-// ACF serait de toute façon pire qu'une lecture directe pour un opérateur unique.
 
 // ─── Response DTOs ────────────────────────────────────────────────────────────
 
@@ -42,31 +41,8 @@ interface SchemaDto {
   name: string
   label: string
   extractedAt: string
-  seoPlugin: string | null
-  schemaTypes: string[]
-  seoFields: string[]
+  publishing: WordPressPublishing
   contentTypes: ContentTypeDto[]
-}
-
-// ─── GET /api/schema/extract/[siteId] ────────────────────────────────────────
-
-export async function GET(_req: NextRequest, context: { params: Promise<{ siteId: string }> }) {
-  try {
-    const { siteId } = await context.params
-    const check = requireWordPressSite(await getSiteById(siteId))
-    if (!check.ok) return check.response
-
-    const dto = toSchemaDto(await extractSchema(check.site))
-    await storeSchema(check.site.id, dto)
-
-    return NextResponse.json({
-      site: { id: check.site.id, name: check.site.name, url: check.site.url },
-      schema: dto,
-      readAt: new Date().toISOString(),
-    })
-  } catch (error) {
-    return errorResponse(error)
-  }
 }
 
 // ─── POST /api/schema/extract/[siteId] ───────────────────────────────────────
@@ -76,61 +52,29 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ siteI
     const { siteId } = await context.params
     const check = requireWordPressSite(await getSiteById(siteId))
     if (!check.ok) return check.response
+    const { site } = check
 
-    const schema = toSchemaDto(await extractSchema(check.site))
-    await storeSchema(check.site.id, schema)
+    // The account first: a site that refuses it has nothing else to say.
+    const diagnosis = await diagnose({ siteUrl: site.url, username: site.wp_username ?? '', appPassword: site.wp_app_password ?? '' })
+    if (!diagnosis.ok || !diagnosis.dialect) throw new RemoteSiteError(diagnosis.message)
 
-    return NextResponse.json({
-      success: true,
-      message: `Schéma extrait depuis ${check.site.name}`,
-      summary: {
-        contentTypes: schema.contentTypes.length,
-        fields: schema.contentTypes.reduce((sum, ct) => sum + ct.fieldCount, 0),
-        taxonomies: schema.contentTypes.reduce((sum, ct) => sum + ct.taxonomies.length, 0),
-        seoPlugin: schema.seoPlugin,
-      },
-    })
+    const publishing: WordPressPublishing = { seo: diagnosis.dialect, canPublish: diagnosis.canPublish === true }
+    const federated = toFederatedSite(site)
+    const contents = await createWordPressExtractor(federated).extract(federated)
+    await updateSite(site.id, {
+      cms_schema: toSchemaDto(contents, publishing),
+      cms_schema_read_at: new Date().toISOString(),
+    } as Parameters<typeof updateSite>[1])
+    return NextResponse.json({ success: true })
   } catch (error) {
     return errorResponse(error)
   }
-}
-
-/**
- * Keep what was just read.
- *
- * Reading a schema is several authenticated round-trips to the client's
- * production site. Nothing kept the result, so every visit to the screen hit
- * that site again for an identical answer — and `has_schema` could never be true
- * for anyone, which left the setup checklist permanently unsatisfiable.
- *
- * Never fatal: the caller already has the schema in hand, and failing to cache
- * it is not a reason to fail the read.
- */
-async function storeSchema(siteId: string, schema: SchemaDto): Promise<void> {
-  await updateSite(siteId, {
-    cms_schema: schema,
-    cms_schema_read_at: new Date().toISOString(),
-  } as Parameters<typeof updateSite>[1]).catch((error) => {
-    console.warn('[schema] lecture non conservee :', error instanceof Error ? error.message : error)
-  })
 }
 
 // ─── Extraction ───────────────────────────────────────────────────────────────
 
 /** Erreur imputable au site distant, pas au moteur : remontée en 502. */
 class RemoteSiteError extends Error {}
-
-async function extractSchema(site: Site): Promise<ContentSchema> {
-  const federated = toFederatedSite(site)
-  const extractor = createWordPressExtractor(federated)
-
-  const connection = await extractor.validateConnection(federated)
-  if (!connection.isConnected) {
-    throw new RemoteSiteError(connection.error ?? `Connexion impossible à ${site.url}`)
-  }
-
-  return extractor.extract(federated)
-}
 
 function toFederatedSite(site: Site): FederatedSite {
   return createFederatedSite({
@@ -161,7 +105,7 @@ function requireWordPressSite(site: Site | null): SiteCheck {
     return {
       ok: false,
       response: NextResponse.json(
-        { error: "L'extraction de schéma n'est disponible que pour les sites WordPress" },
+        { error: 'Cette vérification est réservée aux sites WordPress' },
         { status: 400 }
       ),
     }
@@ -180,14 +124,12 @@ function requireWordPressSite(site: Site | null): SiteCheck {
   return { ok: true, site }
 }
 
-function toSchemaDto(schema: ContentSchema): SchemaDto {
+function toSchemaDto(schema: ContentSchema, publishing: WordPressPublishing): SchemaDto {
   return {
     name: schema.name,
     label: schema.label,
     extractedAt: schema.extractedAt.toISOString(),
-    seoPlugin: readSeoPlugin(schema),
-    schemaTypes: schema.seoConfig.schemaTypes,
-    seoFields: schema.seoConfig.seoFields,
+    publishing,
     contentTypes: schema.contentTypes.map(toContentTypeDto),
   }
 }
@@ -217,14 +159,8 @@ function toContentTypeDto(contentType: ContentType): ContentTypeDto {
   }
 }
 
-/** Le nom du plugin SEO n'est pas dans seoConfig, seulement dans la source brute. */
-function readSeoPlugin(schema: ContentSchema): string | null {
-  const plugin = schema.rawSource?.seoPlugin
-  return typeof plugin === 'string' ? plugin : null
-}
-
 function errorResponse(error: unknown) {
-  const message = error instanceof Error ? error.message : "Erreur lors de l'extraction"
+  const message = error instanceof Error ? error.message : 'Vérification impossible'
   const isRemote = error instanceof RemoteSiteError || error instanceof WordPressApiError
   const status = isRemote ? 502 : 500
 

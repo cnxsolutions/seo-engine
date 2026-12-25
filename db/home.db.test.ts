@@ -18,6 +18,7 @@ import { MARTIN } from './request-fixtures.db'
 const STAMP = Date.now().toString(36)
 const MANUAL = randomUUID()
 const AUTO = randomUUID()
+const SITE = randomUUID()
 
 let db: Client
 
@@ -51,10 +52,35 @@ afterAll(async () => {
   if (!db) return
   await db.query('delete from public.generations where title = $1', [`Accueil ${STAMP}`])
   await db.query('delete from public.campaigns where id = any($1::uuid[])', [[MANUAL, AUTO]])
+  await db.query('delete from public.sites where id = $1', [SITE])
   await db.end()
 })
 
 describe('les faits de l’accueil', () => {
+  it('disent ce qui manque a un site, et le retrouvent une fois desactive', async () => {
+    const facts = async () => (await readHome()).sites.find(({ id }) => id === SITE)
+    await db.query("insert into public.sites (id, name, type, url, is_active) values ($1, $2, 'nextjs', $3, true)", [SITE, `Accueil ${STAMP}`, `https://accueil-${STAMP}.test`])
+    expect(await facts()).toMatchObject({ access: false, described: false, google: 'missing', read: false })
+
+    await db.query("update public.sites set github_repo = 'cnx/accueil', github_token = 'x', repo_profile = '{}'::jsonb where id = $1", [SITE])
+    await db.query("insert into public.google_connections (site_id, google_email, access_token, refresh_token, token_expires_at) values ($1, 'test@accueil.test', 'x', 'x', now())", [SITE])
+    // Une page que l'outil a publiee ne dit pas qu'il a lu le site.
+    await db.query("insert into public.site_pages (site_id, url, path, origin) values ($1, $2, '/a', 'engine')", [SITE, `https://accueil-${STAMP}.test/a`])
+    expect(await facts()).toMatchObject({ access: true, described: true, google: 'unchosen', read: false })
+
+    await db.query("update public.google_connections set gsc_site_url = 'sc-domain:accueil.test', gsc_last_sync_status = 'failed' where site_id = $1", [SITE])
+    await db.query("insert into public.site_pages (site_id, url, path, origin) values ($1, $2, '/b', 'crawl')", [SITE, `https://accueil-${STAMP}.test/b`])
+    expect(await facts()).toMatchObject({ google: 'failing', read: true })
+
+    // Sur WordPress, le theme habille la page : rien a analyser avant de publier.
+    await db.query("update public.sites set type = 'wordpress', repo_profile = null where id = $1", [SITE])
+    expect(await facts()).toMatchObject({ access: false, described: true })
+
+    await db.query('update public.sites set is_active = false where id = $1', [SITE])
+    expect(await facts()).toBeUndefined()
+    expect((await readHome()).disabled).toContainEqual({ id: SITE, name: `Accueil ${STAMP}` })
+  })
+
   it('comptent les pages prevues et en cours, sans les posts de la fiche Google', async () => {
     expect(await campaignOf(MANUAL)).toMatchObject({ site: { id: MARTIN }, active: false, research: null, lacking: null, pages: { writing: 0, planned: 0, next: null } })
 

@@ -162,7 +162,7 @@ Repris du thème et des films, réduit à ce qu'un outil supporte :
 | `--dur-slow` | 500 ms | l'allongement du bouton au survol (« le survol doit glisser et non claquer ») |
 
 - Listes : entrée échelonnée de 60 ms, opacité et 8 px de translation, au premier rendu seulement. Une liste
-  s'y abonne par la classe `.stagger` (`components/ui.css`) : cartes de `/sites`, sélecteurs de site, listes de
+  s'y abonne par la classe `.stagger` (`components/ui.css`) : listes de
   l'espace client. Jamais les tableaux ni les tuiles de chiffres. À partir du neuvième élément, tous arrivent
   ensemble.
 - Arrivée d'une modale : 250 ms, échelle 0,98 → 1, le fond en 150 ms. Elle part sans animation, donc plus vite
@@ -278,15 +278,16 @@ votre site à Google », jamais un zéro qui ferait croire à une absence de vis
 DEMANDES CLIENTS
 Demandes                           [ À examiner 3 ] [ Toutes ] [ Site ▾ ]
 ┌──────────────┬───────────────────────────┬───────────────────┬─────────┬───────────────────────────┐
-│ Site         │ Mot-clé                    │ Verdict du moteur │ Reçue   │                           │
+│ Site         │ Mot-clé                    │ Avis de l'outil   │ Reçue   │                           │
 ├──────────────┼───────────────────────────┼───────────────────┼─────────┼───────────────────────────┤
-│ Martin       │ adoucisseur eau reims      │ ◆ Hors zone       │ il y a 2 h │ [Intégrer] [Reporter] [Refuser…] │
+│ Martin       │ adoucisseur eau reims      │ ◆ Hors zone       │ il y a 2 h │ [Prévoir] [Reporter] [Refuser…]  │
 │              │ « nouveau secteur depuis   │   (Reims)         │         │                           │
 │              │   octobre »                │                   │         │                           │
 └──────────────┴───────────────────────────┴───────────────────┴─────────┴───────────────────────────┘
 ```
 
-« Refuser… » ouvre une `ConfirmDialog` avec un motif obligatoire, montré tel quel au client.
+« Refuser… » ouvre une `ConfirmDialog` avec un motif obligatoire, montré tel quel au client. On y vient de l'accueil
+(« À faire ») ou des Réglages d'un site, qui ouvrent la même file (U6) : une demande n'a pas d'onglet à elle.
 
 ### 9.6 Console opérateur — la coquille (L5)
 
@@ -294,6 +295,10 @@ Rail blanc de 248 px : symbole CNX + « SEO Engine » en tête ; « Accueil » (
 « Prospection » ; puis « Vos sites », un site par ligne, et « Ajouter un site » ; « Paramètres » en bas (U2). Les onglets
 d'un site ne vivent que dans sa page. En dessous de 1 024 px : barre haute + tiroir. L'en-tête d'un site devient un bandeau HÉROS compact : nom, adresse, période
 en cours tracée par le fil.
+
+Quatre onglets, jamais un de plus : Sujets, Pages, Résultats, Réglages (U6, `components/site-tabs.ts`). La liste des
+sites n'existe plus : le menu les nomme, l'accueil dit ce qui manque à chacun, et ceux qui sont désactivés y ont leur
+section. Une ancienne adresse mène toujours quelque part (`app/(dashboard)/old-addresses.test.ts`).
 
 ### 9.6 bis L'onglet « Sujets » d'un site (U3)
 
@@ -336,6 +341,21 @@ Ce que le site rapporte, puis un verdict et une action par page.
 - En bas : les recherches inattendues (repliées), les avis Google, et trois détails qui s'ouvrent d'ici (les recherches
   du site, toutes ses pages dans Google, ce que l'outil a écrit).
 - « Affichages », « clics », « place » : jamais « impressions », « CTR », « position » ni « indexation ».
+
+### 9.6 quinquies L'onglet « Réglages » d'un site (U6)
+
+Tout ce qui se règle, sur un seul écran, dans l'ordre où l'on y vient : Google, le site et ses accès, la lecture du
+site, la publication, l'accès client, et la suppression en dernier.
+
+- **Une ligne par chose** (`SettingsRow`) : son nom, une étiquette d'état, une phrase qui dit ce que cet état change,
+  ses boutons. Pas de tuile, pas de tableau.
+- Le détail technique (dossiers, dates, nombre de lignes) est replié : on ne l'ouvre que si quelque chose ne va pas.
+- **« Publication »** répond à une question par type de site : ce compte WordPress peut-il publier, et quelle extension
+  portera le titre ? les pages d'un dépôt auront-elles l'en-tête et le pied de page du site ? Ce qui n'a pas été vérifié
+  dit « Pas vérifié », jamais « Prêt ».
+- Chaque section a son ancre (`#google`, `#site`, `#analyse`, `#modele`, `#acces-client`), son titre s'affiche avant
+  son contenu, et l'accueil y mène tout droit.
+- Un secret enregistré ne s'affiche jamais ; son champ vide veut dire « inchangé ». Supprimer demande de retaper le nom.
 
 ### 9.7 Prospection (docs/cadrage-leads.md)
 
@@ -390,15 +410,15 @@ un nom de table, de tâche ou de colonne.
 | Terme interne | Console opérateur | Espace client |
 |---|---|---|
 | cycle | Calendrier en cours (du … au …) | Période en cours |
-| slot / créneau | Créneau | Page prévue |
-| brief | Brief | — (jamais montré) |
+| slot / créneau | Page prévue | Page prévue |
+| brief | Plan de la page | — (jamais montré) |
 | gate / refus de contrôle | Bloquée au contrôle qualité | — |
 | `pillar` / `child` / `local_pack` | Page pilier / page détaillée / page locale | — |
 | generation | Rédaction | Page |
 | `published` | Publiée | En ligne |
 | keyword request | Demande client | Votre demande |
 | `covered` | Couverte | Déjà couverte |
-| `deferred` | Reportée au cycle suivant | Gardée pour la période suivante |
+| `deferred` | Reportée au prochain calendrier | Gardée pour la période suivante |
 | `review` | À examiner | À l'étude chez CNX |
 
 Chaque terme vit **une** fois dans `lib/glossary.ts` (L5b), avec sa lecture opérateur et sa lecture client ; les
