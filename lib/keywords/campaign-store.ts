@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // A campaign's keyword research in the database (migrations 042 to 044)
 // SEO Engine - Supabase adapter of lib/keywords/campaign-research.ts and of the
-// « Mots-clés » screen.
+// « Sujets » screen.
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // Service key, server side, named columns. Like store.ts, every read a decision
@@ -313,7 +313,7 @@ export const supabaseCampaignResearchStore: CampaignResearchStore = {
   },
 }
 
-// ─── What the « Mots-clés » screen reads and does (MOT-8) ────────────────────
+// ─── What the « Sujets » screen reads and does (MOT-8) ───────────────────────
 
 /** The last one asked for, or the last one that got to `status`. */
 export async function latestResearch(campaignId: string, status?: ResearchStatus): Promise<CampaignResearch | null> {
@@ -388,10 +388,8 @@ export interface SearchProgress {
 }
 
 export interface KeywordBoard {
-  research: CampaignResearch | null
   /** The research the subjects and the discarded keywords come from: not the one under way, nor one that failed. */
-  built: Pick<CampaignResearch, 'id' | 'summary'> | null
-  searches: SearchProgress
+  built: Pick<CampaignResearch, 'id' | 'summary' | 'built_at'> | null
   subjects: StoredSubject[]
   keywords: StoredKeyword[]
 }
@@ -423,22 +421,15 @@ function searchProgress(research: Pick<CampaignResearch, 'id' | 'run_ids'> | nul
   }
 }
 
-/** Everything the screen shows at once; the discarded keywords come on demand. */
+/** What there is to decide; the discarded keywords come on demand. */
 export async function readKeywordBoard(campaignId: string): Promise<KeywordBoard> {
-  const [research, built, subjects, keywords] = await Promise.all([
-    latestResearch(campaignId),
+  const [built, subjects, keywords] = await Promise.all([
     latestResearch(campaignId, 'built'),
     listSubjects(campaignId),
     listSubjectKeywords(campaignId),
   ])
-  const [runs, queue] = await Promise.all([
-    research ? supabaseCampaignResearchStore.runsOf(research.run_ids) : [],
-    research?.status === 'searching' ? readQueue(new Date()) : null,
-  ])
   return {
-    research,
-    built: built && { id: built.id, summary: built.summary },
-    searches: searchProgress(research, runs, queue),
+    built: built && { id: built.id, summary: built.summary, built_at: built.built_at },
     subjects,
     keywords,
   }
@@ -488,7 +479,7 @@ export function lackingSearches(
   return of('late', own.filter((run) => run.status === 'done' && run.finished_at !== null && Date.parse(run.finished_at) > Date.parse(builtAt)))
 }
 
-/** Where a campaign stands in the choice of its subjects: a line of the home page and of the site's « Mots-clés » tab. */
+/** Where a campaign stands in the choice of its subjects: a line of the home page, the steps of the « Sujets » screen. */
 export interface CampaignKeywords {
   id: string
   name: string
@@ -496,9 +487,9 @@ export interface CampaignKeywords {
   active: boolean
   offerValidated: boolean
   research: Pick<CampaignResearch, 'status' | 'detail' | 'summary' | 'subjects_count'> | null
-  searches: KeywordBoard['searches']
+  searches: SearchProgress
   lacking: LackingSearches | null
-  /** How many subjects each view of the campaign's screen holds; `planned` are the validated ones that have their page planned. */
+  /** `planned`: among the validated ones, those that have their page planned. */
   subjects: { proposed: number; validated: number; planned: number; published: number }
 }
 
@@ -623,33 +614,6 @@ export async function plannableSubjects(campaignId: string, { atCycleStart }: { 
     variants: (variants.get(row.id) ?? []).filter((keyword) => keyword !== row.main_keyword),
     validated: row.status !== 'proposed',
   }))
-}
-
-export interface QueueCounts {
-  /** Validated, waiting for a day of the calendar. */
-  validated: number
-  /** Waiting for the operator's decision. */
-  proposed: number
-  /** A research is under way: more subjects are coming. */
-  researching: boolean
-}
-
-export async function countQueue(campaignId: string): Promise<QueueCounts> {
-  const count = async (status: SubjectStatus) => {
-    const { count: rows, error } = await createServiceClient()
-      .from('keyword_subjects')
-      .select('id', { count: 'exact', head: true })
-      .eq('campaign_id', campaignId)
-      .eq('status', status)
-    if (error) fail('sujets illisibles', error.message)
-    return rows ?? 0
-  }
-  const [validated, proposed, researching] = await Promise.all([
-    count('validated'),
-    count('proposed'),
-    supabaseCampaignResearchStore.hasActiveResearch(campaignId),
-  ])
-  return { validated, proposed, researching }
 }
 
 /** A page of the site carries this subject: it leaves the queue, whichever campaign asks. False when it had already left. */

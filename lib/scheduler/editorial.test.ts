@@ -38,7 +38,7 @@ vi.mock('@/lib/supabase', () => ({
   }),
 }))
 
-const { calendarDays, installPlanSlots, listDueEditorialSlots, planItemActionKind, slotsFromPlan } = await import('./editorial')
+const { calendarDays, installPlanSlots, listDueEditorialSlots, planItemActionKind, slotsFromPlan, writingDays } = await import('./editorial')
 
 beforeEach(() => {
   calls.length = 0
@@ -157,5 +157,21 @@ describe('calendarDays', () => {
 
   it('jamais plus de soixante pages, si long que soit le cycle', () => {
     expect(calendarDays(campaign('daily'), start, 90)).toHaveLength(60)
+  })
+})
+
+// ─── Les jours d'un plan ecrit maintenant ────────────────────────────────────
+
+describe('writingDays', () => {
+  const NOW = new Date(2026, 11, 25, 20, 45)
+
+  it('commence demain, sur la periode de la campagne', () => {
+    expect(writingDays({ schedule_frequency: 'daily', cycle_duration_days: 3 }, NOW)).toEqual(['2026-12-26', '2026-12-27', '2026-12-28'])
+    expect(writingDays({ schedule_frequency: 'every_2_days', cycle_duration_days: 8 }, NOW)).toEqual(['2026-12-26', '2026-12-28', '2026-12-30', '2027-01-01'])
+  })
+
+  it('compte quatorze jours sans periode choisie, et aucun sans rythme', () => {
+    expect(writingDays({ schedule_frequency: 'daily' }, NOW)).toHaveLength(14)
+    expect(writingDays({ schedule_frequency: 'manual', cycle_duration_days: 14 }, NOW)).toEqual([])
   })
 })

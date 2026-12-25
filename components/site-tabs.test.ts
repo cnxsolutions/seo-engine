@@ -11,9 +11,9 @@ import { SITE_TABS, activeSiteTab, appendSearch, siteIdFromPathname, siteTabHref
 const ID = '0f5c2a7e-1111-4222-8333-944455556666'
 
 describe('activeSiteTab', () => {
-  it('rend la vue d’ensemble sur la racine du site, barre oblique finale comprise', () => {
-    expect(activeSiteTab(`/sites/${ID}`, ID)).toBe('')
-    expect(activeSiteTab(`/sites/${ID}/`, ID)).toBe('')
+  it('rend les sujets sur la racine du site, qui y mène, barre oblique finale comprise', () => {
+    expect(activeSiteTab(`/sites/${ID}`, ID)).toBe('sujets')
+    expect(activeSiteTab(`/sites/${ID}/`, ID)).toBe('sujets')
   })
 
   it('rend l’onglet du premier segment, et le garde sur ses sous-pages', () => {
@@ -26,6 +26,8 @@ describe('activeSiteTab', () => {
     expect(activeSiteTab(`/sites/${ID}/google/select`, ID)).toBe('reglages')
     expect(activeSiteTab(`/sites/${ID}/edit`, ID)).toBe('reglages')
     expect(activeSiteTab(`/sites/${ID}/existing`, ID)).toBe('pages')
+    expect(activeSiteTab(`/sites/${ID}/strategie`, ID)).toBe('sujets')
+    expect(activeSiteTab(`/sites/${ID}/mots-cles`, ID)).toBe('sujets')
   })
 
   it('n’allume rien hors du site, ni sur un segment inconnu', () => {
@@ -50,8 +52,8 @@ describe('siteIdFromPathname', () => {
 })
 
 describe('siteTabHref', () => {
-  it('fabrique une adresse par onglet, la vue d’ensemble sans segment', () => {
-    expect(siteTabHref(ID, '')).toBe(`/sites/${ID}`)
+  it('fabrique une adresse par onglet', () => {
+    expect(siteTabHref(ID, 'sujets')).toBe(`/sites/${ID}/sujets`)
     expect(siteTabHref(ID, 'pages')).toBe(`/sites/${ID}/pages`)
   })
 

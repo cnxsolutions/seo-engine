@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { CampaignKeywords, CampaignResearch, SearchProgress, StoredSubject } from './campaign-store'
-import { isDecidable, keywordStep, pageUrl, researchState, subjectFacts, unansweredSearches, viewOf, volumeLabel, whenLabel } from './labels'
+import { scoreSubject } from '@/src/core/domain/keywords/score'
+import type { CampaignResearch, SearchProgress, StoredSubject } from './campaign-store'
+import { isDecidable, noteLabel, pageUrl, pastDayLabel, researchState, volumeFigure, volumeLabel, whenLabel, whyLabel } from './labels'
 
 /** Friday 25 December 2026, 12:40 in Paris. */
 const NOW = new Date('2026-12-25T11:40:00Z')
@@ -29,20 +30,47 @@ describe('volumeLabel', () => {
   })
 })
 
-describe('subjectFacts', () => {
-  it('leaves out what is not known', () => {
-    const facts = subjectFacts({ volume_low: null, volume_high: null, volume_source: null, intent: 'local', competition: 'unknown' } as StoredSubject)
-    expect(facts).toBe('volume inconnu · cherche dans une ville')
+describe('volumeFigure', () => {
+  const figure = (low: number | null, high: number | null, source: 'google_ads' | 'search_console' | null) => {
+    const { value, unit } = volumeFigure({ volume_low: low, volume_high: high, volume_source: source })
+    return `${plain(value)} | ${unit}`
+  }
+
+  it('gives the figure, then what it counts', () => {
+    expect(figure(100, 1000, 'google_ads')).toBe('100 à 1 000 | recherches par mois en France')
+    expect(figure(320, 320, 'google_ads')).toBe('320 | recherches par mois en France')
+    expect(figure(150, 150, 'search_console')).toBe('Au moins 150 | par mois, vu sur votre site')
+    expect(figure(null, null, null)).toBe('Inconnu | Google ne donne pas de volume')
   })
 })
 
-describe('views', () => {
-  it('sorts a subject by what is left to do with it', () => {
-    expect(['proposed', 'validated', 'planned', 'published', 'covered', 'discarded'].map((status) => viewOf({ status } as StoredSubject)))
-      .toEqual(['proposed', 'validated', 'validated', 'published', 'covered', 'discarded'])
-    expect(isDecidable({ status: 'planned' })).toBe(false)
-    expect(isDecidable({ status: 'covered' })).toBe(false)
-    expect(isDecidable({ status: 'discarded' })).toBe(true)
+describe('whyLabel', () => {
+  const why = (intent: StoredSubject['intent'], reasons?: string[]) => whyLabel({ intent, score_parts: { reasons } as StoredSubject['score_parts'] })
+
+  it('says who searches, then what moved the subject in the list', () => {
+    expect(why('commercial')).toBe('Ces personnes comparent avant d’acheter.')
+    expect(why('local', ['Le site apparaît déjà en position 34.'])).toBe('Ces personnes cherchent dans une ville précise. Le site apparaît déjà en position 34.')
+  })
+
+  it('leaves out the unknown volume, shown next to it', () => {
+    const { parts } = scoreSubject({ demand: null, intent: 'informational', bidHigh: null, nationwide: false, sitePosition: null })
+    expect(parts.reasons).toHaveLength(1)
+    expect(why('informational', parts.reasons)).toBe('Ces personnes se renseignent : peu deviennent clientes tout de suite.')
+  })
+})
+
+describe('noteLabel', () => {
+  it('names the advertisers when Google Ads counted them', () => {
+    expect(noteLabel({ score: 62, competition: 'high' })).toBe('Note 62, beaucoup d’annonceurs dans Google')
+    expect(noteLabel({ score: 12, competition: 'unknown' })).toBe('Note 12')
+    expect(noteLabel({ score: 12, competition: null })).toBe('Note 12')
+  })
+})
+
+describe('isDecidable', () => {
+  it('leaves alone what has its page, or is about to', () => {
+    const decidable = (['proposed', 'validated', 'planned', 'published', 'covered', 'discarded'] as const).filter((status) => isDecidable({ status }))
+    expect(decidable).toEqual(['proposed', 'validated', 'discarded'])
   })
 })
 
@@ -97,7 +125,7 @@ describe('researchState', () => {
 
   it('sends to the discarded list when nothing was kept', () => {
     expect(board('built', { subjects_count: 0, summary: { found: 12, studied: 12, discarded: {} } })).toMatchObject({
-      tone: 'info', title: 'Aucun sujet retenu', body: expect.stringContaining('« Écartés »'),
+      tone: 'info', title: 'Aucun sujet retenu', body: expect.stringContaining('Les recherches écartées, plus bas'),
     })
   })
 })
@@ -114,57 +142,14 @@ describe('whenLabel', () => {
   })
 })
 
-describe('unansweredSearches', () => {
-  const said = (status: CampaignResearch['status'], failed: number) =>
-    unansweredSearches({ research: { status, detail: null, summary: {}, subjects_count: null }, searches: progress({ waiting: 1, failed }) })
-
-  it('says it while the others are awaited; a finished research says it in its own note', () => {
-    expect(said('searching', 1)?.title).toBe('Une recherche est restée sans réponse de Google Ads')
-    expect(said('searching', 2)?.title).toBe('2 recherches sont restées sans réponse de Google Ads')
-    expect(said('searching', 0)).toBeNull()
-    expect(said('built', 1)).toBeNull()
-  })
-})
-
-describe('keywordStep', () => {
-  const step = (overrides: Partial<Omit<CampaignKeywords, 'research'>> & { status?: CampaignResearch['status']; detail?: string } = {}) => {
-    const { status, detail = null, ...campaign } = overrides
-    return keywordStep({
-      offerValidated: true,
-      research: status ? { status, detail, summary: {}, subjects_count: null } : null,
-      searches: progress(),
-      subjects: { proposed: 0, validated: 0, planned: 0, published: 0 },
-      ...campaign,
-    }, NOW)
-  }
-
-  it('asks for the offer sheet, then the research, before anything else', () => {
-    expect(step({ offerValidated: false })).toMatchObject({ yours: true, action: { screen: 'offre' } })
-    expect(step()).toMatchObject({ yours: true, title: 'Aucune recherche lancée', action: { label: 'Lancer la recherche', screen: 'mots-cles' } })
-  })
-
-  it('waits for the research without calling the operator', () => {
-    expect(step({ status: 'searching', searches: progress({ waiting: 1, place: { rank: 2, ready: TOMORROW_EVENING } }) }))
-      .toMatchObject({ yours: false, title: 'Sujets prévus demain soir, 2e dans la file' })
-  })
-
-  it('calls the operator for a search given up, and for a session to open again', () => {
-    expect(step({ status: 'searching', searches: progress({ waiting: 1, failed: 1, place: { rank: 1, ready: TOMORROW_EVENING } }) })).toMatchObject({
-      yours: true, title: 'Une recherche est restée sans réponse de Google Ads', body: expect.stringContaining('Sujets prévus demain soir'), action: { label: 'Voir et relancer' },
-    })
-    expect(step({ status: 'searching', searches: progress({ waiting: 1, stopped: true }) })).toMatchObject({ yours: true, body: expect.stringContaining('Reprenez') })
-  })
-
-  it('puts the subjects to decide first, even while a new research runs', () => {
-    const subjects = { proposed: 1, validated: 4, planned: 0, published: 0 }
-    expect(step({ status: 'built', subjects })).toMatchObject({ yours: true, title: '1 sujet à décider', body: null })
-    expect(step({ status: 'searching', searches: progress({ waiting: 3, place: { rank: 3, ready: TOMORROW_EVENING } }), subjects: { ...subjects, proposed: 12 } }))
-      .toMatchObject({ yours: true, title: '12 sujets à décider', body: 'Sujets prévus demain soir, 3e dans la file' })
-  })
-
-  it('tells what is validated, and otherwise how to find more', () => {
-    expect(step({ status: 'built', subjects: { proposed: 0, validated: 2, planned: 0, published: 1 } })).toMatchObject({ yours: false, title: '2 sujets validés' })
-    expect(step({ status: 'failed', detail: 'Google a demandé une vérification.' })).toMatchObject({ yours: true, body: 'Google a demandé une vérification.' })
-    expect(step({ status: 'built', subjects: { proposed: 0, validated: 0, planned: 0, published: 3 } })).toMatchObject({ yours: true, title: 'Aucun sujet en attente' })
+describe('pastDayLabel', () => {
+  it.each([
+    ['2026-12-25T07:20:00Z', 'aujourd’hui'],
+    // Half past midnight in Paris: already today.
+    ['2026-12-24T23:30:00Z', 'aujourd’hui'],
+    ['2026-12-24T18:30:00Z', 'hier'],
+    ['2026-12-22T18:30:00Z', 'le 22 décembre'],
+  ])('%s reads « %s »', (iso, label) => {
+    expect(pastDayLabel(iso, NOW)).toBe(label)
   })
 })

@@ -119,10 +119,13 @@ export interface SubjectScore {
   parts: ScoreParts
 }
 
+/** Said next to the missing figure already: a screen that shows the volume leaves it out. */
+export const UNKNOWN_VOLUME_REASON = 'Volume inconnu : classé sur l’intention seulement.'
+
 export function scoreSubject(input: ScoreInput): SubjectScore {
   const reasons: string[] = []
   const volume = input.demand ? representativeVolume(input.demand) : null
-  if (volume === null) reasons.push('Volume inconnu : classé sur l’intention seulement.')
+  if (volume === null) reasons.push(UNKNOWN_VOLUME_REASON)
 
   const intentWeight = INTENT_WEIGHT[input.intent]
   const bidFactor = round2(1 + Math.min(Math.max(input.bidHigh ?? 0, 0), BID_CAP_EUROS) / (2 * BID_CAP_EUROS))

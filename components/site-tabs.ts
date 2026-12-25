@@ -14,14 +14,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const SITE_TABS = [
-  { slug: '', label: 'Vue d’ensemble' },
-  { slug: 'strategie', label: 'Stratégie' },
-  { slug: 'mots-cles', label: 'Mots-clés' },
-  { slug: 'demandes', label: 'Demandes' },
+  { slug: 'sujets', label: 'Sujets' },
   { slug: 'calendrier', label: 'Calendrier' },
   { slug: 'publication', label: 'Publication' },
-  { slug: 'performances', label: 'Performances' },
   { slug: 'pages', label: 'Pages' },
+  { slug: 'performances', label: 'Performances' },
+  { slug: 'demandes', label: 'Demandes' },
   { slug: 'reglages', label: 'Réglages' },
 ] as const
 
@@ -30,7 +28,7 @@ export type SiteTabSlug = (typeof SITE_TABS)[number]['slug']
 /**
  * Les anciennes adresses d'un site, et l'onglet qui les a recueillies.
  *
- * Elles redirigent (sites/[id]/edit, /google, /existing) ; les garder ici sert
+ * Elles redirigent (sites/[id]/edit, /google, /strategie…) ; les garder ici sert
  * le cas où l'URL est encore affichée pendant la redirection, et la sous-page
  * `google/select` qui, elle, reste une vraie page — le choix de la propriété
  * Search Console appartient aux réglages.
@@ -39,6 +37,8 @@ const SEGMENT_ALIASES: Record<string, SiteTabSlug> = {
   edit: 'reglages',
   google: 'reglages',
   existing: 'pages',
+  strategie: 'sujets',
+  'mots-cles': 'sujets',
 }
 
 const TAB_SLUGS = new Set<string>(SITE_TABS.map((tab) => tab.slug))
@@ -47,7 +47,7 @@ const TAB_SLUGS = new Set<string>(SITE_TABS.map((tab) => tab.slug))
 const RESERVED_SITE_SEGMENTS = new Set(['new'])
 
 export function siteTabHref(siteId: string, slug: SiteTabSlug): string {
-  return slug ? `/sites/${siteId}/${slug}` : `/sites/${siteId}`
+  return `/sites/${siteId}/${slug}`
 }
 
 /**
@@ -76,7 +76,8 @@ export function siteIdFromPathname(pathname: string): string | null {
 export function activeSiteTab(pathname: string, siteId: string): SiteTabSlug | null {
   const base = `/sites/${siteId}`
   const path = pathname.replace(/[?#].*$/, '').replace(/\/+$/, '')
-  if (path === base) return ''
+  // La racine du site redirige vers les sujets.
+  if (path === base) return 'sujets'
   if (!path.startsWith(`${base}/`)) return null
 
   const segment = path.slice(base.length + 1).split('/')[0]

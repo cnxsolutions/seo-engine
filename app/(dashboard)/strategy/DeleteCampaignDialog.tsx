@@ -70,16 +70,15 @@ export function DeleteCampaignDialog({
     >
       <div className="delete-campaign__body">
         <p className="delete-campaign__text">
-          La suppression efface le plan de cycle et le calendrier éditorial de cette campagne :
-          aucun créneau restant ne sera généré.
+          La suppression efface ses sujets et ses pages prévues : plus rien ne s’écrira pour elle.
         </p>
         <p className="delete-campaign__text">
           <strong>Les pages déjà générées ou publiées sont conservées</strong>, sur le site comme dans
           l’historique des générations. Rien n’est retiré du site du client.
         </p>
         <p className="meta">
-          Une campagne dont une génération ou une publication est en cours ne peut pas être supprimée :
-          attendez la fin du créneau, puis réessayez.
+          Tant qu’une de ses pages s’écrit ou se publie, une campagne ne peut pas être supprimée : attendez
+          quelques minutes, puis réessayez.
         </p>
         {error && <Notice inline tone="critical" title="Campagne non supprimée" body={error} />}
       </div>

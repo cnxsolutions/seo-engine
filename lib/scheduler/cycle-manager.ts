@@ -3,7 +3,6 @@ import { crawlWebsite } from '@/lib/analyzer/crawler'
 import {
   createCyclePlan,
   getCampaignsWithExpiringCycles,
-  getLatestCyclePlan,
   updateCampaign,
   updateCyclePlan,
   upsertSitePages,
@@ -11,7 +10,7 @@ import {
 import { indexSitePages } from '@/src/adapters/rag/VectorIndexingService'
 import { applyStartedPlan, releaseReplacedSlots } from '@/lib/keyword-requests/progress'
 import { campaignCanPlan, generateBriefPlan } from '@/lib/planning/brief-plan'
-import { installPlanSlots, planItemActionKind, slotsFromPlan } from './editorial'
+import { cycleDaysOf, installPlanSlots, planItemActionKind, slotsFromPlan } from './editorial'
 import type { Campaign, CyclePlan, PlanItemBrief } from '@/lib/types'
 
 /**
@@ -38,8 +37,9 @@ export async function checkCycleCompletion() {
   const replaced = expiringCycles.filter((cyclePlan) => cyclePlan.campaign && cyclePlan.campaign.current_cycle_id !== cyclePlan.id)
   await Promise.all(replaced.map((cyclePlan) => updateCyclePlan(cyclePlan.id, { status: 'completed' })))
 
+  // A paused campaign gets no new page before its operator resumes it.
   const renewals = expiringCycles.filter(
-    (cyclePlan) => cyclePlan.campaign && cyclePlan.campaign.cycle_auto_renew && !replaced.includes(cyclePlan)
+    ({ campaign, id }) => campaign?.is_active && campaign.cycle_auto_renew && campaign.current_cycle_id === id
   )
 
   // A renewal re-crawls the site and calls the model: one campaign whose site is
@@ -63,9 +63,9 @@ export async function checkCycleCompletion() {
 
 export async function endCycleAndStartNew(campaign: Campaign, currentCycle: CyclePlan) {
   // 1. Is there a page to write? Without a validated subject nor a waiting
-  // request, the cycle stays as it is: nothing is published, the Stratégie tab
-  // says why, and the first subject the operator validates starts the next one
-  // within a quarter of an hour (PLAN-4).
+  // request, the cycle stays as it is: nothing is published, the « Sujets »
+  // screen says why, and the first subject the operator validates starts the
+  // next one within a quarter of an hour (PLAN-4).
   if (!(await campaignCanPlan(campaign.id))) {
     console.warn(`[cycle] campagne ${campaign.id} : cycle terminé, plus de sujet validé. Le suivant attend.`)
     return
@@ -137,8 +137,8 @@ export async function endCycleAndStartNew(campaign: Campaign, currentCycle: Cycl
 
   // 3. Generate the new plan (auto-confirmed since cycle_auto_renew=true). It
   // reads the site itself, right after this crawl updated it.
-  const cycleDays = campaign.cycle_duration_days || 14
-  const plan = await generateBriefPlan({ campaign, cycleDays })
+  const cycleDays = cycleDaysOf(campaign)
+  const plan = await generateBriefPlan(campaign)
   if (plan.kind !== 'planned') {
     console.warn(`[cycle] campagne ${campaign.id} : aucun plan (${plan.kind}). Le cycle terminé reste en place.`)
     return
@@ -184,19 +184,15 @@ export function planTotals(items: readonly PlanItemBrief[]): Pick<CyclePlan, 'to
  * The requests never stop a cycle: a failed step is journalled, and the next
  * pass of the requests task catches what it left behind (a slot gone with its
  * plan sends its request back to the queue from there too).
+ *
+ * Returns the items that kept their place.
  */
 async function installPlan(
   campaign: Campaign,
   plan: Pick<CyclePlan, 'id' | 'created_at'>,
   planItems: PlanItemBrief[],
-): Promise<void> {
-  // BEFORE the slots are replaced: a request planned on a slot nobody produced keeps its place.
-  await releaseReplacedSlots(campaign.id).catch((error: unknown) => {
-    console.error(`[cycle] demandes des creneaux remplaces non rendues a la file (campagne ${campaign.id}) :`,
-      error instanceof Error ? error.message : error)
-  })
-
-  const installed = await installPlanSlots(campaign.id, slotsFromPlan(planItems))
+): Promise<PlanItemBrief[]> {
+  const installed = await replaceSlots(campaign.id, planItems)
 
   // A subject decided otherwise while the plan was a draft took no slot: the plan does not announce its page.
   const items = planItems.filter((item) => planItemActionKind(item) !== 'create' || installed.has(item.id))
@@ -216,12 +212,23 @@ async function installPlan(
       console.error(`[cycle] demandes du client non mises a jour (campagne ${campaign.id}) :`,
         error instanceof Error ? error.message : error)
     })
+  return items
 }
 
-export async function startCycle(campaign: Campaign, plan: Pick<CyclePlan, 'id' | 'created_at'>, planItems: PlanItemBrief[]) {
-  const cycleDays = campaign.cycle_duration_days || 14
+/** The campaign's unproduced slots leave, those of `items` take their place. Returns the items that got one. */
+async function replaceSlots(campaignId: string, items: readonly PlanItemBrief[]): Promise<Set<string>> {
+  // BEFORE the slots are replaced: a request planned on a slot nobody produced keeps its place.
+  await releaseReplacedSlots(campaignId).catch((error: unknown) => {
+    console.error(`[cycle] demandes des creneaux remplaces non rendues a la file (campagne ${campaignId}) :`,
+      error instanceof Error ? error.message : error)
+  })
+  return installPlanSlots(campaignId, slotsFromPlan(items))
+}
+
+/** Returns the items of the plan that kept their place in the calendar. */
+export async function startCycle(campaign: Campaign, plan: Pick<CyclePlan, 'id' | 'created_at'>, planItems: PlanItemBrief[]): Promise<PlanItemBrief[]> {
   const now = new Date()
-  const endsAt = new Date(now.getTime() + cycleDays * 24 * 60 * 60 * 1000)
+  const endsAt = new Date(now.getTime() + cycleDaysOf(campaign) * 24 * 60 * 60 * 1000)
 
   // Update plan to executing
   await updateCyclePlan(plan.id, {
@@ -231,27 +238,26 @@ export async function startCycle(campaign: Campaign, plan: Pick<CyclePlan, 'id' 
   })
 
   // Create editorial calendar slots
-  await installPlan(campaign, plan, planItems)
+  const installed = await installPlan(campaign, plan, planItems)
 
   // Update campaign
   await updateCampaign(campaign.id, { current_cycle_id: plan.id })
+
+  // Its slots are gone: the plan it replaces is over, and no longer counts in the site's period.
+  if (campaign.current_cycle_id && campaign.current_cycle_id !== plan.id) {
+    await updateCyclePlan(campaign.current_cycle_id, { status: 'completed' })
+  }
+  return installed
 }
 
-export async function getCycleStatus(campaignId: string) {
-  const plan = await getLatestCyclePlan(campaignId)
-  if (!plan) return null
-
-  return {
-    plan,
-    isActive: plan.status === 'executing',
-    daysRemaining: plan.cycle_ends_at
-      ? Math.max(0, Math.ceil((new Date(plan.cycle_ends_at).getTime() - Date.now()) / (24 * 60 * 60 * 1000)))
-      : 0,
-    progress: plan.status === 'executing' && plan.cycle_started_at && plan.cycle_ends_at
-      ? Math.min(100, Math.round(
-          ((Date.now() - new Date(plan.cycle_started_at).getTime()) /
-           (new Date(plan.cycle_ends_at).getTime() - new Date(plan.cycle_started_at).getTime())) * 100
-        ))
-      : 0,
-  }
+/**
+ * The pages still planned leave the calendar, and their plan is over: neither
+ * the scheduler nor a renewal finds anything of it afterwards. Their subjects
+ * go back to the queue.
+ */
+export async function clearPlan(campaign: Pick<Campaign, 'id' | 'current_cycle_id'>): Promise<void> {
+  await replaceSlots(campaign.id, [])
+  if (!campaign.current_cycle_id) return
+  await updateCampaign(campaign.id, { current_cycle_id: null })
+  await updateCyclePlan(campaign.current_cycle_id, { status: 'cancelled' })
 }

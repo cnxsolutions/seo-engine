@@ -592,7 +592,7 @@ export async function getLatestCyclePlan(campaignId: string) {
   return (data ?? null) as CyclePlan | null
 }
 
-export async function getPlanItemBrief(campaignId: string, planItemId?: string, cyclePlanId?: string) {
+export async function getPlanItemBrief(campaignId: string, planItemId?: string, cyclePlanId?: string | null) {
   if (!planItemId) return null
 
   const plan = cyclePlanId

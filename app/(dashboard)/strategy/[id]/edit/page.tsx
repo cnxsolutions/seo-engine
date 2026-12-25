@@ -3,18 +3,16 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Modifier une campagne — les réglages, pas le plan.
 //
-// Jusqu'ici une campagne ne se modifiait qu'en base. Changer de modèle, de
-// rythme ou désactiver une campagne demandait d'ouvrir Supabase, et le rythme
-// réel du moteur dépendait d'une colonne que personne ne voyait dans l'écran.
+// Ce formulaire écrit la campagne et RIEN D'AUTRE. Les pages déjà prévues
+// gardent leurs sujets et leurs dates : réécrire le calendrier à chaque
+// changement de réglage effacerait un plan au milieu de sa production. Les
+// nouveaux réglages s'appliquent aux prochaines pages prévues — et à celles qui
+// restent pour ce qui se lit au moment d'écrire (modèle, longueur,
+// publication). La bannière en tête le dit avant le premier champ, parce que
+// c'est la seule chose qu'un opérateur pourrait supposer à tort.
 //
-// Ce formulaire écrit la campagne et RIEN D'AUTRE. Les créneaux déjà posés par
-// un plan confirmé gardent leurs mots-clés et leurs dates : réécrire le
-// calendrier à chaque changement de réglage effacerait un cycle en cours au
-// milieu de sa production. Les nouveaux réglages s'appliquent au prochain
-// cycle — et aux créneaux restants pour ce qui n'est pas planifié par créneau
-// (modèle, longueur, publication). La bannière en tête le dit avant le premier
-// champ, parce que c'est la seule chose qu'un opérateur pourrait supposer à
-// tort.
+// Mettre en pause et reprendre touchent au calendrier : ces deux gestes vivent
+// sur l'écran « Sujets » (/api/campaigns/<id>/writing).
 //
 // Le formulaire envoie l'ensemble des champs qu'il affiche, pas seulement ceux
 // qui ont changé : la route PATCH accepte un sous-ensemble, et calculer un diff
@@ -26,6 +24,7 @@ import { Loader2, Save, Target, Trash2 } from 'lucide-react'
 import { useParams, useRouter } from 'next/navigation'
 import { Button, EmptyState, FormField, Notice, PageHeader } from '@/components/ui'
 import type { Campaign, PublishStatus, ScheduleFrequency } from '@/lib/types'
+import { subjectsHref } from '@/lib/home/state'
 import { AI_MODEL_OPTIONS } from '@/lib/ai/provider'
 import { CAMPAIGN_SCOPE_OPTIONS, campaignScope, targetCommunes, type CampaignScope } from '@/lib/geo/scope'
 import { DeleteCampaignDialog } from '../../DeleteCampaignDialog'
@@ -45,7 +44,7 @@ const FREQUENCIES: Array<{ value: ScheduleFrequency; label: string }> = [
   { value: 'biweekly', label: 'Toutes les deux semaines' },
   { value: 'monthly', label: 'Mensuel' },
   { value: 'custom', label: 'Jours choisis' },
-  { value: 'manual', label: 'Manuel — aucun créneau automatique' },
+  { value: 'manual', label: 'Aucun : pas de page prévue d’avance' },
 ]
 
 /** Lundi en tête : la semaine française. La valeur reste celle de `Date#getDay()`. */
@@ -91,7 +90,6 @@ interface FormState {
   target_length: string
   auto_publish: boolean
   publish_status: PublishStatus
-  is_active: boolean
   cycle_duration_days: string
   cycle_auto_renew: boolean
   enable_external_links: boolean
@@ -122,7 +120,6 @@ function fromCampaign(campaign: Campaign): FormState {
     target_length: String(campaign.target_length || 800),
     auto_publish: Boolean(campaign.auto_publish),
     publish_status: campaign.publish_status ?? 'draft',
-    is_active: campaign.is_active !== false,
     cycle_duration_days: String(campaign.cycle_duration_days || 14),
     cycle_auto_renew: Boolean(campaign.cycle_auto_renew),
     enable_external_links: campaign.enable_external_links ?? true,
@@ -152,7 +149,7 @@ function validate(form: FormState): string | null {
   }
   const cycle = Number(form.cycle_duration_days)
   if (!Number.isInteger(cycle) || cycle < CYCLE_MIN || cycle > CYCLE_MAX) {
-    return `La durée du cycle doit être comprise entre ${CYCLE_MIN} et ${CYCLE_MAX} jours.`
+    return `L’outil prévoit les pages sur ${CYCLE_MIN} à ${CYCLE_MAX} jours.`
   }
   if (form.enable_external_links && !(Number(form.external_link_count) >= 1)) {
     return 'Indiquez au moins un lien externe par page, ou désactivez les liens externes.'
@@ -184,7 +181,6 @@ function toPayload(form: FormState) {
     target_length: Number(form.target_length),
     auto_publish: form.auto_publish,
     publish_status: form.publish_status,
-    is_active: form.is_active,
     cycle_duration_days: Number(form.cycle_duration_days),
     cycle_auto_renew: form.cycle_auto_renew,
     enable_external_links: form.enable_external_links,
@@ -205,10 +201,10 @@ export default function EditCampaignPage() {
   const [error, setError] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
 
-  // Le formulaire est atteint depuis l'onglet Stratégie d'un site : retour,
+  // Le formulaire est atteint depuis l'onglet Sujets d'un site : retour,
   // annulation, enregistrement et suppression y ramènent. Tant que la campagne
   // n'est pas lue, le sélecteur de site /strategy tient lieu de repli.
-  const backHref = campaign?.site_id ? `/sites/${campaign.site_id}/strategie` : '/strategy'
+  const backHref = campaign?.site_id ? subjectsHref(campaign.site_id, id) : '/strategy'
 
   const load = useCallback(async () => {
     setLoadError(null)
@@ -284,7 +280,7 @@ export default function EditCampaignPage() {
     <div className="campaign-form">
       <PageHeader
         icon={Target}
-        badge="Stratégie"
+        badge="Campagne"
         title="Modifier la campagne"
         subtitle={campaign ? campaign.name : 'Lecture de la campagne…'}
         meta={campaign?.site ? <span>Site : {campaign.site.name}</span> : undefined}
@@ -297,7 +293,7 @@ export default function EditCampaignPage() {
           title="Campagne illisible"
           description={loadError}
           action={{ label: 'Réessayer', onClick: () => load() }}
-          secondaryAction={{ label: 'Retour aux stratégies', href: backHref }}
+          secondaryAction={{ label: 'Retour aux sujets', href: backHref }}
         />
       )}
 
@@ -313,7 +309,7 @@ export default function EditCampaignPage() {
           <Notice
             tone="info"
             title="Ce que ces réglages changent"
-            body="Les créneaux déjà planifiés gardent leurs mots-clés et dates ; les changements s’appliquent au prochain cycle."
+            body="Les pages déjà prévues gardent leur sujet et leur date. Un nouveau rythme s’applique aux suivantes, ou tout de suite si vous relancez l’écriture depuis « Sujets »."
           />
 
           <div className="campaign-form__sections">
@@ -373,17 +369,17 @@ export default function EditCampaignPage() {
                       {FREQUENCIES.map((frequency) => <option key={frequency.value} value={frequency.value}>{frequency.label}</option>)}
                     </select>
                   </FormField>
-                  <FormField label="Heure de génération" htmlFor="schedule-time" hint="HH:MM">
+                  <FormField label="Heure d’écriture" htmlFor="schedule-time" hint="HH:MM">
                     <input id="schedule-time" name="schedule_time" type="time" value={form.schedule_time} onChange={handle} className="input" />
                   </FormField>
-                  <FormField label="Durée du cycle" htmlFor="cycle-duration" hint={`${CYCLE_MIN} à ${CYCLE_MAX} jours`}>
+                  <FormField label="Jours prévus d’avance" htmlFor="cycle-duration" hint={`${CYCLE_MIN} à ${CYCLE_MAX}`}>
                     <input id="cycle-duration" name="cycle_duration_days" type="number" min={CYCLE_MIN} max={CYCLE_MAX} value={form.cycle_duration_days} onChange={handle} className="input" />
                   </FormField>
                 </div>
 
                 {form.schedule_frequency === 'custom' && (
                   <fieldset className="campaign-form__fieldset">
-                    <legend className="field-label">Jours de génération</legend>
+                    <legend className="field-label">Jours d’écriture</legend>
                     <div className="campaign-form__checks">
                       {WEEKDAYS.map((day) => (
                         <CheckLabel key={day.value} id={`weekday-${day.value}`} checked={form.schedule_days.includes(day.value)} onChange={() => toggleWeekday(day.value)} title={day.label}>
@@ -395,8 +391,8 @@ export default function EditCampaignPage() {
                 )}
 
                 <CheckLabel id="cycle-auto-renew" name="cycle_auto_renew" checked={form.cycle_auto_renew} onChange={handle}
-                  hint="À la fin d’un cycle, le moteur en planifie un nouveau sans attendre une confirmation.">
-                  Renouveler le cycle automatiquement
+                  hint="Quand toutes les pages prévues sont écrites, l’outil prévoit les suivantes à partir des sujets que vous avez choisis. Décochée, il attend que vous relanciez l’écriture.">
+                  Prévoir la suite automatiquement
                 </CheckLabel>
               </div>
             </section>
@@ -461,14 +457,9 @@ export default function EditCampaignPage() {
                     inline
                     tone="warning"
                     title="Publication sans relecture"
-                    body="Chaque page générée part sur le site du client dès sa production. Décochez pour relire les pages dans l’onglet Publication du site avant leur mise en ligne."
+                    body="Chaque page part sur le site du client dès qu’elle est écrite. Décochez pour relire les pages dans l’onglet Publication du site avant leur mise en ligne."
                   />
                 )}
-
-                <CheckLabel id="is-active" name="is_active" checked={form.is_active} onChange={handle}
-                  hint="Désactivée, ses créneaux ne tournent plus : rien n’est généré ni publié tant qu’elle n’est pas réactivée.">
-                  Campagne active
-                </CheckLabel>
               </div>
 
               <div className="panel__footer campaign-form__actions">
@@ -486,8 +477,8 @@ export default function EditCampaignPage() {
               </div>
               <div className="panel__body campaign-danger__body">
                 <p className="meta campaign-danger__text">
-                  Supprime le plan de cycle et le calendrier éditorial. Les pages déjà générées ou publiées sont
-                  conservées. Une confirmation est demandée.
+                  Supprime ses sujets et ses pages prévues. Les pages déjà écrites ou publiées sont conservées. Une
+                  confirmation est demandée.
                 </p>
                 <Button variant="danger" icon={Trash2} onClick={() => setConfirmingDelete(true)} disabled={saving}>
                   Supprimer la campagne

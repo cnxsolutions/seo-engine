@@ -64,7 +64,7 @@ async function subjectsOf(campaign: string): Promise<Record<string, StoredSubjec
   return Object.fromEntries(subjects.map((row) => [row.main_keyword.replace(` ${STAMP}`, ''), row]))
 }
 
-/** The campaign's line in the site's « Mots-clés » tab. */
+/** Where the campaign stands, as the home page and « Sujets » read it. */
 const lineOf = async (campaign: string) => (await readCampaignKeywords(MARTIN)).find((row) => row.id === campaign)
 
 async function keptBy(campaign: string): Promise<string[]> {
@@ -130,10 +130,10 @@ describe('une recherche', () => {
     // One search given up, the other asked again: the operator puts the first back in the queue, once.
     await db.query("update public.keyword_research_runs set status = 'failed', outcome = 'failed', detail = 'x', finished_at = now() where id = $1", [queued[0].id])
     await db.query("update public.keyword_research_runs set outcome = 'failed' where id = $1", [queued[1].id])
-    expect((await readKeywordBoard(SECOND)).searches).toMatchObject({ total: 2, waiting: 1, retrying: 1, failed: 1, place: { rank: expect.any(Number), ready: { day: expect.any(String) } } })
+    expect((await lineOf(SECOND))?.searches).toMatchObject({ total: 2, waiting: 1, retrying: 1, failed: 1, place: { rank: expect.any(Number), ready: { day: expect.any(String) } } })
     expect(await retryFailedSearches(SECOND)).toBe(1)
     expect(await retryFailedSearches(SECOND)).toBe(0)
-    expect((await readKeywordBoard(SECOND)).searches).toMatchObject({ waiting: 2, retrying: 1, failed: 0 })
+    expect((await lineOf(SECOND))?.searches).toMatchObject({ waiting: 2, retrying: 1, failed: 0 })
 
     const claims = await Promise.all([store.claimBuilding(id, NOW), store.claimBuilding(id, NOW)])
     expect(claims.filter(Boolean)).toHaveLength(1)

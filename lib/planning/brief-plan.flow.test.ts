@@ -48,14 +48,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const plan = (campaign: Campaign = CAMPAIGN, cycleDays = 14) => generateBriefPlan({ campaign, cycleDays })
+const plan = (campaign: Campaign = CAMPAIGN) => generateBriefPlan(campaign)
 
 describe('generateBriefPlan', () => {
-  it('writes one brief per validated subject, and says how many days the calendar had', async () => {
+  it('writes one brief per validated subject, from tomorrow on', async () => {
     vi.mocked(plannableSubjects).mockResolvedValue([subject('chauffe eau troyes'), subject('fuite eau troyes')])
     const written = await plan()
-    expect(written).toMatchObject({ kind: 'planned', days: 7 })
-    if (written.kind !== 'planned') return
+    if (written.kind !== 'planned') throw new Error(written.kind)
     expect(written.items.map(({ scheduled_date, target_keyword }) => [scheduled_date, target_keyword])).toEqual([
       ['2026-12-24', 'chauffe eau troyes'],
       ['2026-12-26', 'fuite eau troyes'],

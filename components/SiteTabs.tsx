@@ -10,7 +10,7 @@
 // reçoit pas le chemin courant, et il ne se re-rend pas d'un onglet à l'autre.
 //
 // Sur un téléphone, `.tabs__list` défile horizontalement (overflow-x: auto) :
-// neuf onglets ne tiennent pas sur 360 px, et les replier en deux lignes ferait
+// sept onglets ne tiennent pas sur 360 px, et les replier en deux lignes ferait
 // lire la seconde comme un autre groupe.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -20,19 +20,17 @@ import { SITE_TABS, activeSiteTab, siteTabHref } from './site-tabs'
 
 export function SiteTabs({ siteId }: { siteId: string }) {
   const pathname = usePathname()
-  const active = activeSiteTab(pathname, siteId)
-  // La vue d'ensemble a un slug vide, qui ne peut pas servir d'identifiant :
-  // elle devient « overview ». Un segment inconnu rend la chaîne vide, que
-  // aucun onglet ne porte — rien n'est alors annoncé comme page courante.
-  const activeId = active === null ? '' : active || 'overview'
+  // Un segment inconnu rend la chaîne vide, qu'aucun onglet ne porte : rien
+  // n'est alors annoncé comme page courante.
+  const active = activeSiteTab(pathname, siteId) ?? ''
 
   return (
     <TabNav
       ariaLabel="Sections du site"
       className="site-tabs"
-      active={activeId}
+      active={active}
       items={SITE_TABS.map((tab) => ({
-        id: tab.slug || 'overview',
+        id: tab.slug,
         label: tab.label,
         href: siteTabHref(siteId, tab.slug),
       }))}

@@ -5,11 +5,11 @@
 //
 // Chaque page est relue à 30, 60 et 90 jours : Google la montre-t-il, à quelle
 // place, et que faire. Le verdict est celui de Performances > Pages publiées.
-// Les mesures se lisent à l'ouverture de l'onglet, jamais avec la liste.
+// Les mesures se lisent quand la liste s'ouvre, jamais avec l'écran.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, Loader2 } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import Link from 'next/link'
 import { formatCount, formatPosition } from '@/app/(dashboard)/dashboard/viz'
 import { TONE_BADGE } from '@/components/tone-badge'
@@ -64,10 +64,7 @@ export function PublishedSubjects({ campaignId, siteId, subjects }: {
   }
   if (reading.status === 'loading') {
     return (
-      <div className="glass-card loading-card">
-        <Loader2 size={22} className="animate-spin" color="var(--ink-faint)" />
-        <span className="meta">Lecture des mesures…</span>
-      </div>
+      <p className="subjects__text" role="status">Lecture des mesures…</p>
     )
   }
 
@@ -79,7 +76,7 @@ export function PublishedSubjects({ campaignId, siteId, subjects }: {
 
   return (
     <>
-      <p className="meta campaign-keywords__lede">
+      <p className="subjects__text">
         {measures.lastDataDate
           ? `Mesures Search Console jusqu’au ${formatDayLong(measures.lastDataDate)}, mois par mois depuis la publication de chaque page. `
           : 'Search Console n’a encore rien rapporté pour ce site : aucune page ne peut être jugée. '}
@@ -87,7 +84,7 @@ export function PublishedSubjects({ campaignId, siteId, subjects }: {
           {measures.lastDataDate ? 'Voir les recherches qui les montrent' : 'Ouvrir les performances du site'}
         </Link>
       </p>
-      <ul className="subject-list">
+      <ul className="subject-results">
         {rows.map(({ subject, found }) => (
           <PublishedSubject key={subject.id} name={subject.main_keyword} result={found?.result ?? null} judged={measures.lastDataDate !== null} />
         ))}
@@ -101,7 +98,7 @@ function PublishedSubject({ name, result, judged }: { name: string; result: Subj
   if (!result) {
     return (
       <li className="subject-result">
-        <h3 className="subject__name">{name}</h3>
+        <h4 className="subject__name">{name}</h4>
         <p className="meta">Page plus ancienne ou retirée : elle n’est plus suivie ici.</p>
       </li>
     )
@@ -109,10 +106,10 @@ function PublishedSubject({ name, result, judged }: { name: string; result: Subj
   const { interpretation, months } = result
   return (
     <li className="subject-result">
-      <h3 className="subject__name">
+      <h4 className="subject__name">
         {name}
         {judged && <span className={TONE_BADGE[interpretation.tone]}>{interpretation.label}</span>}
-      </h3>
+      </h4>
       <p className="meta">
         Publiée le {formatDayLong(result.publishedAt)}, il y a {result.daysLive} jour{result.daysLive > 1 ? 's' : ''}{' · '}
         <a href={result.pageUrl} target="_blank" rel="noreferrer" className="btn-link">

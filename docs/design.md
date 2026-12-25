@@ -295,6 +295,18 @@ Rail blanc de 248 px : symbole CNX + « SEO Engine » en tête ; « Accueil » (
 d'un site ne vivent que dans sa page. En dessous de 1 024 px : barre haute + tiroir. L'en-tête d'un site devient un bandeau HÉROS compact : nom, adresse, période
 en cours tracée par le fil.
 
+### 9.6 bis L'onglet « Sujets » d'un site (U3)
+
+Premier onglet du site : de l'offre à l'écriture, une campagne à la fois.
+
+- La campagne en tête : son état (« Active », « En pause »), ses deux gestes, et cinq étapes (fiche offre, recherche,
+  choix, écriture, résultats) dont une seule attend : pastille jaune quand c'est à l'opérateur, bleue quand c'est à l'outil.
+- Une question, « Faut-il une page pour cette recherche ? », et une ligne par recherche : ce que veulent ceux qui la
+  font, combien ils sont, [Écrire la page] [Non]. Recliquer défait le choix ; la ligne garde sa place.
+- **« Lancer l'écriture »** suit l'écran dans un bandeau HÉROS collé en bas, seulement quand il y a quelque chose à
+  lancer. Il dit combien de pages, la première et la dernière date.
+- Dessous : pages prévues, recherches auxquelles le site répond déjà, pages en ligne, recherches écartées.
+
 ### 9.7 Prospection (docs/cadrage-leads.md)
 
 Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN » à l'écran : « prospect », « lien »,
@@ -347,7 +359,7 @@ un nom de table, de tâche ou de colonne.
 
 | Terme interne | Console opérateur | Espace client |
 |---|---|---|
-| cycle | Cycle n (du … au …) | Période en cours |
+| cycle | Calendrier en cours (du … au …) | Période en cours |
 | slot / créneau | Créneau | Page prévue |
 | brief | Brief | — (jamais montré) |
 | gate / refus de contrôle | Bloquée au contrôle qualité | — |

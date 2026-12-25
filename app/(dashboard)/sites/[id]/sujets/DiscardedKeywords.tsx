@@ -12,16 +12,10 @@ const COUNTED_ONLY: ReadonlySet<DiscardReason> = new Set<DiscardReason>(['volume
 /** What the last research set aside by itself, per reason; each list is read when it is opened. */
 export function DiscardedKeywords({ campaignId, counts }: { campaignId: string; counts: Partial<Record<DiscardReason, number>> }) {
   const reasons = (Object.entries(counts) as Array<[DiscardReason, number]>).sort((a, b) => b[1] - a[1])
-  if (reasons.length === 0) return null
-  return (
-    <section className="discarded">
-      <h2 className="card-title">Mots-clés écartés par la recherche</h2>
-      {reasons.map(([reason, count]) =>
-        COUNTED_ONLY.has(reason)
-          ? <p key={reason} className="discarded__reason">{DISCARD_LABELS[reason]} <span className="tabs__count">{count}</span></p>
-          : <ReasonGroup key={reason} campaignId={campaignId} reason={reason} count={count} />
-      )}
-    </section>
+  return reasons.map(([reason, count]) =>
+    COUNTED_ONLY.has(reason)
+      ? <p key={reason} className="subject-fold">{DISCARD_LABELS[reason]} <span className="tabs__count">{count}</span></p>
+      : <ReasonGroup key={reason} campaignId={campaignId} reason={reason} count={count} />
   )
 }
 
@@ -48,12 +42,12 @@ function ReasonGroup({ campaignId, reason, count }: { campaignId: string; reason
   }
 
   return (
-    <details className="discarded__reason" onToggle={(event) => event.currentTarget.open && keywords.length === 0 && !loading && loadNext()}>
+    <details className="subject-fold" onToggle={(event) => event.currentTarget.open && keywords.length === 0 && !loading && loadNext()}>
       <summary>{DISCARD_LABELS[reason]} <span className="tabs__count">{count}</span></summary>
-      <ul className="meta subject__variants">
+      <ul className="subject__variants">
         {keywords.map((keyword) => (
           <li key={keyword.keyword}>
-            <strong>{keyword.keyword}</strong> — {volumeLabel(keyword)}{keyword.detail ? ` (${keyword.detail})` : ''}
+            <strong>{keyword.keyword}</strong> : {volumeLabel(keyword)}{keyword.detail ? ` (${keyword.detail})` : ''}
           </li>
         ))}
       </ul>

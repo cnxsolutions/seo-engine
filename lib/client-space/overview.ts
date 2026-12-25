@@ -34,7 +34,7 @@ export const ONLINE_PAGES_PER_SCREEN = 20
  * only takes the ClientSiteDto that lib/client-space/scope.ts hands out.
  */
 export async function readPeriod(site: ClientSiteDto, today: string = parisDay(new Date())): Promise<PeriodSummary | null> {
-  return readSitePeriod(site.id, today)
+  return readSitePeriod(site.id, { today })
 }
 
 export interface OnlinePage {

@@ -4,8 +4,7 @@ import { SitePicker } from '../SitePicker'
 export const dynamic = 'force-dynamic'
 
 /**
- * Les campagnes et leur plan de cycle vivent dans chaque site (onglet
- * « Stratégie »). Cette adresse n'est plus qu'un sélecteur de site — voir
+ * Les campagnes vivent dans chaque site (onglet « Sujets »). Cette adresse n'est plus qu'un sélecteur de site — voir
  * ../SitePicker.tsx. /strategy/new et /strategy/[id]/edit restent des
  * formulaires, atteints depuis le site et qui y ramènent.
  */
@@ -17,10 +16,10 @@ export default async function StrategyPicker({
   return (
     <SitePicker
       searchParams={await searchParams}
-      tab="strategie"
-      title="Stratégie"
+      tab="sujets"
+      title="Sujets"
       icon={Target}
-      description="Une campagne décrit quoi écrire et à quel rythme pour un site ; son plan de cycle se relit et se confirme dans la page du site."
+      description="Les campagnes d’un site, les recherches de ses clients et les pages à écrire se suivent dans la page du site."
     />
   )
 }

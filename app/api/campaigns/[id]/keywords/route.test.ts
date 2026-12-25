@@ -1,23 +1,19 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// /api/campaigns/[id]/keywords — read, launch, decide (M4)
+// /api/campaigns/[id]/keywords — launch, decide (M4)
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_MERGED_SUBJECTS } from '@/lib/keywords/labels'
 
-vi.mock('@/lib/db', () => ({ getCampaignByIdSafe: vi.fn() }))
-vi.mock('@/lib/offer/repository', () => ({ readValidatedOffer: vi.fn() }))
 vi.mock('@/lib/keywords/campaign-research', () => ({ startCampaignResearch: vi.fn() }))
 vi.mock('@/lib/keywords/campaign-store', () => ({
-  readKeywordBoard: vi.fn(), decideSubjects: vi.fn(), mergeSubjects: vi.fn(), listDiscardedKeywords: vi.fn(), DISCARDED_PAGE_SIZE: 100,
+  decideSubjects: vi.fn(), mergeSubjects: vi.fn(), listDiscardedKeywords: vi.fn(), DISCARDED_PAGE_SIZE: 100,
   BuildInProgressError: class extends Error {},
 }))
 
-const { getCampaignByIdSafe } = await import('@/lib/db')
-const { readValidatedOffer } = await import('@/lib/offer/repository')
 const { startCampaignResearch } = await import('@/lib/keywords/campaign-research')
-const { BuildInProgressError, decideSubjects, listDiscardedKeywords, mergeSubjects, readKeywordBoard } = await import('@/lib/keywords/campaign-store')
-const { GET, PATCH, POST } = await import('./route')
+const { BuildInProgressError, decideSubjects, listDiscardedKeywords, mergeSubjects } = await import('@/lib/keywords/campaign-store')
+const { PATCH, POST } = await import('./route')
 const { GET: GET_DISCARDED } = await import('./discarded/route')
 
 const ID = '11111111-1111-4111-8111-111111111111'
@@ -30,37 +26,6 @@ const request = (body?: unknown) =>
 beforeEach(() => {
   vi.resetAllMocks()
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  vi.mocked(getCampaignByIdSafe).mockResolvedValue({ id: ID } as Awaited<ReturnType<typeof getCampaignByIdSafe>>)
-  vi.mocked(readValidatedOffer).mockResolvedValue(null)
-  vi.mocked(readKeywordBoard).mockResolvedValue({ research: null, built: null, searches: { total: 0, waiting: 0, retrying: 0, failed: 0, place: null, stopped: false }, subjects: [], keywords: [] })
-})
-
-describe('GET', () => {
-  it('returns the board, and whether the offer sheet allows a research', async () => {
-    const res = await GET(request(), context())
-    expect(res.status).toBe(200)
-    expect(await res.json()).toMatchObject({ research: null, subjects: [], offerValidated: false })
-  })
-
-  it('answers 404 to an unknown campaign and to anything that is not an id', async () => {
-    expect((await GET(request(), context('c1'))).status).toBe(404)
-    vi.mocked(getCampaignByIdSafe).mockResolvedValue(null)
-    expect((await GET(request(), context())).status).toBe(404)
-  })
-
-  it('says it failed without a word of the database', async () => {
-    vi.mocked(readKeywordBoard).mockRejectedValue(new Error('relation "keyword_subjects" does not exist'))
-    const res = await GET(request(), context())
-    expect(res.status).toBe(500)
-    expect(JSON.stringify(await res.json())).not.toMatch(/keyword_subjects/)
-  })
-})
-
-describe('GET, when the offer sheet cannot be read', () => {
-  it('fails, rather than asking for a sheet that is already validated', async () => {
-    vi.mocked(readValidatedOffer).mockRejectedValue(new Error('réseau'))
-    expect((await GET(request(), context())).status).toBe(500)
-  })
 })
 
 describe('POST', () => {

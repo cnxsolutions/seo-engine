@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 618 tests (226 fichiers), tous verts
+npm test             # Vitest          — 2 652 tests (230 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -193,6 +193,13 @@ La DA est celle de CNX Solutions (site et films), detaillee dans `docs/design.md
   ailleurs. Une lecture en echec **leve** (`lib/home/read.ts`) : une base
   illisible ne doit jamais s'afficher « Rien a faire ». Les chiffres de
   production tous sites confondus vivent dans `/dashboard/production`.
+- **« Sujets » (`/sites/<id>/sujets`) est le premier onglet d'un site** (U3) :
+  offre, recherche, choix, lancement et pages prevues sur un seul ecran. Les
+  anciennes adresses (`/sites/<id>`, `strategie`, `mots-cles`,
+  `/strategy/<id>/mots-cles`) y menent. Il dit ses phrases avec les fonctions de
+  `lib/home`, celles de l'accueil. Chaque ecran refait s'ajoute a la liste
+  `REWRITTEN` de `components/ui-rules.test.ts`, qui y refuse les mots du moteur
+  (cycle, creneau, brief, SERP).
 
 ---
 
@@ -342,8 +349,8 @@ Une page part d'un sujet que des gens cherchent, jamais d'un mot-cle devine. La
 chaine (M3 a M6) vit dans `lib/keywords/` et `src/core/domain/keywords/` ; les
 reglages du planificateur Google Ads sont au § 8.6 de `docs/deploiement.md`.
 
-- **Une recherche** (`campaign-research.ts`) se demande depuis
-  `/strategy/<id>/mots-cles` et exige une fiche offre validee. Ses passages
+- **Une recherche** (`campaign-research.ts`) se demande depuis l'onglet
+  « Sujets » du site et exige une fiche offre validee. Ses passages
   attendent dans `keyword_research_runs` (six par jour pour TOUT l'outil : le
   passage est la ressource rare, une graine deja demandee depuis moins de 30
   jours est relue) ; toutes les 5 min, la tache `keywordSubjects` range en
@@ -380,13 +387,19 @@ reglages du planificateur Google Ads sont au § 8.6 de `docs/deploiement.md`.
   n'est invente. Un creneau porte `subject_id`, et l'etat du sujet suit son
   creneau par declencheur (047) : aucun chemin d'ecriture n'a a y penser. Une
   page ne se lance plus a la main : elle a toujours un creneau.
+- **Lancer, mettre en pause, reprendre** passe par
+  `lib/scheduler/campaign-writing.ts` (`/api/campaigns/<id>/writing`, U3), jamais
+  par un `update` de `is_active` : lancer replanifie tous les sujets choisis a
+  partir du lendemain, et la campagne n'est rendue active qu'une fois l'ancien
+  plan retire. Une campagne reprise n'envoie donc ni pages en retard, ni pages
+  que personne n'a choisies (`db/writing.db.test.ts`).
 - **Chaque sujet se mesure par sa page** (M6, 048) : `generations.subject_id` est
   pose par declencheur et survit au creneau, donc un refus se compte aussi. Une
   adresse de Search Console se rapproche d'une adresse publiee par
   `page_address_key` (SQL) et `normalizePageUrl` (code) : **la meme regle, deux
   ecritures, comparees par `db/subject-results.db.test.ts`** ; modifier l'une,
   c'est modifier l'autre. Le verdict vient de `trackPage` (`lib/google/tracking.ts`)
-  pour l'onglet « Publies » comme pour Performances : aucun second bareme.
+  pour les « Pages en ligne » de l'onglet « Sujets » comme pour Performances : aucun second bareme.
 - **La recherche d'une campagne active se refait seule apres 30 jours**
   (`refreshOldestResearch`, 10 h 50, une campagne par jour au plus). La premiere
   se lance toujours a la main.

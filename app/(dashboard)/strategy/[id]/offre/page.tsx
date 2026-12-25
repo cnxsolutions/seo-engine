@@ -19,6 +19,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { Button, EmptyState, FormField, Notice, PageHeader } from '@/components/ui'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { formatDayLong } from '@/lib/dates'
+import { subjectsHref } from '@/lib/home/state'
 import type { Campaign } from '@/lib/types'
 import {
   OFFER_LIMITS,
@@ -110,7 +111,7 @@ export default function OfferPage() {
   const [confirmingPrefill, setConfirmingPrefill] = useState(false)
   const [pagesRead, setPagesRead] = useState<string[] | null>(null)
 
-  const backHref = campaign?.site_id ? `/sites/${campaign.site_id}/strategie` : '/strategy'
+  const backHref = campaign?.site_id ? subjectsHref(campaign.site_id, id) : '/strategy'
 
   const load = useCallback(async () => {
     setLoadError(null)
@@ -212,8 +213,7 @@ export default function OfferPage() {
         return
       }
       if (validate) {
-        // The first validation opens the next step: choosing what to write about.
-        router.push(saved?.validatedAt ? backHref : `/strategy/${id}/mots-cles`)
+        router.push(backHref)
         router.refresh()
         return
       }
@@ -235,7 +235,7 @@ export default function OfferPage() {
     <div className="campaign-form">
       <PageHeader
         icon={ClipboardList}
-        badge="Stratégie"
+        badge="Campagne"
         title="Fiche offre"
         subtitle={campaign ? campaign.name : 'Lecture de la campagne…'}
         meta={campaign?.site ? <span>Site : {campaign.site.name}</span> : undefined}
@@ -248,7 +248,7 @@ export default function OfferPage() {
           title="Fiche illisible"
           description={loadError}
           action={{ label: 'Réessayer', onClick: () => load() }}
-          secondaryAction={{ label: 'Retour aux stratégies', href: backHref }}
+          secondaryAction={{ label: 'Retour aux sujets', href: backHref }}
         />
       )}
 

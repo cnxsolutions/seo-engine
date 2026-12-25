@@ -104,10 +104,8 @@ export default function NewSitePage() {
         setError(data.error || `Enregistrement refusé (erreur ${res.status})`)
         return
       }
-      // Straight into the new site's own section: its overview says what to do
-      // next (connect Google, read the schema, create a strategy), and every
-      // tab from there is about this site. The list is the fallback when the
-      // response carries no id.
+      // Straight into the new site's own section, which starts with its first
+      // campaign. The list is the fallback when the response carries no id.
       const createdId = typeof data.site?.id === 'string' ? data.site.id : null
       // A prospect who became a client goes on to its strategy, with its name and town.
       if (createdId && prospect) {
@@ -116,7 +114,7 @@ export default function NewSitePage() {
         router.push(`/strategy/new?${next.toString()}`)
         return
       }
-      router.push(createdId ? `/sites/${createdId}` : '/sites')
+      router.push(createdId ? `/sites/${createdId}/sujets` : '/sites')
     } catch {
       setError('Impossible de joindre le serveur')
     } finally {
