@@ -232,6 +232,25 @@
   overflow-wrap: anywhere;
 }
 
+.profile-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+}
+
+.profile-picker__field {
+  flex: 1 1 18rem;
+  max-width: 34rem;
+  min-width: 0;
+}
+
+.profile-picker__note {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 @media (max-width: 640px) {
   .settings-fact {
     grid-template-columns: minmax(0, 1fr);

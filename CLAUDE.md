@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 773 tests (242 fichiers), tous verts
+npm test             # Vitest          — 2 871 tests (250 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -114,7 +114,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `048`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `049`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`). Une
@@ -446,6 +446,33 @@ reglages du planificateur Google Ads sont au § 8.6 de `docs/deploiement.md`.
 
 ---
 
+## Fiches Google
+
+Les fiches d'etablissement se lisent par le **Chrome du serveur**, comme
+« Demander l'indexation » et le planificateur Google Ads : **aucune API Google**
+(decision du 26/12, `docs/cadrage-fiches-google.md`).
+
+- **Le conteneur `indexer` lit, l'application decide.** Une action par geste
+  (`/profiles`, `/profile-reading`), sous le meme verrou que les autres : une
+  action attend Chrome une minute, puis repond 409, et rien n'est compte comme un
+  essai. Les mots attendus sur les ecrans de Google vivent dans
+  `indexer/src/profile-screen.ts` (fonctions pures) : un ecran inconnu est un
+  echec, jamais un zero.
+- **La meme session que l'indexation** : une demande de connexion ou une
+  verification de Google bloque tout (`index_request_session`), et rien ne se
+  rejoue seul.
+- **Une fiche, un site** : `gbp_link_profile` (049) tient la regle. Une lecture
+  s'enregistre entiere (`gbp_store_reading`), une fois par semaine a partir du
+  mardi (`isDueThisWeek`, tache `profiles`, 9 h) ; un jour manque se rattrape le
+  lendemain. Ce que Google n'a pas montre reste **vide**, jamais zero.
+- **Les avis portent des noms de personnes** : jamais dans un journal, une PR,
+  un test ou une capture. Ils s'effacent avec le site.
+- Les phrases viennent de `lib/gbp/state.ts`. Une fiche lue ainsi ne donne ni
+  telephone ni adresse : `lib/google/context.ts` n'en dit rien au redacteur, qui
+  les inventerait.
+
+---
+
 ## Parametres de l'outil
 
 L'ecran `/parametres` (L8) remplace, groupe par groupe, des variables du `.env`
@@ -541,7 +568,7 @@ Les valeurs sont chiffrees en base (`app_settings`, AES-256-GCM) avec
 | DA CNX appliquee a l'outil : jetons, typo, composants, ecrans | [`docs/design.md`](docs/design.md) |
 | Deploiement : mise en place, quotidien, rollback, diagnostic | [`docs/deploiement.md`](docs/deploiement.md) |
 | Migrations et baseline | [`db/README.md`](db/README.md) |
-| Acces API Google Business Profile | [`docs/gbp-acces-api.md`](docs/gbp-acces-api.md) |
+| Fiches Google et place sur Maps : lots F1 a F4, regles, decisions | [`docs/cadrage-fiches-google.md`](docs/cadrage-fiches-google.md) |
 
 Les fichiers d'infrastructure (`Dockerfile`, `docker-compose.prod.yml`,
 `deploy/*.sh`, `.github/workflows/*`) portent leur raisonnement en commentaire :

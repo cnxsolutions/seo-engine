@@ -1,0 +1,162 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// F1 — the Google profiles, against the LOCAL Supabase (migration 049): what the
+// account shows, one profile per site, a reading kept whole, what is refused to
+// the public key. The rules of the maps and of the posts, which the same script
+// brings, are proved here too: their base is ready before their screens.
+//
+// Its own sites and its own profiles; everything is deleted in afterAll.
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Client } from 'pg'
+import { latestMeasure, linkProfile, listProfiles, profileOfSite, reviewsOf, supabaseProfileStore as store } from '@/lib/gbp/profile-store'
+import type { ListedProfile, ProfileReading, ReadReview } from '@/src/core/domain/gbp/profile'
+import { connect } from '../scripts/db-connect.mjs'
+
+const STAMP = Date.now().toString()
+const NOW = new Date('2026-12-22T08:00:00Z')
+
+const listed = (last: number, overrides: Partial<ListedProfile> = {}): ListedProfile => ({
+  listing: `${STAMP}${last}`, feature: `9${STAMP}${last}`, name: `Fiche ${last} ${STAMP}`, address: 'Troyes', verified: true, ...overrides,
+})
+const review = (key: string, overrides: Partial<ReadReview> = {}): ReadReview => ({ key, author: 'Client', rating: 5, text: null, reviewedOn: '2026-12-20', replied: false, ...overrides })
+const reading = (reviews: ReadReview[], overrides: Partial<ProfileReading> = {}): ProfileReading => ({
+  rating: 4.5, reviewCount: reviews.length, reviews, period: { from: '2026-07', to: '2026-11' }, views: { value: 7335, change: -1.6 }, interactions: null,
+  calls: 0, directions: null, websiteClicks: null, months: [{ month: '2026-11', interactions: 12 }], searches: [{ term: 'plombier', count: 15, under: true }], searchesTotal: null, ...overrides,
+})
+
+let db: Client
+let site: string
+let other: string
+let first: string
+let second: string
+
+const one = async (sql: string, values: unknown[]): Promise<string> => (await db.query<{ id: string }>(sql, values)).rows[0].id
+const newSite = (name: string) => one(`insert into public.sites (name, url, type) values ($1, $2, 'wordpress') returning id`, [`${name} ${STAMP}`, `https://${name}-${STAMP}.test`])
+const profileId = (last: number) => one('select id from public.gbp_profiles where listing = $1', [`${STAMP}${last}`])
+const codeOf = (gesture: Promise<unknown>) => gesture.then(() => null, (error: { code?: string }) => error.code)
+
+beforeAll(async () => {
+  db = await connect({ allow: ['local'], argv: [], quiet: true })
+  ;[site, other] = [await newSite('fiche'), await newSite('voisin')]
+  await store.saveListed([listed(1), listed(2)], NOW)
+  ;[first, second] = [await profileId(1), await profileId(2)]
+})
+
+afterAll(async () => {
+  if (!db) return
+  await db.query('delete from public.gbp_profiles where listing like $1', [`${STAMP}%`])
+  await db.query('delete from public.sites where id = any($1::uuid[])', [[site, other]])
+  await db.end()
+})
+
+describe('les fiches du compte', () => {
+  it('se relisent sans doublon, et suivent ce que Google en dit', async () => {
+    await store.saveListed([listed(1, { name: `Nouveau nom ${STAMP}`, verified: false })], NOW)
+    const mine = (await listProfiles()).filter(({ listing }) => listing.startsWith(STAMP))
+    expect(mine.map(({ id, business_name, verified, site_id }) => ({ id, business_name, verified, site_id }))).toEqual([
+      { id: second, business_name: `Fiche 2 ${STAMP}`, verified: true, site_id: null },
+      { id: first, business_name: `Nouveau nom ${STAMP}`, verified: false, site_id: null },
+    ])
+  })
+
+  it('vont a un site chacune, et un site n’en a qu’une', async () => {
+    expect(await linkProfile(site, first)).toBeNull()
+    expect(await linkProfile(other, first)).toBe('taken')
+    expect(await linkProfile(site, '00000000-0000-4000-8000-000000000000')).toBe('unknown')
+    expect((await profileOfSite(site))?.id).toBe(first)
+
+    await db.query(`update public.gbp_profiles set posting = 'auto' where id = $1`, [first])
+    expect(await linkProfile(site, second)).toBeNull()
+    expect((await profileOfSite(site))?.id).toBe(second)
+    // The one let go posts nothing any more.
+    expect((await db.query('select site_id, posting from public.gbp_profiles where id = $1', [first])).rows).toEqual([{ site_id: null, posting: 'off' }])
+
+    expect(await linkProfile(site, null)).toBeNull()
+    expect(await profileOfSite(site)).toBeNull()
+    expect(await linkProfile(site, first)).toBeNull()
+    expect((await store.linked()).filter(({ listing }) => listing.startsWith(STAMP)).map(({ id }) => id)).toEqual([first])
+  })
+})
+
+describe('une lecture', () => {
+  it('se garde entiere, un jour apres l’autre', async () => {
+    await store.storeReading(first, '2026-12-22', reading([review('a'), review('b', { rating: 1 })]), NOW)
+    // Read twice in a day: the last one stands.
+    await store.storeReading(first, '2026-12-22', reading([review('a'), review('b', { rating: 1 })], { calls: 3 }), NOW)
+    expect(await latestMeasure(first)).toMatchObject({
+      measured_on: '2026-12-22', rating: 4.5, review_count: 2, views: 7335, views_change: -1.6, interactions: null, calls: 3, directions: null,
+      period_from: '2026-07-01', period_to: '2026-11-30', months: [{ month: '2026-11', interactions: 12 }], searches: [{ term: 'plombier', count: 15, under: true }],
+    })
+    expect(await profileOfSite(site)).toMatchObject({ read_outcome: 'ok', read_detail: null, last_synced_at: expect.stringContaining('2026-12-22') })
+  })
+
+  it('garde la premiere date d’un avis, et oublie celui que Google ne montre plus', async () => {
+    await store.storeReading(first, '2026-12-29', reading([review('a', { reviewedOn: '2026-12-15', replied: true })]), new Date('2026-12-29T08:00:00Z'))
+    expect((await reviewsOf(first, '2026-12-29')).map(({ reviewed_on, replied }) => ({ reviewed_on, replied }))).toEqual([{ reviewed_on: '2026-12-20', replied: true }])
+    expect(await reviewsOf(first, '2026-12-22')).toHaveLength(2)
+    expect((await latestMeasure(first))?.measured_on).toBe('2026-12-29')
+  })
+
+  it('en echec, ne touche pas aux chiffres d’avant', async () => {
+    await store.noteFailure(first, 'no_access', 'accès refusé', new Date('2027-01-05T08:00:00Z'))
+    expect(await profileOfSite(site)).toMatchObject({ read_outcome: 'no_access', read_detail: 'accès refusé', last_synced_at: expect.stringContaining('2026-12-29') })
+    expect((await latestMeasure(first))?.measured_on).toBe('2026-12-29')
+  })
+
+  it('refusee par la base, n’enregistre rien', async () => {
+    await expect(store.storeReading(first, '2027-01-06', reading([review('c', { rating: 9 })]), NOW)).rejects.toThrow('mesure non enregistrée')
+    expect((await latestMeasure(first))?.measured_on).toBe('2026-12-29')
+  })
+})
+
+describe('ce que la base refuse', () => {
+  it('plus de dix mots-cles suivis, et une place sans rang', async () => {
+    await db.query('select public.local_store_keywords($1, $2)', [first, JSON.stringify(Array.from({ length: 11 }, (_, index) => ({ keyword: `mot ${index}`, keyword_key: `mot ${index}` })))])
+    const ids = (await db.query<{ id: string }>('select id from public.local_keywords where profile_id = $1', [first])).rows.map(({ id }) => id)
+    expect(await codeOf(db.query('select public.local_track_keywords($1, $2::uuid[])', [first, ids]))).toBe('23514')
+    expect((await db.query<{ count: number }>('select public.local_track_keywords($1, $2::uuid[]) as count', [first, ids.slice(0, 10)])).rows[0].count).toBe(10)
+    expect(await codeOf(db.query(`insert into public.local_rankings (keyword_id, measured_on, outcome) values ($1, '2026-12-22', 'found')`, [ids[0]]))).toBe('23514')
+  })
+
+  it('un second envoi tant qu’on ne sait pas si le premier est parti', async () => {
+    const post = (status: string) =>
+      db.query(
+        `insert into public.gbp_posts (site_id, profile_id, angle, summary, summary_fingerprint, status, cta_action_type) values ($1, $2, 'service', 'texte', $3, $4, 'CALL')`,
+        [site, first, `${status}${STAMP}`, status],
+      )
+    await post('incertain')
+    expect(await codeOf(post('publishing'))).toBe('23505')
+    await post('generated')
+  })
+})
+
+describe('acces', () => {
+  it('rien n’est lisible ni executable avec la cle publique', async () => {
+    const tables = await db.query(
+      `select tbl, role, privilege
+         from unnest(array['public.gbp_profiles', 'public.gbp_posts', 'public.gbp_measures', 'public.gbp_reviews', 'public.local_keywords', 'public.local_rankings']) as tbl,
+              unnest(array['anon', 'authenticated']) as role,
+              unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) as privilege
+        where has_table_privilege(role, tbl, privilege)`,
+    )
+    expect(tables.rows).toEqual([])
+    const functions = await db.query(
+      `select fn, role from unnest(array['public.gbp_link_profile(uuid, uuid)', 'public.gbp_store_reading(uuid, date, jsonb, jsonb, timestamptz)',
+                                         'public.local_store_keywords(uuid, jsonb)', 'public.local_track_keywords(uuid, uuid[])']) as fn,
+              unnest(array['anon', 'authenticated']) as role
+        where has_function_privilege(role, fn, 'EXECUTE')`,
+    )
+    expect(functions.rows).toEqual([])
+  })
+})
+
+it('tout s’efface avec le site, les noms des clients compris', async () => {
+  await db.query('delete from public.sites where id = $1', [site])
+  const left = await db.query(
+    `select (select count(*) from public.gbp_profiles where id = $1)::int as profiles, (select count(*) from public.gbp_reviews where profile_id = $1)::int as reviews,
+            (select count(*) from public.gbp_measures where profile_id = $1)::int as measures, (select count(*) from public.local_keywords where profile_id = $1)::int as keywords`,
+    [first],
+  )
+  expect(left.rows).toEqual([{ profiles: 0, reviews: 0, measures: 0, keywords: 0 }])
+})

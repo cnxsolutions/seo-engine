@@ -1,27 +1,32 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// The indexer's HTTP face — TWO actions, on the Docker network only
+// The indexer's HTTP face — four actions, on the Docker network only
 // SEO Engine indexer
-//   POST /request-indexing { link }  → { outcome, detail }            (L10)
-//   POST /keyword-ideas    { seeds } → { outcome, detail, mode, ideas } (M3)
+//   POST /request-indexing { link }    → { outcome, detail }              (L10)
+//   POST /keyword-ideas    { seeds }   → { outcome, detail, mode, ideas } (M3)
+//   POST /profiles         {}          → { outcome, detail, profiles }    (F1)
+//   POST /profile-reading  { listing } → { outcome, detail, reading }     (F1)
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// The engine (lib/indexing/requester.ts, lib/keywords/planner-client.ts) is
-// the only caller. No port is published (docker-compose.prod.yml): only
-// containers of the same compose project reach it. Chrome's remote control is
-// NEVER exposed — a leaked token lets someone request indexing or read keyword
-// volumes, not drive a browser signed in to the owner's Google account.
+// The engine (lib/indexing/requester.ts, lib/keywords/planner-client.ts,
+// lib/gbp/browser.ts) is the only caller. No port is published
+// (docker-compose.prod.yml): only containers of the same compose project reach
+// it. Chrome's remote control is NEVER exposed — a leaked token lets someone run
+// one of these actions, not drive a browser signed in to the owner's Google account.
 //
 // One action at a time, whichever it is: the Chrome profile cannot be opened twice.
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { bearerMatches, isUsableToken } from './auth.ts'
+import { listProfiles, readProfile } from './business-profile.ts'
 import { findKeywordIdeas } from './keyword-planner.ts'
 import { isSeedList } from './planner-screen.ts'
+import { isListing } from './profile-screen.ts'
 import { isInspectionLink } from './screen.ts'
 import { requestIndexing } from './search-console.ts'
 
 const PORT = 8080
 const MAX_BODY_BYTES = 4_096
+const PATIENCE_MS = 60_000
 const TOKEN = (process.env.INDEXER_TOKEN ?? '').trim()
 const DRIVER = { profileDir: '/profile', screensDir: '/screens' }
 
@@ -39,7 +44,7 @@ const server = createServer((req, res) => {
   })
 })
 
-const ACTIONS = new Set(['/request-indexing', '/keyword-ideas'])
+const ACTIONS = new Set(['/request-indexing', '/keyword-ideas', '/profiles', '/profile-reading'])
 
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, configured: isUsableToken(TOKEN), busy })
@@ -54,14 +59,29 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return exclusive(res, 'indexation', () => requestIndexing(link, DRIVER))
   }
 
+  if (req.url === '/profiles') return exclusive(res, 'fiches', () => listProfiles(DRIVER))
+  if (req.url === '/profile-reading') {
+    const listing = body?.listing
+    if (!isListing(listing)) return send(res, 400, { error: 'numéro de fiche attendu' })
+    return exclusive(res, 'lecture de fiche', () => readProfile(listing, DRIVER))
+  }
+
   const seeds = body?.seeds
   if (!isSeedList(seeds)) return send(res, 400, { error: '1 à 10 mots-clés attendus' })
   return exclusive(res, 'mots-clés', () => findKeywordIdeas(seeds, DRIVER))
 }
 
-/** One Chrome at a time: a second action while one runs is refused, never queued here. */
+/**
+ * One Chrome at a time. A second action waits a minute for the first: since F1 an
+ * operator's click opens Chrome too, and a pass that met it lost its turn. Still
+ * taken after that, it is refused; nothing is queued here.
+ */
 async function exclusive(res: ServerResponse, label: string, run: () => Promise<{ outcome: string }>): Promise<void> {
-  if (busy) return send(res, 409, { error: 'une demande est déjà en cours' })
+  const patience = Date.now() + PATIENCE_MS
+  while (busy) {
+    if (Date.now() > patience) return send(res, 409, { error: 'une demande est déjà en cours' })
+    await new Promise((resolve) => setTimeout(resolve, 1_000))
+  }
   busy = true
   try {
     const started = Date.now()

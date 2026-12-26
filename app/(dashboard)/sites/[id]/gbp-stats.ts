@@ -1,9 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// La fiche Google d'un site, comptée — réglages ET résultats
-//
-// Deux onglets lisent ces nombres : les réglages (état de la connexion
-// Business Profile) et les résultats (les avis lus sur la fiche). Écrits deux
-// fois, les comptages divergeraient au premier statut ajouté à `gbp_posts`.
+// Les posts d'une fiche Google, comptés
 //
 // OÙ CES LECTURES DEVRAIENT VIVRE : lib/gbp/posts, aux côtés de la politique.
 // Elles sont ici parce que ce module n'expose aucun compteur et n'appartient
@@ -81,47 +77,6 @@ export async function readGbpPostStats(siteId: string): Promise<GbpPostStats | n
     }
   } catch (err) {
     console.error('[WARN] [gbp-stats] Comptage des posts de fiche impossible', {
-      siteId,
-      reason: err instanceof Error ? err.message : String(err),
-    })
-    return null
-  }
-}
-
-/**
- * Les avis de la fiche, tels que la dernière synchronisation les a résumés.
- *
- * `summarizeReviews` (lib/google/gbp.ts) ne garde que les cinquante derniers
- * avis lus : la note est celle de cet échantillon, pas la note publique de la
- * fiche, et l'écran le dit. `null` couvre « jamais synchronisée » comme
- * « lecture impossible » : dans les deux cas il n'y a rien de mesuré à montrer.
- */
-export interface GbpReviewSummary {
-  businessName: string | null
-  averageRating: number
-  sampleSize: number
-  syncedAt: string | null
-}
-
-export async function readGbpReviewSummary(siteId: string): Promise<GbpReviewSummary | null> {
-  try {
-    const { data, error } = await createServiceClient()
-      .from('gbp_profiles')
-      .select('business_name, reviews_summary, last_synced_at')
-      .eq('site_id', siteId)
-      .maybeSingle()
-    if (error) throw new Error(error.message)
-    if (!data) return null
-
-    const summary = (data.reviews_summary ?? {}) as { average_rating?: unknown; total_count?: unknown }
-    return {
-      businessName: typeof data.business_name === 'string' ? data.business_name : null,
-      averageRating: typeof summary.average_rating === 'number' ? summary.average_rating : 0,
-      sampleSize: typeof summary.total_count === 'number' ? summary.total_count : 0,
-      syncedAt: typeof data.last_synced_at === 'string' ? data.last_synced_at : null,
-    }
-  } catch (err) {
-    console.error('[WARN] [gbp-stats] Lecture de la fiche impossible', {
       siteId,
       reason: err instanceof Error ? err.message : String(err),
     })

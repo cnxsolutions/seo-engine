@@ -29,11 +29,16 @@ export async function getGoogleContext(siteId: string): Promise<GoogleContext | 
   const gbpData = gbpResult.data
   const gscData = gscResult
 
-  if (!gbpData && !gscData) return null
+  // A page may carry an address and a phone only when a profile gives both. Read
+  // in the server's Chrome (lib/gbp), a profile gives its reviews and its figures,
+  // never those: told as known, the writer would make them up.
+  const hasContactDetails = Boolean(gbpData?.phone && gbpData.address)
+
+  if (!hasContactDetails && !gscData) return null
 
   const context: GoogleContext = {}
 
-  if (gbpData) {
+  if (hasContactDetails) {
     const address = gbpData.address
       ? `${gbpData.address.street}, ${gbpData.address.postalCode} ${gbpData.address.city}`
       : ''
