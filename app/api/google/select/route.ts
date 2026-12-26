@@ -21,15 +21,9 @@ export async function POST(req: NextRequest) {
   }
 
   const gscSiteUrl = readField(form, 'gsc_site')
-  const gbpLocationId = readField(form, 'gbp_location')
-  const gbpAccountId = gbpLocationId ? readField(form, `gbp_account_${gbpLocationId}`) : null
 
   try {
-    await updateGoogleConnection(siteId, {
-      gbp_account_id: gbpAccountId,
-      gbp_location_id: gbpLocationId,
-      gsc_site_url: gscSiteUrl,
-    })
+    await updateGoogleConnection(siteId, { gsc_site_url: gscSiteUrl })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Enregistrement de la sélection impossible'
     return NextResponse.redirect(

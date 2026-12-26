@@ -1,20 +1,18 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// « Google » — the figures of the site, its business profile, the account (U6)
+// « Google » — the figures of the site, and the account they come through (U6)
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // One line each: where it stands and what it changes (lib/google/connection-state.ts).
 // The rest — what was read, from which day to which — is folded: it is only
 // looked at when something is wrong. /api/google/sync, /select and /callback come
-// back here with their verdict in the address.
+// back here with their verdict in the address. The business profile does not
+// depend on this account: GoogleProfile.tsx.
 
-import { Search, Store } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { Button, EmptyState, Notice, formatDayLong, formatMetric } from '@/components/ui'
-import { getAuthenticatedClient } from '@/lib/google/client'
-import { figuresLine, PROFILE_REQUEST, profileLine } from '@/lib/google/connection-state'
+import { figuresLine } from '@/lib/google/connection-state'
 import { getGscCoverage, type GscCoverage } from '@/lib/google/performance'
-import { getGoogleSyncState, probeGbpAccess, type GbpAccessProbe, type GoogleSyncState } from '@/lib/google/sync'
-import { pagesHref } from '@/lib/pages/state'
-import { readGbpPostStats } from '../gbp-stats'
+import { getGoogleSyncState, type GoogleSyncState } from '@/lib/google/sync'
 import { DisconnectGoogleButton } from './DisconnectGoogleButton'
 import { SettingsFacts, SettingsRow } from './SettingsRow'
 
@@ -37,10 +35,8 @@ export async function GoogleConnection({ siteId }: { siteId: string }) {
     )
   }
 
-  const [coverage, posts, probe] = await Promise.all([getGscCoverage(siteId), readGbpPostStats(siteId), askWhetherProfilesAnswer(siteId, state)])
-  const now = new Date()
-  const figures = figuresLine(state, coverage, now)
-  const profile = profileLine(state, probe, posts, now)
+  const coverage = await getGscCoverage(siteId)
+  const figures = figuresLine(state, coverage, new Date())
   const choose = `/sites/${siteId}/google/select`
 
   return (
@@ -50,31 +46,12 @@ export async function GoogleConnection({ siteId }: { siteId: string }) {
         state={figures}
         actions={
           <>
-            {state.gscProperty && <SyncButton siteId={siteId} scope="gsc" label="Mettre à jour" />}
+            {state.gscProperty && <SyncButton siteId={siteId} />}
             <Button variant={state.gscProperty ? 'ghost' : 'primary'} icon={Search} href={choose}>{state.gscProperty ? 'Changer de site' : 'Choisir le site'}</Button>
           </>
         }
       >
         {figures.text}
-      </SettingsRow>
-
-      <SettingsRow
-        title="Fiche de l’établissement"
-        state={profile}
-        actions={
-          state.gbpLocationId ? (
-            <>
-              <SyncButton siteId={siteId} scope="gbp" label="Relire la fiche" />
-              <Button variant="ghost" icon={Store} href={pagesHref(siteId, { vue: 'fiche' })}>Voir les posts</Button>
-            </>
-          ) : profile.label === 'Pas encore ouverte' ? (
-            <a href={PROFILE_REQUEST} target="_blank" rel="noreferrer" className="btn-secondary">Faire la demande à Google</a>
-          ) : (
-            <Button variant="secondary" icon={Store} href={choose}>Choisir la fiche</Button>
-          )
-        }
-      >
-        {profile.text}
       </SettingsRow>
 
       <SettingsRow
@@ -97,11 +74,11 @@ export async function GoogleConnection({ siteId }: { siteId: string }) {
   )
 }
 
-const SyncButton = ({ siteId, scope, label }: { siteId: string; scope: 'gsc' | 'gbp'; label: string }) => (
+const SyncButton = ({ siteId }: { siteId: string }) => (
   <form action="/api/google/sync" method="POST">
     <input type="hidden" name="site_id" value={siteId} />
-    <input type="hidden" name="scope" value={scope} />
-    <Button type="submit" variant="secondary">{label}</Button>
+    <input type="hidden" name="scope" value="gsc" />
+    <Button type="submit" variant="secondary">Mettre à jour</Button>
   </form>
 )
 
@@ -122,19 +99,4 @@ function Reading({ state: { gsc, gscProperty, scopes, historyAvailable }, covera
       {gsc.truncated && <Notice inline tone="warning" title="Lecture plafonnée" body="Google en sait davantage que ce qui a été lu : les chiffres affichés sont un minimum." />}
     </>
   )
-}
-
-/**
- * Without a profile and without any attempt on record, « none on this account »
- * and « Google does not answer for profiles » look the same and call for opposite
- * gestures: worth one call, on a screen nobody opens in a loop.
- */
-async function askWhetherProfilesAnswer(siteId: string, { gbp, gbpLocationId, scopes }: GoogleSyncState): Promise<GbpAccessProbe | null> {
-  if (gbp.status !== null || gbpLocationId || !scopes.some((scope) => scope.includes('business.manage'))) return null
-  try {
-    return await probeGbpAccess((await getAuthenticatedClient(siteId)).fetch)
-  } catch (error) {
-    console.error('[reglages] fiche Google :', error instanceof Error ? error.message : error)
-    return null
-  }
 }

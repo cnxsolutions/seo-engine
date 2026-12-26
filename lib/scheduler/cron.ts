@@ -11,6 +11,7 @@ import { reviseMissingSections } from '@/lib/ai/section-revision'
 import { createGeneration, getPlanItemBrief, listPendingPublishGenerations, updateCampaign, updateGeneration } from '@/lib/db'
 import { loadSiteInventory, nearestExistingEntries } from '@/lib/existing/inventory'
 import { runGbpPostNow } from '@/lib/gbp/posts/run'
+import { readDueProfiles } from '@/lib/gbp/profiles'
 import {
   decideGbpSlotOutcome,
   gbpPostsBySlot,
@@ -354,6 +355,18 @@ export function initScheduler(): void {
   cron.schedule('*/5 * * * *', async () => {
     await runWithConcurrencyControl('keywordSubjects', async () => {
       await buildReadyResearches()
+    })
+  })
+
+  // Les fiches Google, lues dans le Chrome du serveur (docs/cadrage-fiches-google.md, F1)
+  //
+  // Chaque jour a 9 h, mais une fiche une fois par semaine : la semaine s'ouvre
+  // le mardi, et un jour manque se rattrape le lendemain (isDueThisWeek). A 9 h,
+  // Chrome est libre : le passage du planificateur Google Ads est fini, la
+  // premiere demande d'indexation part a 10 h.
+  cron.schedule('0 9 * * *', async () => {
+    await runWithConcurrencyControl('profiles', async () => {
+      await readDueProfiles()
     })
   })
 
@@ -2649,6 +2662,9 @@ export async function triggerJob(jobName: string, options?: Record<string, unkno
       break
     case 'gbpPlan':
       await planGbpPostSlotsForAll()
+      break
+    case 'profiles':
+      await readDueProfiles()
       break
     case 'indexCheck':
       await checkAllSitesIndexing()

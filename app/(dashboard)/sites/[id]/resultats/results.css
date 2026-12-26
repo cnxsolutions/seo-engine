@@ -160,9 +160,60 @@ details[open] > .result-line .result-line__open {
   margin-top: var(--space-3);
 }
 
-.profile-card.results-reviews {
+/* ── The Google profile ── */
+
+.profile-card.results-profile {
   margin-top: 0;
   scroll-margin-top: var(--space-16);
+}
+
+.results-profile__sentence {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-snug);
+  color: var(--ink-primary);
+}
+
+.results-profile__figures {
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-5) var(--space-6);
+  margin: var(--space-2) 0 0;
+}
+
+/* The same three figures as the head of the screen, one size down and on the light panel. */
+.results-profile .results-figure__value {
+  font-size: var(--fs-2xl);
+  color: var(--ink-primary);
+}
+
+.results-profile .results-figure__hint,
+.results-profile__note {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.results-profile__note {
+  flex-basis: 100%;
+  font-size: var(--fs-sm);
+}
+
+.page-row__line.review-line {
+  grid-template-columns: 5rem minmax(0, 1fr) 9.5rem;
+  align-items: start;
+}
+
+.review-line .page-row__text {
+  white-space: pre-line;
+}
+
+.review-line__facts {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-muted);
 }
 
 /* ── The searches ── */
@@ -243,8 +294,16 @@ details[open] > .result-line .result-line__open {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .page-row__line.result-line--site {
+  .page-row__line.result-line--site,
+  .page-row__line.review-line,
+  .results-profile__figures {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .review-line__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
   }
 
   /* The verdict first, then its page; the figure and the button share the last line. */

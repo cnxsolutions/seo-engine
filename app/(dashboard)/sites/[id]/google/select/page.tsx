@@ -1,32 +1,26 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Choosing what to read from Google (its site in Search Console, its profile)
+// Choosing which site to read in Search Console
 //
 // This is the step that makes synchronisation possible at all: a valid OAuth
 // token says WHO we are, not WHICH property to query. Submitting this form
 // therefore does two things — it records the choice, and it fires the first
 // Search Console read (see app/api/google/select/route.ts).
 //
-// The Business Profile half is allowed to be unavailable. On a recent Google
-// Cloud project those APIs start with a quota of zero and answer 429 to every
-// call; the page says so, in words, instead of showing an empty list that reads
-// as "you own no business listing".
+// The business profile is not chosen here: it goes through the server's Chrome,
+// from « Réglages » (reglages/GoogleProfile.tsx).
 //
 // Sous-page de l'onglet Réglages : le layout du site rend déjà son nom et la
 // barre d'onglets (« Réglages » reste allumé ici), et le retour mène à la
 // section Connexion Google de cet onglet.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { ArrowLeft, Search, Store } from 'lucide-react'
+import { ArrowLeft, Search } from 'lucide-react'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import type { ReactNode } from 'react'
-import { EmptyState, Notice } from '@/components/ui'
+import { EmptyState } from '@/components/ui'
 import { TabIntro } from '../../TabIntro'
 import { getAuthenticatedClient, getGoogleConnection } from '@/lib/google/client'
-import { PROFILE_NOT_OPENED, PROFILE_REQUEST } from '@/lib/google/connection-state'
-import { listAllLocations, type GbpAccount, type GbpLocation } from '@/lib/google/gbp'
 import { listProperties, type GscProperty } from '@/lib/google/gsc'
-import { probeGbpAccess } from '@/lib/google/sync'
 import { createServiceClient } from '@/lib/supabase'
 import '../../../sites.css'
 
@@ -55,16 +49,7 @@ export default async function GoogleSelectPage({ params }: { params: Promise<{ i
   }
   const googleFetch = client.fetch
 
-  // Search Console first, and on its own: it is the half the product actually
-  // depends on, and it must not be delayed or hidden by a Business Profile
-  // failure that has nothing to do with it.
   const gscProperties = await safeList(() => listProperties(googleFetch))
-
-  // Probing without the scope would report a 403 as if the API were down, when
-  // the real answer is "this connection never asked for Business Profile".
-  const hasGbpScope = (connection.scopes ?? []).some((scope) => scope.includes('business.manage'))
-  const gbpProbe = hasGbpScope ? await probeGbpAccess(googleFetch) : null
-  const gbpLocations = gbpProbe?.available ? await safeList(() => listAllLocations(googleFetch)) : []
 
   // Pre-checking the obvious answer removes the one click that stands between a
   // fresh connection and its first data. Computed once so two matching
@@ -80,8 +65,8 @@ export default async function GoogleSelectPage({ params }: { params: Promise<{ i
         <ArrowLeft size={12} aria-hidden="true" /> Retour aux réglages
       </Link>
       <TabIntro
-        title="Ce que l’outil doit lire dans Google"
-        subtitle={`Pour ${site.name} : le site à suivre, et la fiche de l’établissement s’il y en a une.`}
+        title="Le site à suivre dans Google"
+        subtitle={`Ses affichages et ses clics sont ceux que l’outil montre pour ${site.name}.`}
       />
 
       <form action="/api/google/select" method="POST" className="google-select">
@@ -92,7 +77,6 @@ export default async function GoogleSelectPage({ params }: { params: Promise<{ i
             <div className="google-panel__title">
               <Search size={15} color="var(--accent)" />
               <h3 className="card-title">Affichages et clics</h3>
-              <span className="badge badge-info">Requis</span>
             </div>
           </div>
 
@@ -127,62 +111,6 @@ export default async function GoogleSelectPage({ params }: { params: Promise<{ i
           </div>
         </section>
 
-        <section className="panel">
-          <div className="panel__header">
-            <div className="google-panel__title">
-              <Store size={15} color="var(--ink-secondary)" />
-              <h3 className="card-title">Fiche de l’établissement</h3>
-              <span className="badge badge-muted">Facultatif</span>
-            </div>
-          </div>
-
-          <div className="panel__body">
-            {!hasGbpScope ? (
-              <p className="meta">
-                Le compte a été relié sans donner accès à ses fiches. Reconnectez-le depuis les réglages pour en choisir une.
-              </p>
-            ) : gbpProbe && !gbpProbe.available ? (
-              <Notice
-                inline
-                tone="warning"
-                title={gbpProbe.status === 'quota_exhausted' ? 'Pas encore ouverte' : 'Injoignable'}
-                body={gbpProbe.status === 'quota_exhausted' ? PROFILE_NOT_OPENED : gbpProbe.message}
-              >
-                {gbpProbe.status === 'quota_exhausted' && (
-                  <a href={PROFILE_REQUEST} target="_blank" rel="noreferrer" className="btn-link">Faire la demande à Google</a>
-                )}
-              </Notice>
-            ) : gbpLocations.length === 0 ? (
-              <p className="meta">
-                Ce compte ne gère aucune fiche. Il doit en être propriétaire ou administrateur ; le site peut s’en passer.
-              </p>
-            ) : (
-              <div className="google-choices">
-                {gbpLocations.map(({ account, location }: { account: GbpAccount; location: GbpLocation }) => {
-                  const locationId = location.name.split('/')[3]
-                  const accountId = account.name.split('/')[1]
-                  return (
-                    <RadioRow
-                      key={location.name}
-                      name="gbp_location"
-                      value={locationId}
-                      defaultChecked={connection.gbp_location_id === locationId}
-                      title={location.title}
-                      detail={[location.websiteUri, `via ${account.accountName}`].filter(Boolean).join(' · ')}
-                    >
-                      <input type="hidden" name={`gbp_account_${locationId}`} value={accountId} />
-                    </RadioRow>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="panel__footer">
-            L’outil y publie des posts et lit ses avis et ses horaires. Les pages se publient aussi sans elle.
-          </div>
-        </section>
-
         <div className="google-select__submit">
           <button type="submit" className="btn-primary">Enregistrer</button>
         </div>
@@ -200,7 +128,6 @@ function RadioRow({
   detail,
   defaultChecked,
   recommended,
-  children,
 }: {
   name: string
   value: string
@@ -208,12 +135,10 @@ function RadioRow({
   detail?: string
   defaultChecked?: boolean
   recommended?: boolean
-  children?: ReactNode
 }) {
   return (
     <label className="card card--interactive radio-row">
       <input type="radio" name={name} value={value} defaultChecked={defaultChecked} className="choice-box" />
-      {children}
       <span className="radio-row__text">
         <span className="radio-row__head">
           <strong className="radio-row__title">{title}</strong>
@@ -251,10 +176,7 @@ async function loadGoogleClient(siteId: string) {
   }
 }
 
-/**
- * A listing failure must not take the whole page down: the other half of the
- * form is still usable, and an empty list already has a dedicated message.
- */
+/** A listing failure must not take the page down: an empty list has its own message. */
 async function safeList<T>(read: () => Promise<T[]>): Promise<T[]> {
   try {
     return await read()

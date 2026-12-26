@@ -3,7 +3,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // In the order one comes for: Google (its routes come back here with their
-// verdict in the address), the site and its access, what the tool has read of
+// verdict in the address), its business profile, the site and its access, what the tool has read of
 // it, how its pages are published, who may open the client space, and last the
 // deletion. Each part that reads something slow is its own <Suspense>: Google
 // not answering must not hold the form.
@@ -22,6 +22,7 @@ import { loadSite, type SiteRow } from '../site-data'
 import { TabIntro } from '../TabIntro'
 import { ClientAccess } from './ClientAccess'
 import { GoogleConnection } from './GoogleConnection'
+import { GoogleProfile } from './GoogleProfile'
 import { Publishing } from './Publishing'
 import { SettingsSection } from './SettingsRow'
 import { SiteReading } from './SiteReading'
@@ -45,6 +46,10 @@ export default async function SiteSettingsPage({ params, searchParams }: {
       <SettingsSection id="google" title="Google">
         {notice && <Notice {...notice} />}
         <Suspense fallback={<Reading what="de l’état de Google" />}><GoogleConnection siteId={site.id} /></Suspense>
+      </SettingsSection>
+
+      <SettingsSection id="fiche" title="Fiche Google">
+        <Suspense fallback={<Reading what="de la fiche" />}><GoogleProfile site={{ id: site.id, name: site.name, url: site.url }} /></Suspense>
       </SettingsSection>
 
       <SettingsSection id="site" title="Le site et ses accès">

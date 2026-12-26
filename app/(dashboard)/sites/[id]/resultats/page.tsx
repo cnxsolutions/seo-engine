@@ -24,7 +24,9 @@ import { PageFilters } from '../PageFilters'
 import { Pager, pageOf, ROWS } from '../Pager'
 import { loadSite } from '../site-data'
 import { TabIntro } from '../TabIntro'
-import { GoogleReviews } from './GoogleReviews'
+import { ProfileCard } from './ProfileCard'
+import { ProfileDetail } from './ProfileDetail'
+import { loadSiteProfile } from './profile-data'
 import { ResultRow } from './ResultRow'
 import { SearchFigures } from './SearchFigures'
 import { SitePages } from './SitePages'
@@ -67,16 +69,25 @@ export default async function ResultsTab({ params, searchParams }: {
           </Suspense>
         </Detail>
       )
+    case 'fiche':
+      return (
+        <Detail siteId={id} title="La fiche Google" text="Ce que les clients en disent, et ce qu’ils y font.">
+          <Suspense key={`${text('etat')} ${page}`} fallback={<Reading what="de la fiche" />}>
+            <ProfileDetail siteId={id} asked={text('etat')} page={page} />
+          </Suspense>
+        </Detail>
+      )
   }
 
   const filter = readResultFilter(text('etat'))
   return (
     <div className="results">
       <Suspense key={`${filter} ${page}`} fallback={<Reading what="des résultats" />}>
-        <Results siteId={id} filter={filter} asked={page} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <GoogleReviews siteId={id} />
+        <Results siteId={id} filter={filter} asked={page}>
+          <Suspense fallback={null}>
+            <ProfileCard siteId={id} />
+          </Suspense>
+        </Results>
       </Suspense>
       <More siteId={id} />
     </div>
@@ -110,7 +121,8 @@ const Written = async ({ siteId, days }: { siteId: string; days: number }) => (
 
 // ─── The screen ──────────────────────────────────────────────────────────────
 
-async function Results({ siteId, filter, asked }: { siteId: string; filter: ResultFilter; asked: number }) {
+/** `children`: what the Google profile brings, told with the figures of the site. */
+async function Results({ siteId, filter, asked, children }: { siteId: string; filter: ResultFilter; asked: number; children: ReactNode }) {
   const site = await loadSite(siteId)
   if (!site) notFound()
   const now = new Date()
@@ -120,12 +132,15 @@ async function Results({ siteId, filter, asked }: { siteId: string; filter: Resu
   })
   if (!facts) {
     return (
-      <EmptyState
-        variant="error"
-        title="Résultats illisibles"
-        description="Les mesures de ce site n’ont pas pu être lues. Cela ne veut pas dire que personne ne le voit : réessayez dans un instant."
-        action={{ label: 'Réessayer', href: resultsHref(siteId, { etat: filter === 'toutes' ? undefined : filter }) }}
-      />
+      <>
+        <EmptyState
+          variant="error"
+          title="Résultats illisibles"
+          description="Les mesures de ce site n’ont pas pu être lues. Cela ne veut pas dire que personne ne le voit : réessayez dans un instant."
+          action={{ label: 'Réessayer', href: resultsHref(siteId, { etat: filter === 'toutes' ? undefined : filter }) }}
+        />
+        {children}
+      </>
     )
   }
 
@@ -138,9 +153,10 @@ async function Results({ siteId, filter, asked }: { siteId: string; filter: Resu
         />
         <Connection siteId={siteId} facts={facts} />
       </div>
+      {facts.lastDataDate && <Figures siteId={siteId} facts={facts} />}
+      {children}
       {facts.lastDataDate && (
         <>
-          <Figures siteId={siteId} facts={facts} />
           <PagesToFollow siteId={siteId} facts={facts} now={now} filter={filter} asked={asked} />
           <UnexpectedSearches searches={facts.unexpected} />
         </>
@@ -253,16 +269,27 @@ function More({ siteId }: { siteId: string }) {
     <section aria-labelledby="results-more" className="pages">
       <h3 id="results-more" className="pages__title">Voir le détail</h3>
       <ul className="panel page-rows">
-        {DETAILS.map(({ vue, title, text }) => (
-          <li key={vue} className="page-row results-door">
-            <div>
-              <h4 className="page-row__title">{title}</h4>
-              <p className="page-row__text">{text}</p>
-            </div>
-            <Link href={resultsHref(siteId, { vue })} className="btn-secondary page-row__action" aria-label={`Ouvrir : ${title}`}>Ouvrir</Link>
-          </li>
-        ))}
+        {DETAILS.map(({ vue, title, text }) => <Door key={vue} title={title} text={text} href={resultsHref(siteId, { vue })} gesture="Ouvrir" />)}
+        <Suspense fallback={null}>
+          <ProfileDoor siteId={siteId} />
+        </Suspense>
       </ul>
     </section>
   )
 }
+
+/** Without a profile, the screen says once, and last, that it could show one. */
+async function ProfileDoor({ siteId }: { siteId: string }) {
+  if ((await loadSiteProfile(siteId)).state !== 'none') return null
+  return <Door title="La fiche Google de l’établissement" text="Aucune n’est reliée : ses avis, ses vues et ses appels ne sont pas suivis." href={`/sites/${siteId}/reglages#fiche`} gesture="Relier" />
+}
+
+const Door = ({ title, text, href, gesture }: { title: string; text: string; href: string; gesture: string }) => (
+  <li className="page-row results-door">
+    <div>
+      <h4 className="page-row__title">{title}</h4>
+      <p className="page-row__text">{text}</p>
+    </div>
+    <Link href={href} className="btn-secondary page-row__action" aria-label={`${gesture} : ${title}`}>{gesture}</Link>
+  </li>
+)

@@ -8,8 +8,10 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { INDEX_REQUEST_OUTCOMES } from '@/src/core/domain/indexing/request'
+import { PROFILE_OUTCOMES as ENGINE_PROFILE_OUTCOMES } from '@/src/core/domain/gbp/profile'
 import { MAX_PLANNER_SEED_LENGTH, MAX_PLANNER_SEEDS, PLANNER_OUTCOMES as ENGINE_PLANNER_OUTCOMES } from '@/src/core/domain/keywords/planner'
 import { MAX_SEED_LENGTH, MAX_SEEDS, PLANNER_OUTCOMES } from './planner-screen.ts'
+import { PROFILE_OUTCOMES } from './profile-screen.ts'
 import { OUTCOMES } from './screen.ts'
 
 function dependencyOf(path: string, section: 'dependencies' | 'devDependencies'): string | undefined {
@@ -26,6 +28,10 @@ describe('contrat moteur / indexer', () => {
     expect([...PLANNER_OUTCOMES].sort()).toEqual([...ENGINE_PLANNER_OUTCOMES].sort())
     expect(MAX_SEEDS).toBe(MAX_PLANNER_SEEDS)
     expect(MAX_SEED_LENGTH).toBe(MAX_PLANNER_SEED_LENGTH)
+  })
+
+  it('les memes reponses pour les fiches Google', () => {
+    expect([...PROFILE_OUTCOMES].sort()).toEqual([...ENGINE_PROFILE_OUTCOMES].sort())
   })
 
   it('la meme version de playwright-core, epinglee, pour les types et pour l image', () => {

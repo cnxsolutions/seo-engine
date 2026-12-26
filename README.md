@@ -130,7 +130,7 @@ l'execution.
 ## 5. Migrations SQL
 
 Les migrations vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `048` a ce jour). La procedure complete, l'ordre d'application et la
+(`001` a `049` a ce jour). La procedure complete, l'ordre d'application et la
 maniere de sauvegarder le schema sont dans **[`db/README.md`](db/README.md)**.
 
 En resume, sur une base **existante**, une migration a la fois :
