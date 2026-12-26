@@ -118,12 +118,6 @@ export interface OpportunitySummary {
 export interface GoogleContextData {
   topKeywords: string[]
   trendingTopics: string[]
-  localKeywords: string[]
-  reviewThemes: string[]
-  businessContext?: {
-    name: string
-    rating: number
-  }
   opportunities: string[]
 }
 
@@ -163,7 +157,6 @@ export interface AggregatedKeywords {
   primary: string[]
   secondary: string[]
   longTail: string[]
-  local: string[]
   trending: string[]
   opportunities: KeywordOpportunity[]
 }
@@ -217,14 +210,6 @@ export interface FullGenerationContext {
     estimatedWordCount: number
     sections: string[]
     requiredElements: string[]
-  }
-
-  // Contexte business
-  business?: {
-    name: string
-    rating?: number
-    strengths: string[]
-    localKeywords: string[]
   }
 
   // Exemples
@@ -403,7 +388,6 @@ export class UnifiedContextAggregator {
         const googleBuilder = new GoogleContextBuilder({
           siteId: this.config.siteId,
           includeGsc: true,
-          includeGbp: true,
           ...this.sourcesConfig.google,
         })
         const google = await googleBuilder.buildContext()
@@ -411,21 +395,13 @@ export class UnifiedContextAggregator {
         googleContext = {
           topKeywords: google.gsc?.topQueries.slice(0, 10).map(q => q.query) || [],
           trendingTopics: google.gsc?.topQueries.slice(0, 5).map(q => q.query) || [],
-          localKeywords: google.localOpportunities
-            .filter(o => o.type === 'local')
-            .map(o => o.title),
-          reviewThemes: google.gbp?.reviewsSummary.commonThemes || [],
-          businessContext: google.gbp ? {
-            name: google.gbp.businessName,
-            rating: google.gbp.rating || 0,
-          } : undefined,
           opportunities: google.recommendations.slice(0, 5).map(r => r.action),
         }
 
         sources.push({
           name: 'Google',
           type: 'google',
-          itemCount: (google.gsc?.topQueries.length || 0) + (google.gbp?.reviewsSummary.commonThemes.length || 0),
+          itemCount: google.gsc?.topQueries.length || 0,
           lastUpdated: google.lastSyncedAt,
         })
       } catch (error) {
@@ -629,7 +605,6 @@ export class UnifiedContextAggregator {
     const primary: string[] = []
     const secondary: string[] = []
     const longTail: string[] = []
-    const local: string[] = []
     const trending: string[] = []
     const opportunities: KeywordOpportunity[] = []
 
@@ -644,9 +619,6 @@ export class UnifiedContextAggregator {
 
       // Tendances
       trending.push(...google.trendingTopics.slice(0, 5))
-
-      // Locaux
-      local.push(...google.localKeywords.slice(0, 10))
 
       // Opportunités
       for (const opp of google.opportunities.slice(0, 5)) {
@@ -701,7 +673,6 @@ export class UnifiedContextAggregator {
       primary: [...new Set(primary)],
       secondary: [...new Set(secondary)],
       longTail: [...new Set(longTail)].slice(0, 10),
-      local: [...new Set(local)],
       trending: [...new Set(trending)],
       opportunities: opportunities.slice(0, 20),
     }
@@ -771,11 +742,6 @@ export class UnifiedContextAggregator {
         instructions.push(`Keywords principaux: ${keywords.primary.slice(0, 3).join(', ')}`)
         toInclude.push(...keywords.primary.slice(0, 5))
       }
-
-      if (keywords.local.length > 0) {
-        instructions.push(`Keywords locaux: ${keywords.local.slice(0, 3).join(', ')}`)
-        toInclude.push(...keywords.local.slice(0, 5))
-      }
     }
 
     // Taxonomie
@@ -786,18 +752,6 @@ export class UnifiedContextAggregator {
       if (taxonomy.suggestedTerms.length > 0) {
         instructions.push(`Tags suggérés: ${taxonomy.suggestedTerms.slice(0, 5).join(', ')}`)
       }
-    }
-
-    // Business context
-    let business: FullGenerationContext['business']
-    if (google?.businessContext) {
-      business = {
-        name: google.businessContext.name,
-        rating: google.businessContext.rating,
-        strengths: google.reviewThemes.slice(0, 3),
-        localKeywords: google.localKeywords.slice(0, 5),
-      }
-      instructions.push(`Contexte business: ${google.businessContext.name}, note ${google.businessContext.rating}/5`)
     }
 
     // Recommandations concurrentes
@@ -838,7 +792,6 @@ export class UnifiedContextAggregator {
         sections: this.getSectionsForFormat(suggestedFormat),
         requiredElements: this.getRequiredElements(suggestedFormat),
       },
-      business,
       examples: rag?.similarExamples || [],
       internalLinks: rag?.internalLinks || [],
       instructions: instructions.join('\n'),

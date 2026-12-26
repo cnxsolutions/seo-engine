@@ -332,7 +332,7 @@ export class FullRagContextBuilder {
     }
 
     // Google block (if available)
-    if (unifiedContext.keywords.trending?.length || unifiedContext.keywords.local?.length) {
+    if (unifiedContext.keywords.trending?.length) {
       blocks.google = this.buildGoogleBlock(unifiedContext)
     }
 
@@ -396,18 +396,6 @@ export class FullRagContextBuilder {
       parts.push(`\nKeywords à éviter: ${toAvoid.join(', ')}`)
     }
 
-    // Business context
-    if (context.generationContext.business) {
-      const biz = context.generationContext.business
-      parts.push(`\nContexte business: ${biz.name}`)
-      if (biz.rating) {
-        parts.push(`Note: ${biz.rating}/5`)
-      }
-      if (biz.strengths?.length) {
-        parts.push(`Points forts: ${biz.strengths.join(', ')}`)
-      }
-    }
-
     return parts.join('\n')
   }
 
@@ -417,11 +405,6 @@ export class FullRagContextBuilder {
     // Trending keywords
     if (context.keywords.trending?.length) {
       parts.push(`Tendances actuelles: ${context.keywords.trending.slice(0, 5).join(', ')}`)
-    }
-
-    // Local keywords
-    if (context.keywords.local?.length) {
-      parts.push(`Recherches locales (des besoins à traiter, pas des expressions à recopier) : ${context.keywords.local.slice(0, 10).join(', ')}`)
     }
 
     // Opportunities
@@ -564,7 +547,7 @@ export class FullRagContextBuilder {
 
     if (context.taxonomy?.primaryCategories?.length) sources.push('taxonomy')
     if (context.keywords.primary?.length) sources.push('competitor')
-    if (context.keywords.trending?.length || context.keywords.local?.length) sources.push('google')
+    if (context.keywords.trending?.length) sources.push('google')
     if (context.generationContext.examples?.length) sources.push('rag')
 
     return sources
@@ -575,7 +558,6 @@ export class FullRagContextBuilder {
       ...(context.keywords.primary || []),
       ...(context.keywords.secondary || []),
       ...(context.generationContext.keywords.toInclude || []),
-      ...(context.keywords.local || []),
       ...(context.keywords.trending || []),
     ])
     return keywords.size
@@ -596,7 +578,6 @@ export class FullRagContextBuilder {
           primary: [],
           secondary: [],
           longTail: [],
-          local: [],
           trending: [],
           opportunities: [],
         },

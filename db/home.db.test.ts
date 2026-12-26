@@ -93,6 +93,43 @@ describe('les faits de l’accueil', () => {
     expect((await campaignOf(AUTO))?.pages).toEqual({ writing: 0, planned: 0, next: null })
   })
 
+  it('disent ce que demande la fiche Google d’un site actif', async () => {
+    const watched = async () => (await readHome()).profiles.find(({ siteId }) => siteId === SITE)
+    const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10)
+    await db.query('update public.sites set is_active = true where id = $1', [SITE])
+    expect(await watched()).toBeUndefined()
+
+    const listing = Date.now().toString()
+    const { rows: [{ id: profile }] } = await db.query<{ id: string }>(
+      `insert into public.gbp_profiles (site_id, listing, feature, business_name, verified, listed_at, last_synced_at) values ($1, $2, $2, 'Accueil', true, now(), now()) returning id`, [SITE, listing])
+    expect(await watched()).toEqual({ siteId: SITE, siteName: `Accueil ${STAMP}`, lowReviews: 0, setbacks: [], post: null })
+
+    // Seule la mauvaise note sans reponse, encore sur la fiche, attend un geste.
+    const review = (key: string, rating: number, replied: boolean, seen: string) =>
+      db.query(`insert into public.gbp_reviews (profile_id, review_key, rating, replied, first_seen_on, last_seen_on) values ($1, $2, $3, $4, $5, $5)`, [profile, key, rating, replied, seen])
+    await review('basse', 2, false, day(-1))
+    await review('repondue', 1, true, day(-1))
+    await review('bonne', 5, false, day(-1))
+    await review('retiree', 1, false, day(9))
+
+    const keyword = async (text: string, tracked: boolean, ranks: [number, number]) => {
+      const { rows: [{ id }] } = await db.query<{ id: string }>(`insert into public.local_keywords (profile_id, keyword, keyword_key, tracked) values ($1, $2, $2, $3) returning id`, [profile, text, tracked])
+      for (const [index, rank] of ranks.entries()) await db.query(`insert into public.local_rankings (keyword_id, measured_on, outcome, rank, results_read) values ($1, $2, 'found', $3, 50)`, [id, day(index === 0 ? 9 : 2), rank])
+    }
+    await keyword('plombier', true, [2, 9])
+    await keyword('chauffagiste', true, [4, 5])
+    await keyword('plus suivi', false, [1, 30])
+
+    const post = (status: string) => db.query(
+      `insert into public.gbp_posts (site_id, profile_id, angle, summary, summary_fingerprint, status, cta_action_type) values ($1, $2, 'service', 'texte', $3, $4, 'CALL')`, [SITE, profile, `${status}${STAMP}`, status])
+    await post('published')
+    await post('generated')
+    expect(await watched()).toMatchObject({ lowReviews: 1, setbacks: [{ keyword: 'plombier', from: 2, to: 9 }], post: 'to-read' })
+
+    await db.query('update public.sites set is_active = false where id = $1', [SITE])
+    expect(await watched()).toBeUndefined()
+  })
+
   it('ne donnent a relire que ce qui attend un accord', async () => {
     const before = await waitingAtMartin()
     await generation(MANUAL, 'generated')

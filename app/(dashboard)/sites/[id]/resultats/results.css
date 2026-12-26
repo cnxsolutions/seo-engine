@@ -318,6 +318,10 @@ details[open] > .result-line .result-line__open {
   color: var(--ink-muted);
 }
 
+.review-line__gesture {
+  justify-self: start;
+}
+
 /* ── The searches ── */
 
 .results-block {

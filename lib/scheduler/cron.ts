@@ -20,7 +20,7 @@ import { reserveSlug } from '@/lib/existing/reservation'
 import { blindInventory, type SiteInventory } from '@/src/core/domain/existing/inventory'
 import { getGoogleContext } from '@/lib/google/context'
 import { getValidatedOffer } from '@/lib/offer/repository'
-import { syncAllGbp, syncAllGsc } from '@/lib/google/sync'
+import { syncAllGsc } from '@/lib/google/sync'
 import { checkAllSitesIndexing } from '@/lib/indexing/check'
 import { requestIndexingForAllSites } from '@/lib/indexing/request'
 import { indexerFromEnv } from '@/lib/indexing/requester'
@@ -387,13 +387,6 @@ export function initScheduler(): void {
       })
     })
   }
-
-  // Google Business Profile sync - every 6 hours
-  cron.schedule('0 */6 * * *', async () => {
-    await runWithConcurrencyControl('gbp', async () => {
-      await syncAllGbp()
-    })
-  })
 
   // Prospection : les entreprises creees, les domaines, puis la revue des
   // entreprises sans site, chaque jour a 11 h (docs/cadrage-leads.md P1, P2, P3c)
@@ -2399,9 +2392,6 @@ export async function triggerJob(jobName: string, options?: Record<string, unkno
       break
     case 'gsc':
       await syncAllGsc()
-      break
-    case 'gbp':
-      await syncAllGbp()
       break
     case 'posts':
       await runPosting()

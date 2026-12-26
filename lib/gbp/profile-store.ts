@@ -9,6 +9,7 @@
 import { createServiceClient } from '@/lib/supabase'
 import { readPaged } from '@/lib/leads/paged'
 import { measureOf, type ListedProfile, type ProfileReading, type SearchTerm } from '@/src/core/domain/gbp/profile'
+import { parisTime } from '@/src/core/domain/keywords/queue'
 
 const PROFILE_COLUMNS = 'id, site_id, listing, business_name, address_line, verified, listed_at, last_synced_at, read_tried_at, read_outcome, read_detail, posting, posting_every_days'
 
@@ -58,6 +59,8 @@ export interface Review {
   body: string | null
   reviewed_on: string | null
   replied: boolean
+  /** The owner chose not to answer it: it is no longer waited for. */
+  set_aside_at: string | null
   last_seen_on: string
 }
 
@@ -173,7 +176,7 @@ export function reviewsOf(profileId: string, day: string): Promise<Review[]> {
   return readPaged<Review>(MAX_REVIEWS, 'avis de la fiche', (from, to) =>
     createServiceClient()
       .from('gbp_reviews')
-      .select('id, author, rating, body, reviewed_on, replied, last_seen_on')
+      .select('id, author, rating, body, reviewed_on, replied, set_aside_at, last_seen_on')
       .eq('profile_id', profileId)
       .gte('last_seen_on', day)
       .order('reviewed_on', { ascending: false, nullsFirst: false })
@@ -181,4 +184,41 @@ export function reviewsOf(profileId: string, day: string): Promise<Review[]> {
       .range(from, to)
       .overrideTypes<Review[], { merge: false }>()
   )
+}
+
+/** How many reviews of at most this many stars still wait for an answer, by profile. */
+export async function countAwaited(profiles: ReadonlyArray<Pick<Profile, 'id' | 'last_synced_at'>>, maxRating: number): Promise<Map<string, number>> {
+  type Row = { profile_id: string; last_seen_on: string }
+  const readOn = new Map(profiles.flatMap(({ id, last_synced_at: at }) => (at ? [[id, parisTime(new Date(at)).day] as const] : [])))
+  const rows = await readPaged<Row>(MAX_REVIEWS, 'avis sans réponse', (from, to) =>
+    createServiceClient()
+      .from('gbp_reviews')
+      .select('profile_id, last_seen_on')
+      .in('profile_id', [...readOn.keys()])
+      .lte('rating', maxRating)
+      .eq('replied', false)
+      .is('set_aside_at', null)
+      .order('id')
+      .range(from, to)
+      .overrideTypes<Row[], { merge: false }>()
+  )
+  const counts = new Map<string, number>()
+  for (const { profile_id: id, last_seen_on: seen } of rows) {
+    if (seen >= (readOn.get(id) ?? '')) counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  return counts
+}
+
+/** False when this site has no such review. */
+export async function setReviewAside(siteId: string, reviewId: string, at: Date | null): Promise<boolean> {
+  const profile = await profileOfSite(siteId)
+  if (!profile) return false
+  const { data, error } = await createServiceClient()
+    .from('gbp_reviews')
+    .update({ set_aside_at: at?.toISOString() ?? null })
+    .eq('id', reviewId)
+    .eq('profile_id', profile.id)
+    .select('id')
+  if (error) fail('avis non mis de côté', error.message)
+  return (data ?? []).length > 0
 }

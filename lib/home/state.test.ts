@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ParisTime } from '@/src/core/domain/keywords/queue'
-import { campaignState, headline, inOrder, nextEvent, nextSearch, todoList, type HomeCampaign, type HomeFacts, type HomeSite } from './state'
+import { campaignState, headline, inOrder, nextEvent, nextSearch, todoList, type HomeCampaign, type HomeFacts, type HomeProfile, type HomeSite } from './state'
 
 /** Friday 25 December 2026, 16:00 in Paris. */
 const NOW = new Date('2026-12-25T15:00:00Z')
@@ -29,8 +29,9 @@ const campaign = ({ searches, subjects, pages, research, ...rest }: Overrides = 
 const waiting = (rank: number, ready: ParisTime, extra: Overrides = {}) =>
   campaign({ research: { status: 'searching' }, ...extra, searches: { waiting: 2, place: { rank, ready }, ...extra.searches } })
 const site = (overrides: Partial<HomeSite> = {}): HomeSite => ({ id: 's1', name: 'Lambert', access: true, described: true, google: 'ok', read: true, ...overrides })
+const profile = (overrides: Partial<HomeProfile> = {}): HomeProfile => ({ siteId: 's1', siteName: 'Lambert', lowReviews: 0, setbacks: [], post: null, ...overrides })
 const facts = (overrides: Partial<HomeFacts> = {}): HomeFacts => ({
-  sites: [site()], disabled: [], campaigns: [], reviews: [], requests: 0, googleStopped: false, outage: null, ...overrides,
+  sites: [site()], disabled: [], campaigns: [], reviews: [], profiles: [], requests: 0, googleStopped: false, outage: null, ...overrides,
 })
 const ids = (overrides: Partial<HomeFacts>) => todoList(facts(overrides)).map(({ id }) => id)
 
@@ -123,6 +124,7 @@ describe('todoList (UX-R2, UX-R4)', () => {
     const all = facts({
       sites: [site(), site({ id: 's2', google: 'missing' }), site({ id: 's3', access: false })],
       googleStopped: true, requests: 2, outage: 'no_credit', reviews: [{ siteId: 's2', siteName: 'Durand', pages: 10 }],
+      profiles: [profile({ lowReviews: 1, setbacks: [{ keyword: 'couvreur', from: 2, to: 9 }], post: 'to-read' })],
       campaigns: [
         campaign({ id: 'paused', active: false, subjects: { proposed: 14 } }),
         campaign({ id: 'choose', subjects: { proposed: 4 } }),
@@ -131,7 +133,7 @@ describe('todoList (UX-R2, UX-R4)', () => {
         campaign({ id: 'start', research: null }),
       ],
     })
-    expect(todoList(all).map(({ id }) => id)).toEqual(['google', 'access-s3', 'choose-choose', 'choose-paused', 'search-failed', 'offer-offer', 'research-start', 'requests', 'review-s2', 'connect-s2', 'openai'])
+    expect(todoList(all).map(({ id }) => id)).toEqual(['google', 'access-s3', 'choose-choose', 'choose-paused', 'search-failed', 'offer-offer', 'research-start', 'requests', 'review-s2', 'low-reviews-s1', 'post-s1', 'maps-s1', 'connect-s2', 'openai'])
     expect(todoList(all).every(({ title, body, action }) => title && body && action.label)).toBe(true)
   })
 
@@ -188,6 +190,40 @@ describe('todoList (UX-R2, UX-R4)', () => {
       body: '2 sujets choisis, sans page prévue. La campagne reprendra en même temps.',
       action: { href: '/sites/s1/sujets?campagne=c1' },
     })
+  })
+})
+
+describe('todoList: the Google profiles (F4)', () => {
+  const only = (overrides: Partial<HomeProfile>) => {
+    const todos = todoList(facts({ profiles: [profile(overrides)] }))
+    expect(todos).toHaveLength(1)
+    return todos[0]
+  }
+
+  it('asks for nothing when the profile is quiet', () => expect(ids({ profiles: [profile()] })).toEqual([]))
+
+  it('a low review without an answer', () => {
+    expect(only({ lowReviews: 1 })).toEqual({
+      id: 'low-reviews-s1', title: 'Répondre à un avis sur Lambert', body: 'Il a 3 étoiles ou moins, et aucune réponse. Les prochains clients le liront ainsi.',
+      action: { label: 'Voir l’avis', href: '/sites/s1/resultats?vue=fiche' },
+    })
+    expect(only({ lowReviews: 4 })).toMatchObject({ title: 'Répondre à 4 avis sur Lambert', action: { label: 'Voir les avis' } })
+  })
+
+  it('a post to read, or one that did not leave', () => {
+    expect(only({ post: 'to-read' })).toMatchObject({ id: 'post-s1', title: 'Relire le post de Lambert', body: expect.stringContaining('ne part pas sans votre accord'), action: { label: 'Relire', href: '/sites/s1/pages?vue=fiche' } })
+    expect(only({ post: 'stopped' })).toMatchObject({ id: 'post-s1', title: 'Reprendre le post de Lambert', action: { label: 'Voir pourquoi', href: '/sites/s1/pages?vue=fiche' } })
+  })
+
+  it('a place lost on Google Maps: the best one speaks for the others', () => {
+    const [far, near, gone] = [{ keyword: 'couvreur', from: 8, to: 15 }, { keyword: 'toiture', from: 1, to: 4 }, { keyword: 'zingueur', from: 2, to: null }]
+    expect(only({ setbacks: [far] })).toEqual({
+      id: 'maps-s1', title: 'Voir qui est passé devant Lambert', body: 'Sur Google Maps, « couvreur » passe de la 8e à la 15e place.',
+      action: { label: 'Voir les places', href: '/sites/s1/resultats?vue=maps' },
+    })
+    expect(only({ setbacks: [gone] }).body).toBe('Sur Google Maps, « zingueur » était à la 2e place et n’est plus dans la liste.')
+    expect(only({ setbacks: [far, near] }).body).toBe('Sur Google Maps, « toiture » passe de la 1re à la 4e place. Un autre mot-clé recule aussi.')
+    expect(only({ setbacks: [far, near, gone] }).body).toContain('Deux autres mots-clés reculent aussi.')
   })
 })
 

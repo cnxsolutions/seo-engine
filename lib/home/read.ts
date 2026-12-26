@@ -9,13 +9,19 @@
 
 import { knownOpenAiOutage } from '@/lib/ai/provider'
 import { HAS_CREDENTIALS } from '@/lib/db'
+import { followedBy, measuresOf } from '@/lib/gbp/maps-store'
+import { unsettledPosts } from '@/lib/gbp/post-store'
+import { awaitedPost } from '@/lib/gbp/posts-state'
+import { countAwaited, supabaseProfileStore } from '@/lib/gbp/profile-store'
+import { LOW_RATING } from '@/lib/gbp/state'
 import { supabaseIndexRequestStore } from '@/lib/indexing/request-store'
 import { countRequestsToReview } from '@/lib/keyword-requests/repository'
 import { readCampaignKeywords } from '@/lib/keywords/campaign-store'
 import { readPaged } from '@/lib/leads/paged'
 import { scheduleTimeToMinutes } from '@/lib/scheduler/editorial'
 import { createServiceClient } from '@/lib/supabase'
-import type { HomeCampaign, HomeFacts, HomeSite } from './state'
+import { setbackOf, trackOf } from '@/src/core/domain/gbp/ranking'
+import type { HomeCampaign, HomeFacts, HomeProfile, HomeSite } from './state'
 
 const MAX_WAITING_PAGES = 5_000
 
@@ -24,10 +30,11 @@ function fail(what: string, message: string): never {
 }
 
 export async function readHome(): Promise<HomeFacts> {
-  const [{ sites, disabled }, campaigns, reviews, requests, session, outage] = await Promise.all([
+  const [{ sites, disabled }, campaigns, reviews, profiles, requests, session, outage] = await Promise.all([
     readSites(),
     readCampaigns(null),
     pagesToReview(),
+    watchedProfiles(new Date()),
     countRequestsToReview(),
     supabaseIndexRequestStore.session(),
     knownOpenAiOutage(),
@@ -40,6 +47,10 @@ export async function readHome(): Promise<HomeFacts> {
     reviews: [...reviews].flatMap(([siteId, count]) => {
       const siteName = nameOf.get(siteId)
       return siteName ? [{ siteId, siteName, pages: count }] : []
+    }),
+    profiles: profiles.flatMap((profile) => {
+      const siteName = nameOf.get(profile.siteId)
+      return siteName ? [{ ...profile, siteName }] : []
     }),
     requests,
     googleStopped: session.status !== 'ok',
@@ -149,4 +160,27 @@ async function pagesToReview(): Promise<Map<string, number>> {
     if (!campaign?.auto_publish) counts.set(siteId, (counts.get(siteId) ?? 0) + 1)
   }
   return counts
+}
+
+/** The last measure, and the one a week before it, even after two weeks missed. */
+const MAPS_HISTORY_DAYS = 30
+
+/** What the linked Google profiles ask for: reviews to answer, places lost, a post to read. */
+async function watchedProfiles(now: Date): Promise<Array<Omit<HomeProfile, 'siteName'>>> {
+  const profiles = await supabaseProfileStore.linked()
+  if (profiles.length === 0) return []
+  const ids = profiles.map(({ id }) => id)
+  const [lowReviews, keywords, posts] = await Promise.all([countAwaited(profiles, LOW_RATING), followedBy(ids), unsettledPosts(ids)])
+  const since = new Date(now.getTime() - MAPS_HISTORY_DAYS * 86_400_000).toISOString().slice(0, 10)
+  const measures = await measuresOf(keywords.map(({ id }) => id), since)
+
+  return profiles.flatMap(({ id: profileId, site_id: siteId }) => siteId === null ? [] : [{
+    siteId,
+    lowReviews: lowReviews.get(profileId) ?? 0,
+    setbacks: keywords.filter(({ profile_id: owner }) => owner === profileId).flatMap(({ id, keyword }) => {
+      const setback = setbackOf(trackOf(measures.get(id) ?? []), now)
+      return setback ? [{ keyword, ...setback }] : []
+    }),
+    post: awaitedPost(posts.filter(({ profile_id: owner }) => owner === profileId), now),
+  }])
 }

@@ -116,3 +116,26 @@ function movementOf({ rank }: Measured, previous: Measured | null): Movement {
   const places = previous.rank - rank
   return places === 0 ? { kind: 'same' } : { kind: places > 0 ? 'up' : 'down', places: Math.abs(places) }
 }
+
+// ─── What is worth telling ───────────────────────────────────────────────────
+
+export interface Setback {
+  from: number
+  /** Null: no longer among the results. */
+  to: number | null
+}
+
+/** Those a client sees without scrolling. */
+const FIRST_PLACES = 3
+const NOTABLE_LOSS = 5
+/** Older, the measure says nothing of this week: the next one is late. */
+const FRESH_DAYS = 7
+
+/** A week does not make a trend: only a way out of the first three, or five places lost, is told outside the table (R7). */
+export function setbackOf({ latest, previous }: Track, now: Date): Setback | null {
+  if (!latest || !previous?.rank || daysBetween(latest.measured_on, parisTime(now).day) > FRESH_DAYS) return null
+  const [from, to] = [previous.rank, latest.rank]
+  const lost = (to ?? latest.results_read + 1) - from
+  const outOfFirst = from <= FIRST_PLACES && (to === null || to > FIRST_PLACES)
+  return outOfFirst || lost >= NOTABLE_LOSS ? { from, to } : null
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Post, PostStatus } from './post-store'
-import { linkLabel, openView, pastPosts, postsSentence, rhythmLabel } from './posts-state'
+import { awaitedPost, linkLabel, openView, pastPosts, postsSentence, rhythmLabel } from './posts-state'
 
 const NOW = new Date('2026-12-22T08:30:00Z')
 const post = (overrides: Partial<Post> = {}): Post => ({
@@ -27,6 +27,24 @@ describe('the post that asks something', () => {
     ['busy', 'repart tout seul'], ['login_required', 'se reconnecter'], ['refused', 'a refusé'], ['absent', 'n’est pas parti'], ['nouveau-code', 'n’a pas montré l’écran'],
   ])('%s: says why it did not leave', (state, words) => {
     expect(openView([post({ remote_state: state, status: state === 'refused' ? 'failed' : 'generated' })], NOW)).toMatchObject({ kind: 'ready', problem: expect.stringContaining(words) })
+  })
+})
+
+describe('what the home page asks (F4)', () => {
+  const asked = (overrides: Partial<Post>) => awaitedPost([post(overrides)], NOW)
+  it('to read it, or to look why it stopped', () => {
+    expect(asked({})).toBe('to-read')
+    expect(asked({ status: 'failed', remote_state: 'refused' })).toBe('stopped')
+    expect(asked({ remote_state: 'failed' })).toBe('stopped')
+  })
+
+  it('nothing when it leaves, or settles, by itself', () => {
+    expect(awaitedPost([], NOW)).toBeNull()
+    expect(asked({ approved_at: '2026-12-22T08:00:00Z' })).toBeNull()
+    expect(asked({ approved_at: '2026-12-22T08:00:00Z', remote_state: 'busy' })).toBeNull()
+    expect(asked({ status: 'publishing', sending_at: '2026-12-22T08:29:00Z' })).toBeNull()
+    expect(asked({ status: 'incertain', remote_state: 'waiting' })).toBeNull()
+    expect(asked({ status: 'published' })).toBeNull()
   })
 })
 

@@ -9,7 +9,6 @@ const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 // before this change keep working for reads; submitting a sitemap on one of
 // them returns 403 until it is reconnected.
 const SCOPES = [
-  'https://www.googleapis.com/auth/business.manage',
   'https://www.googleapis.com/auth/webmasters',
   'https://www.googleapis.com/auth/userinfo.email',
 ]

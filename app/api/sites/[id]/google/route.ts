@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getGoogleConnection, deleteGoogleConnection, upsertGoogleConnection } from '@/lib/google/client'
-import { listAccounts, listLocations } from '@/lib/google/gbp'
 import { listProperties } from '@/lib/google/gsc'
-import { syncGbpData, syncGscData } from '@/lib/google/sync'
+import { syncGscData } from '@/lib/google/sync'
 import { getAuthenticatedClient } from '@/lib/google/client'
 
 export async function GET(_req: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -16,8 +15,6 @@ export async function GET(_req: NextRequest, context: { params: Promise<{ id: st
   return NextResponse.json({
     connected: true,
     email: connection.google_email,
-    gbp_account_id: connection.gbp_account_id,
-    gbp_location_id: connection.gbp_location_id,
     gsc_site_url: connection.gsc_site_url,
   })
 }
@@ -29,28 +26,12 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
 
   try {
     if (action === 'sync') {
-      const [gbp, gsc] = await Promise.all([
-        syncGbpData(id),
-        syncGscData(id),
-      ])
-      return NextResponse.json({ success: true, gbp, gsc })
+      return NextResponse.json({ success: true, gsc: await syncGscData(id) })
     }
 
     if (action === 'disconnect') {
       await deleteGoogleConnection(id)
       return NextResponse.json({ success: true })
-    }
-
-    if (action === 'list_accounts') {
-      const { fetch: googleFetch } = await getAuthenticatedClient(id)
-      const accounts = await listAccounts(googleFetch)
-      return NextResponse.json({ accounts })
-    }
-
-    if (action === 'list_locations') {
-      const { fetch: googleFetch } = await getAuthenticatedClient(id)
-      const locations = await listLocations(googleFetch, body.account_id)
-      return NextResponse.json({ locations })
     }
 
     if (action === 'list_properties') {
@@ -60,16 +41,9 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
     }
 
     if (action === 'configure') {
-      await upsertGoogleConnection(id, {
-        gbp_account_id: body.gbp_account_id || null,
-        gbp_location_id: body.gbp_location_id || null,
-        gsc_site_url: body.gsc_site_url || null,
-      })
+      await upsertGoogleConnection(id, { gsc_site_url: body.gsc_site_url || null })
       // Initial sync after configuration
-      await Promise.all([
-        body.gbp_account_id ? syncGbpData(id) : null,
-        body.gsc_site_url ? syncGscData(id) : null,
-      ])
+      if (body.gsc_site_url) await syncGscData(id)
       return NextResponse.json({ success: true })
     }
 
@@ -86,8 +60,8 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
  * Same effect as `POST { action: 'disconnect' }`, kept because the site page
  * now drives the connection's life cycle with verbs rather than an action
  * field. Only the stored tokens go: the Google account itself keeps the grant
- * until the owner revokes it from their Google settings, and the synced GBP /
- * GSC data stays in the base (it is history, not a credential).
+ * until the owner revokes it from their Google settings, and the figures already
+ * read stay in the base (they are history, not a credential).
  */
 export async function DELETE(_req: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {

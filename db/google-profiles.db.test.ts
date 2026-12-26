@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Client } from 'pg'
 import { followKeywords, keywordsOf, mapsProfileOfSite, measuresOf, saveArea, storeProposals, supabasePositionStore as places } from '@/lib/gbp/maps-store'
 import { changePost, savePosting, supabasePostStore as posts, type PostingProfile } from '@/lib/gbp/post-store'
-import { latestMeasure, linkProfile, listProfiles, profileOfSite, reviewsOf, supabaseProfileStore as store } from '@/lib/gbp/profile-store'
+import { countAwaited, latestMeasure, linkProfile, listProfiles, profileOfSite, reviewsOf, setReviewAside, supabaseProfileStore as store } from '@/lib/gbp/profile-store'
 import type { ListedProfile, ProfileReading, ReadReview } from '@/src/core/domain/gbp/profile'
 import { connect } from '../scripts/db-connect.mjs'
 
@@ -98,6 +98,26 @@ describe('une lecture', () => {
     expect((await reviewsOf(first, '2026-12-29')).map(({ reviewed_on, replied }) => ({ reviewed_on, replied }))).toEqual([{ reviewed_on: '2026-12-20', replied: true }])
     expect(await reviewsOf(first, '2026-12-22')).toHaveLength(2)
     expect((await latestMeasure(first))?.measured_on).toBe('2026-12-29')
+  })
+
+  it('un avis laisse sans reponse ne s’attend plus, et la lecture suivante ne l’oublie pas', async () => {
+    const day = new Date('2026-12-30T08:00:00Z')
+    const again = () => store.storeReading(first, '2026-12-30', reading([review('a', { rating: 2, replied: true }), review('low', { rating: 3 }), review('good', { rating: 4 })]), day)
+    const awaited = async () => (await countAwaited([{ id: first, last_synced_at: day.toISOString() }], 3)).get(first) ?? 0
+    await again()
+    // « b », one star, is no longer on the profile: Google did not show it that day.
+    expect(await awaited()).toBe(1)
+    const low = (await reviewsOf(first, '2026-12-30')).find(({ rating }) => rating === 3)
+    if (!low) throw new Error('avis absent')
+    expect(await setReviewAside(other, low.id, day)).toBe(false)
+    expect(await awaited()).toBe(1)
+    expect(await setReviewAside(site, low.id, day)).toBe(true)
+    await again()
+    expect(await awaited()).toBe(0)
+    expect(await setReviewAside(site, low.id, null)).toBe(true)
+    expect(await awaited()).toBe(1)
+    await db.query(`delete from public.gbp_measures where profile_id = $1 and measured_on = '2026-12-30'`, [first])
+    await db.query(`update public.gbp_profiles set last_synced_at = '2026-12-29T08:00:00Z' where id = $1`, [first])
   })
 
   it('en echec, ne touche pas aux chiffres d’avant', async () => {

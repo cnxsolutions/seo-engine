@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 975 tests (260 fichiers), tous verts
+npm test             # Vitest          — 2 989 tests (261 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -490,6 +490,12 @@ Les fiches d'etablissement se lisent par le **Chrome du serveur**, comme
   seule la liste, relue, dit s'il est en ligne. **Un seul post ouvert par fiche**
   (`openPost`) : tant qu'il n'est pas regle, rien d'autre ne s'ecrit. Deux par
   semaine au plus.
+- **L'accueil rappelle trois choses par fiche** (F4, `watchProfile` de
+  `lib/home/state.ts`) : un avis de 3 etoiles ou moins sans reponse, un post a
+  relire ou arrete, une place perdue sur Maps (`setbackOf` : sortie des trois
+  premiers, ou cinq places). « Ne pas repondre » met un avis de cote
+  (`set_aside_at`) sans rien changer chez Google. Un post qui part ou se regle
+  seul ne se rappelle pas.
 - Les phrases viennent de `lib/gbp/state.ts`, `lib/gbp/maps-state.ts` et
   `lib/gbp/posts-state.ts`. Une fiche lue ainsi ne donne ni telephone ni adresse : `lib/google/context.ts`
   n'en dit rien au redacteur, qui les inventerait.
