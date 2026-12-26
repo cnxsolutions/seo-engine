@@ -28,6 +28,8 @@ interface World {
   pages: Record<string, RequestPage[]>
   requestedToday?: Record<string, string[]>
   answers: Record<string, IndexRequestOutcome>
+  /** Pages supprimees ou en noindex. */
+  closed?: string[]
   failOn?: string
 }
 
@@ -36,6 +38,7 @@ function setup(world: World) {
   const paused: Array<[string, string]> = []
   const blocked: string[] = []
   const asked: string[] = []
+  const opened: string[] = []
   const pauses: number[] = []
 
   const store: IndexRequestStore = {
@@ -60,11 +63,12 @@ function setup(world: World) {
         return { outcome: world.answers[slug] ?? 'requested', detail: null }
       },
     },
+    isClosed: async (url) => { opened.push(url); return world.closed?.includes(url) ?? false },
     now: () => NOW,
     pause: async (ms) => { pauses.push(ms) },
     random: () => 0.5,
   }
-  return { deps, saved, paused, blocked, asked, pauses }
+  return { deps, saved, paused, blocked, asked, opened, pauses }
 }
 
 const site = (id: string): RequestSite => ({ siteId: id, property: `sc-domain:${id}`, pausedUntil: null })
@@ -145,6 +149,43 @@ describe('requestIndexingForAllSites', () => {
 
     expect(report.sites[0].requested).toEqual(['https://a.fr/p2/'])
     expect(saved.map(([id, update]) => [id, update.index_request_outcome])).toEqual([['a.fr:p1', 'not_offered'], ['a.fr:p2', 'requested']])
+  })
+
+  it('une page supprimee ou en noindex n est pas demandee : la suivante prend sa place, sans pause', async () => {
+    const { deps, asked, saved, pauses } = setup({
+      sites: [site('a.fr')], pages: { 'a.fr': [page('a.fr', 'panier'), page('a.fr', 'p2')] }, answers: {},
+      closed: ['https://a.fr/panier/'],
+    })
+
+    const report = await requestIndexingForAllSites(deps)
+
+    expect(asked).toEqual([page('a.fr', 'p2').inspection_link])
+    expect(pauses).toEqual([])
+    expect(report.sites[0]).toMatchObject({ requested: ['https://a.fr/p2/'], closed: ['https://a.fr/panier/'] })
+    expect(saved[0]).toEqual(['a.fr:panier', { index_request_outcome: 'not_offered', next_index_request_at: '2026-12-19T09:00:00.000Z' }])
+  })
+
+  it('beaucoup de pages supprimees : la premiere bonne page est quand meme trouvee', async () => {
+    const gone = Array.from({ length: 12 }, (_, index) => page('a.fr', `x${index}`))
+    const { deps, asked } = setup({
+      sites: [site('a.fr')], pages: { 'a.fr': [...gone, page('a.fr', 'bonne')] }, answers: {}, closed: gone.map(({ url }) => url),
+    })
+
+    await requestIndexingForAllSites(deps)
+
+    expect(asked).toEqual([page('a.fr', 'bonne').inspection_link])
+  })
+
+  it('trois essais au plus par site et par passage, et aucune page ouverte apres', async () => {
+    const pages = ['p1', 'p2', 'p3', 'p4', 'p5'].map((slug) => page('a.fr', slug))
+    const { deps, asked, opened } = setup({
+      sites: [site('a.fr')], pages: { 'a.fr': pages }, answers: { p1: 'not_offered', p2: 'not_offered', p3: 'failed' },
+    })
+
+    await requestIndexingForAllSites(deps)
+
+    expect(asked).toHaveLength(3)
+    expect(opened).toHaveLength(3)
   })
 
   it('quota : le site est mis en pause 24 h, la page n est pas touchee, le site suivant continue', async () => {

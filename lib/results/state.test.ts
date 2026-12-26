@@ -76,6 +76,12 @@ describe('a page Google never showed', () => {
     expect(result.action).toBe('Faites un lien vers elle depuis une page visitée du site. L’outil l’a déjà signalée à Google le 21 décembre.')
   })
 
+  it('is to be repaired at once when it keeps Google out: announcing it again changes nothing', () => {
+    const refused = judge(tracked('a', 5), row('not_discovered', { index_request_outcome: 'not_offered' }))
+    expect(refused).toMatchObject({ group: 'act', sentence: 'Google ne l’a pas lue, et n’accepte pas qu’on la lui signale.' })
+    expect(refused.action).toContain('corrigez-la')
+  })
+
   it('questions its subject only when Google knows it', () => {
     expect(judge(tracked('a', 70), row('indexed'))).toMatchObject({ group: 'act', action: expect.stringContaining('Son sujet n’amène personne') })
     expect(judge(tracked('a', 30), row('indexed'))).toMatchObject({ group: 'wait', sentence: expect.stringContaining('Google la connaît') })

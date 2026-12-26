@@ -11,6 +11,8 @@
 //
 //   - Only pages Google has NEVER CRAWLED. A page crawled and left out was
 //     judged on its content: asking again changes nothing (decision 29).
+//   - Never a page that keeps Google out by itself (deleted, noindex): Google
+//     rejects the request, and it cost the place of a page that needed one.
 //   - At most once every 14 days per page, and 3 requests per site and per
 //     Paris day (decision 30), spread over the day (decision 31).
 //   - Quota spent on a property: that site waits 24 hours.
@@ -24,7 +26,7 @@ import { parisDay } from '../client-space/overview'
 export type IndexRequestOutcome =
   /** Google: « Indexing requested », the URL joined the priority crawl queue. */
   | 'requested'
-  /** The inspection screen offers no request: the page is not eligible, or the link is stale. */
+  /** The page is not eligible: no request offered, a stale link, or a request Google rejected after testing the live page. */
   | 'not_offered'
   /** Google's daily quota of requests for this property is spent. */
   | 'quota'
@@ -51,7 +53,7 @@ export const INDEX_REQUESTS_PER_SITE_PER_DAY = 3
 /** Google keeps a requested URL in its priority queue: asking again sooner changes nothing. */
 export const INDEX_REQUEST_COOLDOWN_DAYS = 14
 
-/** The inspection offered no request: the page is looked at again after the same delay. */
+/** The page was not eligible: it is looked at again after the same delay. */
 export const NOT_OFFERED_RETRY_DAYS = 14
 
 /** A technical failure says nothing about the page: tomorrow. */
@@ -77,6 +79,22 @@ export function isRequestable(page: RequestCandidate, now: Date): boolean {
   if (page.state !== 'not_discovered') return false
   if (!page.inspection_link) return false
   return page.next_index_request_at === null || new Date(page.next_index_request_at).getTime() <= now.getTime()
+}
+
+/** What the live page answered. */
+export interface LivePage {
+  status: number
+  noindex: boolean
+}
+
+const GONE: ReadonlySet<number> = new Set([404, 410])
+
+/**
+ * Does the page keep Google out by itself? Only what it says plainly counts: a
+ * 403 or a 503 may be meant for us alone, and the page of a firewall says noindex.
+ */
+export function keepsGoogleOut({ status, noindex }: LivePage): boolean {
+  return GONE.has(status) || (noindex && status >= 200 && status < 300)
 }
 
 /** Requests still allowed today for a site, from the dates of its recent successful requests. */

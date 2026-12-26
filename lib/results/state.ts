@@ -145,6 +145,7 @@ function judge(page: TrackedPage, row: PageIndexingRow | undefined, now: Date): 
       : { group: 'act', rank: NOT_KEPT_RANK, sentence: problem, action: fix }
   }
   if (row.state === 'not_discovered') {
+    if (row.index_request_outcome === 'not_offered') return { group: 'act', rank: BROKEN_RANK, sentence: problem, action: fix }
     const unknown = impressions > 0 ? 'Google l’a montrée, mais ne la connaît plus.' : `${since}, Google ne l’a pas encore lue.`
     if (daysLive < KEYWORD_REVIEW_DAYS) return { ...WAITING, sentence: unknown, action: fix }
     const told = row.index_requested_at ? ` L’outil l’a déjà signalée à Google ${pastDayLabel(row.index_requested_at, now)}.` : ''
@@ -167,7 +168,7 @@ export function googleFacts(row: PageIndexingRow, now: Date): NonNullable<PageRe
       ...on('dernier passage de Google', row.last_crawl_at),
       ...on('vérifiée par l’outil', row.inspected_at),
       ...on('signalée à Google', row.index_requested_at),
-      ...(row.index_request_outcome === 'not_offered' ? ['Google ne propose pas de la signaler'] : []),
+      ...(row.index_request_outcome === 'not_offered' ? ['Google n’accepte pas qu’on la lui signale'] : []),
       ...(row.index_request_outcome === 'failed' ? ['le dernier signalement n’a pas abouti, l’outil réessaie'] : []),
     ],
     link: row.inspection_link,

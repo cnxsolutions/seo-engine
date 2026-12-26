@@ -213,10 +213,10 @@ export function isSameSite(url: string, baseUrl: string): boolean {
   }
 }
 
-const CRAWLER_USER_AGENT = 'Mozilla/5.0 (compatible; SEOEngine/1.0; +https://seoengine.app)'
+export const CRAWLER_USER_AGENT = 'Mozilla/5.0 (compatible; SEOEngine/1.0; +https://seoengine.app)'
 /** A sitemap index of 10 files of 1,000 URLs each stays well under this. */
 const SITEMAP_MAX_BYTES = 10_000_000
-const PAGE_MAX_BYTES = 2_000_000
+export const PAGE_MAX_BYTES = 2_000_000
 
 const isSuccess = (status: number) => status >= 200 && status < 300
 

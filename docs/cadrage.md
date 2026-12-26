@@ -202,6 +202,7 @@ acceptées (« Indexing requested »), 12 à 18 s chacune, sans captcha.
 | IDX-4 | Session Google perdue, captcha ou vérification d'identité : **tout s'arrête**, sur tous les sites, jusqu'à ce qu'une personne se reconnecte et relance ; jamais de nouvel essai automatique | décision 28 | ✅ L10a (arrêt, `index_request_session`) ; L10c (bandeau, « Reprendre ») | L10 |
 | IDX-5 | Conteneur `indexer` : Chrome et Playwright, **une seule action** HTTP derrière un jeton, sur le réseau Docker seulement ; session conservée sur le VPS seulement (dossier 700) ; mode « connexion » joignable par tunnel SSH uniquement | décision 32 | ✅ L10b (`indexer/`, compose, CI ; essai de bout en bout le 05/12 : « requested » en 17 à 20 s) | L10b |
 | IDX-6 | Écran Indexation : date de la demande sur chaque page, état de la session Google, bouton « Reprendre » (modale de confirmation) et marche à suivre pour se reconnecter | décision 28 | ✅ L10c (`IndexingStatus.tsx`, `POST /api/indexing/session`) | L10c |
+| IDX-7 | Une page **supprimée** (404, 410) ou **marquée « noindex »** ne se demande pas : l'outil l'ouvre d'abord, l'écarte 14 jours et prend la suivante. Une demande que Google refuse (« Indexing request rejected ») vaut la même réponse, lue aussitôt au lieu d'être attendue 5 min et redemandée chaque jour | demande du 26/12 : les 8 demandes de l'après-midi refusées, dont un panier et des pages en 404 | ✅ (`lib/indexing/page-door.ts`, `indexer/src/screen.ts`) | — |
 
 ### GEN — Une page refusée l'est pour une vraie raison (L11, demandé le 08/12)
 

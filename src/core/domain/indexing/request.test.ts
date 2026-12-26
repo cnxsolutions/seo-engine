@@ -12,6 +12,7 @@ import {
   INDEX_REQUESTS_PER_SITE_PER_DAY,
   isPageOutcome,
   isRequestable,
+  keepsGoogleOut,
   pageAfterRequest,
   quotaPausedUntil,
   requestsLeftToday,
@@ -45,6 +46,22 @@ describe('isRequestable', () => {
   it('respecte le delai avant de redemander', () => {
     expect(isRequestable({ ...neverCrawled, next_index_request_at: '2026-12-05T14:00:01Z' }, NOW)).toBe(false)
     expect(isRequestable({ ...neverCrawled, next_index_request_at: '2026-12-05T14:00:00Z' }, NOW)).toBe(true)
+  })
+})
+
+describe('keepsGoogleOut', () => {
+  it('une page supprimee, ou marquee noindex, ne se demande pas', () => {
+    expect(keepsGoogleOut({ status: 404, noindex: false })).toBe(true)
+    expect(keepsGoogleOut({ status: 410, noindex: false })).toBe(true)
+    expect(keepsGoogleOut({ status: 200, noindex: true })).toBe(true)
+  })
+
+  it('une page ouverte se demande', () => {
+    expect(keepsGoogleOut({ status: 200, noindex: false })).toBe(false)
+  })
+
+  it('un refus ou une panne ne valent peut-etre que pour nous : Google tranche', () => {
+    for (const status of [401, 403, 429, 500, 503]) expect(keepsGoogleOut({ status, noindex: true })).toBe(false)
   })
 })
 

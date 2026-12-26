@@ -25,6 +25,8 @@ export const REQUEST_BUTTON = /demander (une |l['’])indexation|request indexin
 
 const REQUESTED = /indexation demandée|indexing requested|file d['’]attente.{0,40}prioritaire|priority crawl queue/i
 const QUOTA = /quota/i
+/** « During live testing, indexing issues were detected with the URL »: gone, noindex, redirected… */
+const REJECTED = /indexing request rejected|demande d['’]indexation (refusée|rejetée)/i
 const CHALLENGE = /captcha|unusual traffic|activité inhabituelle|not a robot|pas un robot|verify it['’]s you|confirm it['’]s you|vérifi(ez|er) (votre identité|qu['’]il s['’]agit)|confirme[rz] (votre identité|qu['’]il s['’]agit)/i
 /** Google's own 404 (a stale link), or a property the account cannot open. */
 const NOT_OFFERED = /that['’]s an error|requested url was not found|you don['’]t have access|vous n['’]avez pas accès/i
@@ -54,17 +56,19 @@ export function classifyDialog(text: string): Answer | null {
   if (CHALLENGE.test(text)) return { outcome: 'challenge', detail: excerpt(text) }
   if (QUOTA.test(text)) return { outcome: 'quota', detail: excerpt(text) }
   if (REQUESTED.test(text)) return { outcome: 'requested', detail: excerpt(text) }
+  if (REJECTED.test(text)) return { outcome: 'not_offered', detail: excerpt(text) }
   return null
 }
 
 /**
  * Every visible dialog, each read on its own: the side menu of Search Console
  * is a dialog too, always visible, and would bury Google's answer in the
- * detail. A challenge anywhere wins, then the quota, then the request.
+ * detail. A challenge anywhere wins, then the quota, then the request, then its
+ * refusal.
  */
 export function classifyDialogs(texts: readonly string[]): Answer | null {
   const answers = texts.map(classifyDialog).filter((answer): answer is Answer => answer !== null)
-  for (const outcome of ['challenge', 'quota', 'requested'] as const) {
+  for (const outcome of ['challenge', 'quota', 'requested', 'not_offered'] as const) {
     const answer = answers.find((candidate) => candidate.outcome === outcome)
     if (answer) return answer
   }
