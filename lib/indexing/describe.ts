@@ -76,9 +76,15 @@ const ANY_FAILURE: Said = {
   action: 'Ouvrez-la dans Search Console pour en voir la raison.',
 }
 
+/** The tool set it aside, or Google rejected the request: announcing it again would change nothing. */
+const NOT_ACCEPTED: Said = {
+  problem: 'Google ne l’a pas lue, et n’accepte pas qu’on la lui signale.',
+  action: 'Le plus souvent, elle n’existe plus ou porte une consigne « noindex ». Rien à faire si c’est voulu (panier, page supprimée). Sinon, corrigez-la : l’outil réessaiera.',
+}
+
 type Describable = Pick<
   PageIndexingRow,
-  'url' | 'state' | 'indexing_state' | 'page_fetch_state' | 'google_canonical' | 'user_canonical' | 'index_requested_at'
+  'url' | 'state' | 'indexing_state' | 'page_fetch_state' | 'google_canonical' | 'user_canonical' | 'index_requested_at' | 'index_request_outcome'
 >
 
 export function describeIndexState(row: Describable, now: Date): IndexStateDescription {
@@ -92,6 +98,7 @@ function said(row: Describable, now: Date): Said {
     case 'indexed':
       return { problem: 'Google la connaît et peut la montrer.', action: 'Rien à faire.' }
     case 'not_discovered':
+      if (row.index_request_outcome === 'not_offered') return NOT_ACCEPTED
       return {
         problem: 'Google ne l’a pas encore lue.',
         action: row.index_requested_at

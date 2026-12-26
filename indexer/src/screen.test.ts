@@ -33,6 +33,15 @@ describe('classifyDialog', () => {
     expect(classifyDialog('')).toBeNull()
   })
 
+  // Vu le 26/12 sur une page en 404 et sur un panier en noindex : cinq minutes d'attente pour rien.
+  it('la demande refusee par Google : la page n est pas en etat, pas un echec technique', () => {
+    expect(classifyDialog('error\nIndexing request rejected\nDuring live testing, indexing issues were detected with the URL\nDismiss\nView live test')).toEqual({
+      outcome: 'not_offered',
+      detail: 'error Indexing request rejected During live testing, indexing issues were detected with the URL Dismiss View live test',
+    })
+    expect(classifyDialog('Demande d’indexation refusée')?.outcome).toBe('not_offered')
+  })
+
   it('une verification de securite l emporte sur tout', () => {
     expect(classifyDialog('Indexing requested\nunusual traffic from your computer network')?.outcome).toBe('challenge')
   })
@@ -57,6 +66,7 @@ describe('classifyDialogs', () => {
   it('une verification de securite, puis le quota, l emportent sur une demande', () => {
     expect(classifyDialogs([REQUESTED_DIALOG, 'Quota exceeded'])?.outcome).toBe('quota')
     expect(classifyDialogs(['Quota exceeded', 'Please verify it’s you'])?.outcome).toBe('challenge')
+    expect(classifyDialogs([SIDE_MENU, 'Indexing request rejected'])?.outcome).toBe('not_offered')
   })
 })
 

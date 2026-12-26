@@ -11,6 +11,7 @@ const base = {
   google_canonical: null,
   user_canonical: null,
   index_requested_at: null,
+  index_request_outcome: null,
 }
 
 describe('describeIndexState', () => {
@@ -32,6 +33,14 @@ describe('describeIndexState', () => {
     expect(describeIndexState({ ...base, state: 'not_discovered', index_requested_at: '2026-12-21T09:22:35Z' }, NOW).action)
       .toBe('Rien à faire : l’outil l’a signalée à Google le 21 décembre.')
     expect(describeIndexState({ ...base, state: 'not_discovered' }, NOW).action).toMatch(/^Rien à faire : l’outil la signale/)
+  })
+
+  it('stops promising to tell Google about a page that keeps it out', () => {
+    const refused = describeIndexState({ ...base, state: 'not_discovered', index_request_outcome: 'not_offered' }, NOW)
+    expect(refused.problem).toBe('Google ne l’a pas lue, et n’accepte pas qu’on la lui signale.')
+    expect(refused.action).toContain('noindex')
+    expect(refused.action).not.toContain('l’outil la signale')
+    expect(describeIndexState({ ...base, state: 'indexed', index_request_outcome: 'not_offered' }, NOW).action).toBe('Rien à faire.')
   })
 
   it('separates another page chosen by the page itself from one Google picked', () => {

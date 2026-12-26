@@ -8,7 +8,8 @@
 // pages it clicks « Demander l'indexation » in Search Console, through the
 // `indexer` container (requester.ts). The rules are in the domain
 // (src/core/domain/indexing/request.ts): never-crawled pages only, 14 days
-// between two requests of a page, 3 per site and per day.
+// between two requests of a page, 3 per site and per day. A page that keeps
+// Google out by itself (page-door.ts) is set aside without asking.
 //
 // Three runs a day (lib/scheduler/cron.ts), ONE request per site and per run:
 // the daily cap is spread over the day, as a person would. Between two
@@ -25,6 +26,7 @@ import {
   stopsAllRequests,
   type IndexRequestOutcome,
 } from '@/src/core/domain/indexing/request'
+import { isClosedToGoogle } from './page-door'
 import { indexerFromEnv, type IndexRequester } from './requester'
 import { supabaseIndexRequestStore, type IndexRequestStore } from './request-store'
 
@@ -34,6 +36,9 @@ export const REQUESTS_PER_RUN = 1
 /** Pages tried per site and per run when Google offers no request on the first ones. */
 export const ATTEMPTS_PER_RUN = 3
 
+/** Pages read per site and per run to find one worth asking for: a section deleted since the crawl must not take the day. */
+export const CANDIDATES_PER_RUN = 30
+
 const PAUSE_MIN_MS = 20_000
 const PAUSE_SPREAD_MS = 25_000
 
@@ -41,6 +46,8 @@ export interface IndexRequestDeps {
   store: IndexRequestStore
   /** `null` when INDEXER_URL / INDEXER_TOKEN are not set: the feature is off. */
   requester: IndexRequester | null
+  /** Does the live page keep Google out by itself: deleted, or noindex? */
+  isClosed(url: string): Promise<boolean>
   now(): Date
   pause(ms: number): Promise<void>
   random(): number
@@ -50,6 +57,7 @@ export function defaultIndexRequestDeps(): IndexRequestDeps {
   return {
     store: supabaseIndexRequestStore,
     requester: indexerFromEnv(),
+    isClosed: isClosedToGoogle,
     now: () => new Date(),
     pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     random: Math.random,
@@ -67,6 +75,8 @@ export interface SiteRequestReport {
   property: string
   requested: string[]
   attempts: RequestAttempt[]
+  /** Set aside without asking Google: deleted, or noindex. */
+  closed: string[]
   skipped: 'paused' | 'daily_cap' | 'nothing_due' | null
   error: string | null
 }
@@ -99,7 +109,7 @@ export async function requestIndexingForAllSites(deps: IndexRequestDeps = defaul
     let sent = 0
     for (const site of await deps.store.listSites()) {
       const siteReport: SiteRequestReport = {
-        siteId: site.siteId, property: site.property, requested: [], attempts: [], skipped: null, error: null,
+        siteId: site.siteId, property: site.property, requested: [], attempts: [], closed: [], skipped: null, error: null,
       }
       report.sites.push(siteReport)
 
@@ -114,14 +124,19 @@ export async function requestIndexingForAllSites(deps: IndexRequestDeps = defaul
           siteReport.skipped = 'daily_cap'
           continue
         }
-        const pages = await deps.store.listCandidates(site.siteId, now, ATTEMPTS_PER_RUN)
+        const pages = await deps.store.listCandidates(site.siteId, now, CANDIDATES_PER_RUN)
         if (pages.length === 0) {
           siteReport.skipped = 'nothing_due'
           continue
         }
 
         for (const page of pages) {
-          if (siteReport.requested.length >= allowed) break
+          if (siteReport.requested.length >= allowed || siteReport.attempts.length >= ATTEMPTS_PER_RUN) break
+          if (await deps.isClosed(page.url)) {
+            await deps.store.savePage(page.id, pageAfterRequest('not_offered', deps.now()))
+            siteReport.closed.push(page.url)
+            continue
+          }
           if (sent > 0) await deps.pause(PAUSE_MIN_MS + deps.random() * PAUSE_SPREAD_MS)
           sent++
 
@@ -158,7 +173,7 @@ export async function requestIndexingForAllSites(deps: IndexRequestDeps = defaul
 
 function logSite(site: SiteRequestReport): void {
   const outcomes = site.attempts.map((attempt) => attempt.outcome).join(',') || '-'
-  const line = `[demande-indexation] site=${site.siteId} demandees=${site.requested.length} issues=${outcomes} ignore=${site.skipped ?? '-'}`
+  const line = `[demande-indexation] site=${site.siteId} demandees=${site.requested.length} issues=${outcomes} ecartees=${site.closed.length} ignore=${site.skipped ?? '-'}`
   if (site.error) console.error(line, site.error)
   else console.log(line)
 }
