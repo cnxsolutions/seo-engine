@@ -24,9 +24,10 @@ import { PageFilters } from '../PageFilters'
 import { Pager, pageOf, ROWS } from '../Pager'
 import { loadSite } from '../site-data'
 import { TabIntro } from '../TabIntro'
+import { MapsDetail } from './MapsDetail'
 import { ProfileCard } from './ProfileCard'
 import { ProfileDetail } from './ProfileDetail'
-import { loadSiteProfile } from './profile-data'
+import { loadSiteMaps, loadSiteProfile } from './profile-data'
 import { ResultRow } from './ResultRow'
 import { SearchFigures } from './SearchFigures'
 import { SitePages } from './SitePages'
@@ -77,16 +78,25 @@ export default async function ResultsTab({ params, searchParams }: {
           </Suspense>
         </Detail>
       )
+    case 'maps':
+      return (
+        <Detail siteId={id} title="Sa place sur Google Maps" text="À quel rang la fiche sort quand un client cherche ce qu’elle vend.">
+          <Suspense fallback={<Reading what="des places" />}>
+            <MapsDetail siteId={id} />
+          </Suspense>
+        </Detail>
+      )
   }
 
   const filter = readResultFilter(text('etat'))
+  // Read along with the results, and shown with them: a card with its own
+  // Suspense inside theirs made React fail as it put both in place.
+  void Promise.all([loadSiteProfile(id), loadSiteMaps(id)])
   return (
     <div className="results">
       <Suspense key={`${filter} ${page}`} fallback={<Reading what="des résultats" />}>
         <Results siteId={id} filter={filter} asked={page}>
-          <Suspense fallback={null}>
-            <ProfileCard siteId={id} />
-          </Suspense>
+          <ProfileCard siteId={id} />
         </Results>
       </Suspense>
       <More siteId={id} />

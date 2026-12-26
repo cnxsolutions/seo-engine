@@ -72,6 +72,7 @@ const REWRITTEN = [
   'components/RequestQueue',
   'components/SiteHero.tsx',
   'lib/console-labels.ts',
+  'lib/gbp/maps-state.ts',
   'lib/gbp/state.ts',
   'lib/glossary.ts',
   'lib/google/connection-state.ts',

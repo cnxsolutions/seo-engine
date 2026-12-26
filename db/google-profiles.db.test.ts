@@ -9,6 +9,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Client } from 'pg'
+import { followKeywords, keywordsOf, mapsProfileOfSite, measuresOf, saveArea, storeProposals, supabasePositionStore as places } from '@/lib/gbp/maps-store'
 import { latestMeasure, linkProfile, listProfiles, profileOfSite, reviewsOf, supabaseProfileStore as store } from '@/lib/gbp/profile-store'
 import type { ListedProfile, ProfileReading, ReadReview } from '@/src/core/domain/gbp/profile'
 import { connect } from '../scripts/db-connect.mjs'
@@ -107,6 +108,65 @@ describe('une lecture', () => {
   it('refusee par la base, n’enregistre rien', async () => {
     await expect(store.storeReading(first, '2027-01-06', reading([review('c', { rating: 9 })]), NOW)).rejects.toThrow('mesure non enregistrée')
     expect((await latestMeasure(first))?.measured_on).toBe('2026-12-29')
+  })
+})
+
+describe('la place sur Google Maps', () => {
+  const texts = async (tracked: boolean) => (await keywordsOf(first)).filter((keyword) => keyword.tracked === tracked).map(({ keyword }) => keyword)
+  const idOf = async (text: string) => {
+    const found = (await keywordsOf(first)).find(({ keyword }) => keyword === text)
+    if (!found) throw new Error(`mot-clé absent : ${text}`)
+    return found.id
+  }
+
+  it('une nouvelle proposition remplace l’ancienne, jamais ce qui est suivi', async () => {
+    await storeProposals(first, [{ keyword: 'agence web', service: 'Sites' }, { keyword: 'agence seo', service: 'Référencement' }])
+    expect(await followKeywords(first, [await idOf('agence web')], ['Création de logo'])).toBeNull()
+    await storeProposals(first, [{ keyword: 'Agence Web', service: 'Sites internet' }, { keyword: 'graphiste', service: 'Image' }])
+    expect((await texts(true)).sort()).toEqual(['Création de logo', expect.stringMatching(/^agence web$/i)])
+    expect(await texts(false)).toEqual(['graphiste'])
+    // Typed twice, it is still one keyword.
+    expect(await followKeywords(first, [await idOf('graphiste')], ['création de LOGO'])).toBeNull()
+    expect((await texts(true)).sort()).toEqual(['Création de logo', 'graphiste'])
+  })
+
+  it('refuse le onzieme, et garde le choix d’avant', async () => {
+    expect(await followKeywords(first, [], Array.from({ length: 11 }, (_, index) => `metier ${index}`))).toBe('too_many')
+    expect(await texts(true)).toHaveLength(2)
+  })
+
+  it('une seule mesure a la fois, sauf si la premiere est perdue', async () => {
+    const at = new Date('2026-12-22T15:00:00Z')
+    expect((await places.followed()).filter(({ id }) => id === first)).toHaveLength(1)
+    expect(await places.claim(first, at)).toBe(true)
+    expect(await places.claim(first, new Date('2026-12-22T15:05:00Z'))).toBe(false)
+    expect(await places.claim(first, new Date('2026-12-22T15:20:00Z'))).toBe(true)
+    await places.finish(first, 'ok', null)
+    expect(await places.claim(first, new Date('2026-12-22T15:21:00Z'))).toBe(true)
+    await places.finish(first, 'ok', null)
+    expect(await mapsProfileOfSite(site)).toMatchObject({ ranked_outcome: 'ok', ranked_detail: null })
+  })
+
+  it('un essai illisible n’efface pas la place lue le meme jour', async () => {
+    const keywordId = await idOf('graphiste')
+    const read = { keywordId, keyword: 'graphiste', outcome: 'found' as const, rank: 4, read: 56, leaders: ['Alpha', 'Beta', 'Gamma'] }
+    const missed = { keywordId, keyword: 'graphiste', outcome: 'unreadable' as const, rank: null, read: 0, leaders: [] }
+    await places.savePositions('2026-12-22', [read])
+    await places.savePositions('2026-12-22', [missed])
+    await places.savePositions('2026-12-29', [missed])
+    await places.savePositions('2026-12-29', [{ ...read, rank: 2 }])
+    expect((await measuresOf([keywordId], '2026-12-01')).get(keywordId)).toEqual([
+      { measured_on: '2026-12-29', outcome: 'found', rank: 2, results_read: 56, leaders: ['Alpha', 'Beta', 'Gamma'] },
+      { measured_on: '2026-12-22', outcome: 'found', rank: 4, results_read: 56, leaders: ['Alpha', 'Beta', 'Gamma'] },
+    ])
+    expect((await measuresOf([keywordId], '2026-12-25')).get(keywordId)).toHaveLength(1)
+  })
+
+  it('une autre ville oublie le centre de la premiere', async () => {
+    await places.savePoint(first, '10000 Troyes', { lat: 48.2973, lng: 4.0744 })
+    expect(await mapsProfileOfSite(site)).toMatchObject({ search_area: '10000 Troyes', search_lat: 48.2973, search_lng: 4.0744 })
+    await saveArea(first, '51100 Reims')
+    expect(await mapsProfileOfSite(site)).toMatchObject({ search_area: '51100 Reims', search_lat: null, search_lng: null })
   })
 })
 

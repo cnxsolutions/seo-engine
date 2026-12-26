@@ -1,9 +1,10 @@
 import { Button } from '@/components/ui'
+import { mapsSentence } from '@/lib/gbp/maps-state'
 import { profileCard } from '@/lib/gbp/state'
 import { resultsHref } from '@/lib/results/state'
-import { loadSiteProfile } from './profile-data'
+import { loadSiteMaps, loadSiteProfile } from './profile-data'
 
-/** What the Google profile brings: one sentence, three figures. Nothing without one: « Voir le détail » offers to link it. */
+/** What the Google profile brings: one sentence, three figures, its place on Maps. Nothing without one: « Voir le détail » offers to link it. */
 export async function ProfileCard({ siteId }: { siteId: string }) {
   const read = await loadSiteProfile(siteId)
   if (read.state === 'none') return null
@@ -39,6 +40,22 @@ export async function ProfileCard({ siteId }: { siteId: string }) {
         ))}
       </dl>
       <p className="results-profile__note">{note}</p>
+      <MapsLine siteId={siteId} />
     </section>
+  )
+}
+
+async function MapsLine({ siteId }: { siteId: string }) {
+  const maps = await loadSiteMaps(siteId)
+  if (maps.state === 'none') return null
+  const [text, gesture] =
+    maps.state === 'unreadable' ? ['Sa place sur Google Maps n’a pas pu être lue.', 'Voir']
+    : maps.followed.length === 0 ? ['Sa place sur Google Maps n’est pas encore suivie.', 'Choisir les mots-clés']
+    : [mapsSentence(maps.followed), 'Voir les places']
+  return (
+    <div className="results-profile__maps">
+      <p>{text}</p>
+      <Button variant="secondary" href={resultsHref(siteId, { vue: 'maps' })}>{gesture}</Button>
+    </div>
   )
 }

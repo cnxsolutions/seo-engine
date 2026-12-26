@@ -199,6 +199,108 @@ details[open] > .result-line .result-line__open {
   font-size: var(--fs-sm);
 }
 
+.results-profile__maps {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.results-profile__maps p {
+  flex: 1 1 18rem;
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: var(--lh-snug);
+  color: var(--ink-primary);
+}
+
+/* ── Its place on Google Maps ── */
+
+.page-row__line.place-line {
+  grid-template-columns: 6.5rem minmax(0, 1fr) 9rem 7.5rem;
+}
+
+.place-line__move {
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: var(--lh-snug);
+  color: var(--ink-muted);
+}
+
+.place-line__move--good {
+  font-weight: 600;
+  color: var(--status-good-text);
+}
+
+.place-line__move--bad {
+  font-weight: 600;
+  color: var(--status-critical-text);
+}
+
+.maps-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.maps-form__service {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.maps-form__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.maps-form__choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: var(--space-1) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-md);
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.maps-form__choice:has(:checked) {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.maps-form__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.maps-form__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.meta.maps-form__count {
+  margin: 0;
+}
+
+.meta.maps-form__count--over {
+  color: var(--status-critical-text);
+}
+
+/* ── One review ── */
+
 .page-row__line.review-line {
   grid-template-columns: 5rem minmax(0, 1fr) 9.5rem;
   align-items: start;
@@ -296,7 +398,8 @@ details[open] > .result-line .result-line__open {
 
   .page-row__line.result-line--site,
   .page-row__line.review-line,
-  .results-profile__figures {
+  .results-profile__figures,
+  .maps-form__fields {
     grid-template-columns: minmax(0, 1fr);
   }
 
