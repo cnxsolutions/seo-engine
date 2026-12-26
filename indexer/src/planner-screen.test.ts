@@ -26,6 +26,18 @@ describe('the labels the driver looks for, in French and English', () => {
     expect(CSV_ITEM.test('Google Sheets')).toBe(false)
     expect(NO_IDEAS.test('Aucune idée de mot clé trouvée')).toBe(true)
   })
+
+  // 25-26/12/2026: one idea hidden by Google's own filter, and five searches answered in vain.
+  it('knows the results are there when Google hides some of them', () => {
+    expect(RESULTS_READY.test("Nombre d'idées de mots clés affichées : 348 sur 349")).toBe(true)
+    expect(RESULTS_READY.test('Nombre d’idées de mots clés affichées\u00a0: 1\u202f348 sur 1\u202f349')).toBe(true)
+    expect(RESULTS_READY.test('Showing 348 of 349 keyword ideas')).toBe(true)
+  })
+
+  it('does not take the headings of the page for results', () => {
+    expect(RESULTS_READY.test('Idées de mots clés')).toBe(false)
+    expect(RESULTS_READY.test("Nombre d'idées de mots clés affichées : 0 sur 0")).toBe(false)
+  })
 })
 
 describe('isSeedList', () => {
