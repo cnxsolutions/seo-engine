@@ -35,7 +35,12 @@ export const DISCOVER_BUTTON = /^\s*(trouver de nouveaux mots[- ]cl[ée]s|discov
 /** The seed box's placeholder: « Essayez « livraison de fleurs »… », « Try "meal delivery"… ». */
 export const SEED_BOX_PLACEHOLDER = /essayez|try\b/i
 export const GET_RESULTS_BUTTON = /^\s*(obtenir des r[ée]sultats|get results)\s*$/i
-export const RESULTS_READY = /id[ée]es de mots[- ]cl[ée]s disponibles|keyword ideas available/i
+/**
+ * « 1 651 idées de mots clés disponibles »; or, as soon as Google's own filter hides
+ * one of them, « Nombre d'idées de mots clés affichées : 348 sur 349 ».
+ */
+export const RESULTS_READY =
+  /id[ée]es de mots[- ]cl[ée]s (disponibles|affich[ée]es\s*:\s*[1-9])|keyword ideas available|showing [1-9][\d,.\s]* of [\d,.\s]+keyword ideas/i
 /** A sensitive category (religion, health…), or seeds Google does not know: no idea at all. */
 export const NO_IDEAS = /aucune id[ée]e de mot|no keyword ideas|aucun r[ée]sultat|no results/i
 export const DOWNLOAD_BUTTON = /^\s*file_download\s*$/
