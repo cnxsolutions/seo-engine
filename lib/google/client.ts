@@ -9,8 +9,6 @@ export interface GoogleConnection {
   refresh_token: string
   token_expires_at: string
   scopes: string[]
-  gbp_account_id: string | null
-  gbp_location_id: string | null
   gsc_site_url: string | null
   created_at: string
   updated_at: string
@@ -86,46 +84,17 @@ export type GoogleFetch = (url: string, options?: RequestInit) => Promise<Respon
 /**
  * How much life a token must have left before a READ is issued.
  *
- * The value this file has always used, kept to the millisecond: no existing
- * caller — GSC sync, GBP sync, the RAG context builders, the dashboard pages —
- * changes behaviour because the margin became a parameter.
- *
  * Five minutes is enough for a read because a read that dies on an expired token
  * is a read that gets repeated. Nothing was created, nothing is in doubt.
  */
 export const TOKEN_MARGIN_READ_MS = 5 * 60 * 1000
 
 /**
- * How much life a token must have left before a NON-IDEMPOTENT WRITE is issued.
- *
- * Double the read margin, and the reason is not caution for its own sake. The
- * token is captured in the `googleFetch` closure below and never re-evaluated:
- * once the client is handed out, an expiry that falls mid-operation cannot be
- * noticed, let alone repaired. On `POST .../localPosts` that produces the single
- * worst outcome available — the request left, the answer is 401, and nothing
- * says whether the post was created before the token died. The row is then
- * `incertain` forever, and a human has to open the listing and look.
- *
- * Refreshing EARLY removes that case rather than handling it. The cost of being
- * early is one extra refresh call against a quota that does not meter them; the
- * cost of being late is a duplicate post on a client's public listing.
- *
- * Ten minutes, not thirty: the margin has to stay well under the token's own
- * hour of life, or every single call would refresh and the stored token would
- * never be used at all.
- */
-export const TOKEN_MARGIN_WRITE_MS = 10 * 60 * 1000
-
-/**
  * A fetch already carrying this site's Google credentials.
  *
  * @param opts.minRemainingMs how much validity the access token must still have
- *   for it to be reused. Defaults to `TOKEN_MARGIN_READ_MS`, which is what every
- *   caller written before the GBP connector gets, unchanged. A writer passes
- *   `TOKEN_MARGIN_WRITE_MS`. Made a parameter rather than raised for everyone:
- *   the margin that a non-idempotent write needs is not the margin a read needs,
- *   and one number for both would either refresh far too often or protect the
- *   write far too little.
+ *   for it to be reused. A long run asks for more than `TOKEN_MARGIN_READ_MS`:
+ *   the token is never looked at again once the client is handed out.
  */
 export async function getAuthenticatedClient(
   siteId: string,
@@ -139,8 +108,7 @@ export async function getAuthenticatedClient(
 
   // An unreadable expiry counts as expired. `new Date('…').getTime()` is NaN, and
   // every comparison against NaN is false — so the stored date going bad used to
-  // mean "never refresh" and handed out a token nobody could vouch for. On a
-  // write path that is the doubtful 401 this margin exists to prevent.
+  // mean "never refresh" and handed out a token nobody could vouch for.
   // Negative infinity rather than 0, so that even a caller asking for a margin of
   // 0 refreshes: "use it until it dies" needs a death date to be honoured.
   const remainingMs = Number.isNaN(expiresAt) ? Number.NEGATIVE_INFINITY : expiresAt - Date.now()

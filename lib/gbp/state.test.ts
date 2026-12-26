@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Measure, Profile, Review } from './profile-store'
-import { changeLabel, countReviews, filterReviews, periodLabel, profileCard, profileLine, readReviewFilter, suggestedProfile } from './state'
+import { changeLabel, countReviews, filterReviews, periodLabel, profileCard, profileLine, readReviewFilter, suggestedProfile, replyLabel } from './state'
 
 /** Saturday 26 December 2026, 9:00 in Paris. */
 const NOW = new Date('2026-12-26T08:00:00Z')
@@ -13,7 +13,7 @@ const measure = (overrides: Partial<Measure> = {}): Measure => ({
   measured_on: '2026-12-22', rating: 4.5, review_count: 86, period_from: '2026-07-01', period_to: '2026-11-30', views: 7335, views_change: null,
   interactions: 3388, interactions_change: 17.3, calls: 210, directions: 1, website_clicks: 1770, months: [], searches: [], searches_total: null, ...overrides,
 })
-const review = (overrides: Partial<Review> = {}): Review => ({ id: 'r1', author: 'Client', rating: 5, body: null, reviewed_on: '2026-10-01', replied: true, last_seen_on: '2026-12-22', ...overrides })
+const review = (overrides: Partial<Review> = {}): Review => ({ id: 'r1', author: 'Client', rating: 5, body: null, reviewed_on: '2026-10-01', replied: true, set_aside_at: null, last_seen_on: '2026-12-22', ...overrides })
 
 describe('profileLine', () => {
   it('says which profile, what people think of it, when it was read', () => {
@@ -115,6 +115,15 @@ describe('the reviews, one by one', () => {
     expect(filterReviews(all, 'sans-reponse').map(({ id }) => id)).toEqual(['low', 'recent', 'undated'])
     expect(filterReviews(all, 'tous')).toEqual(all)
     expect(countReviews(all)).toEqual({ 'sans-reponse': 3, tous: 4 })
+  })
+
+  it('no longer waits for one set aside: neither in the list, nor in the card', () => {
+    const aside = { ...low, id: 'aside', set_aside_at: '2026-12-23T09:00:00Z' }
+    expect(filterReviews([aside, recent], 'sans-reponse').map(({ id }) => id)).toEqual(['recent'])
+    expect(countReviews([aside, recent])).toEqual({ 'sans-reponse': 1, tous: 2 })
+    const card = profileCard(measure({ interactions_change: null }), [aside], NOW)
+    expect([card.sentence, card.figures[0].hint]).toEqual(['Rien à signaler : aucun avis n’attend de réponse.', 'Aucun n’attend de réponse'])
+    expect([aside, recent, answered].map(replyLabel)).toEqual(['Laissé sans réponse', 'Sans réponse', 'Répondu'])
   })
 
   it('reads an unknown filter as the first one', () => {

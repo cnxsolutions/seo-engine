@@ -127,6 +127,18 @@ export async function keywordsOf(profileId: string): Promise<LocalKeyword[]> {
   return data ?? []
 }
 
+/** The followed keywords of several profiles, ten each at most. */
+export async function followedBy(profileIds: readonly string[]): Promise<Array<Pick<LocalKeyword, 'id' | 'keyword'> & { profile_id: string }>> {
+  const { data, error } = await keywords()
+    .select('id, profile_id, keyword')
+    .in('profile_id', [...profileIds])
+    .eq('tracked', true)
+    .order('keyword')
+    .overrideTypes<Array<{ id: string; profile_id: string; keyword: string }>, { merge: false }>()
+  if (error) fail('mots-clés illisibles', error.message)
+  return data ?? []
+}
+
 const MAX_MEASURES = 3_000
 
 /** The measures of these keywords since a day, by keyword. */

@@ -1,13 +1,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Google Context Module
 // SEO Engine - Context Enrichment
-// Integrates Google Search Console and Business Profile data into RAG context
+// Integrates Google Search Console data into RAG context
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { createServiceClient } from '@/lib/supabase'
 import { getGoogleConnection, getAuthenticatedClient } from '@/lib/google/client'
 import { fetchPerformance, type GscPerformanceRow } from '@/lib/google/gsc'
-import { listLocations, fetchReviews, summarizeReviews } from '@/lib/google/gbp'
 
 /**
  * Configuration du Google Context
@@ -15,7 +14,6 @@ import { listLocations, fetchReviews, summarizeReviews } from '@/lib/google/gbp'
 export interface GoogleContextConfig {
   siteId: string
   includeGsc?: boolean
-  includeGbp?: boolean
   dateRange?: {
     start: string
     end: string
@@ -96,107 +94,10 @@ export interface GscOpportunity {
 }
 
 /**
- * Données GBP
- */
-export interface GbpData {
-  businessName: string
-  address?: string
-  phone?: string
-  website?: string
-  categories: string[]
-  rating?: number
-  reviewCount?: number
-
-  // Avis
-  recentReviews: GbpReview[]
-  reviewsSummary: ReviewsSummary
-
-  // Posts
-  recentPosts: GbpPost[]
-
-  // Q&A
-  questionsAndAnswers: GbpQnA[]
-
-  // Insights
-  insights: GbpInsights
-}
-
-/**
- * Avis GBP
- */
-export interface GbpReview {
-  id: string
-  authorName: string
-  rating: number
-  content: string
-  publishedAt: string
-  response?: {
-    content: string
-    publishedAt: string
-  }
-}
-
-/**
- * Résumé des avis
- */
-export interface ReviewsSummary {
-  averageRating: number
-  totalReviews: number
-  distribution: {
-    oneStar: number
-    twoStars: number
-    threeStars: number
-    fourStars: number
-    fiveStars: number
-  }
-  commonThemes: string[]
-  sentiment: 'positive' | 'negative' | 'mixed' | 'neutral'
-}
-
-/**
- * Post GBP
- */
-export interface GbpPost {
-  id: string
-  type: string
-  summary?: string
-  content?: string
-  publishedAt: string
-}
-
-/**
- * Question/Réponse GBP
- */
-export interface GbpQnA {
-  question: string
-  authorName: string
-  publishedAt: string
-  answer?: {
-    content: string
-    authorName: string
-    publishedAt: string
-  }
-}
-
-/**
- * Insights GBP
- */
-export interface GbpInsights {
-  photosViewCount?: number
-  directionsRequests?: number
-  calls?: number
-  bookingLinks?: number
-}
-
-/**
  * Contexte Google complet
  */
 export interface GoogleContext {
   gsc?: GscData
-  gbp?: GbpData
-
-  // Métriques combinées
-  localSeoScore?: LocalSeoScore
 
   // Opportunités locales
   localOpportunities: LocalOpportunity[]
@@ -211,21 +112,10 @@ export interface GoogleContext {
 }
 
 /**
- * Score SEO local
- */
-export interface LocalSeoScore {
-  overall: number
-  visibility: number
-  engagement: number
-  localPresence: number
-  contentQuality: number
-}
-
-/**
  * Opportunité locale
  */
 export interface LocalOpportunity {
-  type: 'keyword' | 'content' | 'technical' | 'local'
+  type: 'keyword' | 'content'
   title: string
   description: string
   priority: 'high' | 'medium' | 'low'
@@ -237,8 +127,8 @@ export interface LocalOpportunity {
  * Recommandation Google
  */
 export interface GoogleRecommendation {
-  source: 'gsc' | 'gbp' | 'combined'
-  type: 'keyword' | 'content' | 'local' | 'review'
+  source: 'gsc'
+  type: 'keyword' | 'content'
   title: string
   description: string
   action: string
@@ -252,22 +142,11 @@ export interface GoogleGenerationContext {
   // Mots-clés avec potentiel
   highPotentialKeywords: string[]
 
-  // Thèmes pour avis clients
-  reviewThemes: string[]
-
   // Sujets locaux à couvrir
   localTopics: string[]
 
   // Tendances
   trendingQueries: string[]
-
-  // Contexte GBP
-  businessContext?: {
-    name: string
-    rating: number
-    keyStrengths: string[]
-    areasForImprovement: string[]
-  }
 
   // Instructions
   instructions: string
@@ -283,7 +162,6 @@ export class GoogleContextBuilder {
   constructor(config: GoogleContextConfig) {
     this.config = {
       includeGsc: true,
-      includeGbp: true,
       topPagesLimit: 20,
       topQueriesLimit: 50,
       dateRange: {
@@ -301,7 +179,6 @@ export class GoogleContextBuilder {
    */
   async buildContext(): Promise<GoogleContext> {
     let gscData: GscData | undefined
-    let gbpData: GbpData | undefined
 
     // 1. Récupérer les données GSC
     if (this.config.includeGsc) {
@@ -312,31 +189,17 @@ export class GoogleContextBuilder {
       }
     }
 
-    // 2. Récupérer les données GBP
-    if (this.config.includeGbp) {
-      try {
-        gbpData = await this.buildGbpContext()
-      } catch (error) {
-        console.warn('Failed to build GBP context:', error)
-      }
-    }
+    // 2. Identifier les opportunités locales
+    const localOpportunities = this.identifyLocalOpportunities(gscData)
 
-    // 3. Calculer le score SEO local
-    const localSeoScore = this.calculateLocalSeoScore(gscData, gbpData)
+    // 3. Générer des recommandations
+    const recommendations = this.generateRecommendations(gscData)
 
-    // 4. Identifier les opportunités locales
-    const localOpportunities = this.identifyLocalOpportunities(gscData, gbpData)
-
-    // 5. Générer des recommandations
-    const recommendations = this.generateRecommendations(gscData, gbpData)
-
-    // 6. Construire le contexte pour la génération
-    const generationContext = this.buildGenerationContext(gscData, gbpData)
+    // 4. Construire le contexte pour la génération
+    const generationContext = this.buildGenerationContext(gscData)
 
     return {
       gsc: gscData,
-      gbp: gbpData,
-      localSeoScore,
       localOpportunities,
       recommendations,
       generationContext,
@@ -392,27 +255,6 @@ export class GoogleContextBuilder {
       gscData: query || opportunity,
       contentGap: query ? undefined : 'Aucun contenu trouvé pour ce keyword.',
       recommendations,
-    }
-  }
-
-  /**
-   * Récupère le contexte pour la génération de contenu local
-   */
-  async getLocalContentContext(): Promise<{
-    businessContext: GoogleGenerationContext['businessContext']
-    localKeywords: string[]
-    trendingTopics: string[]
-    reviewThemes: string[]
-    instructions: string
-  }> {
-    const context = await this.buildContext()
-
-    return {
-      businessContext: context.generationContext.businessContext,
-      localKeywords: context.generationContext.highPotentialKeywords,
-      trendingTopics: context.generationContext.trendingQueries,
-      reviewThemes: context.generationContext.reviewThemes,
-      instructions: context.generationContext.instructions,
     }
   }
 
@@ -580,114 +422,7 @@ export class GoogleContextBuilder {
       .slice(0, 10)
   }
 
-  private async buildGbpContext(): Promise<GbpData> {
-    // Récupérer la connexion Google
-    const connection = await getGoogleConnection(this.config.siteId)
-    if (!connection?.gbp_location_id) {
-      throw new Error('No GBP connection found')
-    }
-
-    const client = await getAuthenticatedClient(this.config.siteId)
-    if (!client) {
-      throw new Error('Failed to authenticate with Google')
-    }
-
-    // Récupérer les informations du lieu
-    const locations = await listLocations(client.fetch, connection.id)
-    const location = locations.find(l => l.name === connection.gbp_location_id)
-
-    if (!location) {
-      throw new Error('GBP location not found')
-    }
-
-    // Récupérer les avis
-    const reviews = await fetchReviews(client.fetch, connection.id, connection.gbp_location_id)
-    const reviewsSummary = await summarizeReviews(reviews)
-
-    return {
-      businessName: location.title || 'Business',
-      address: location.storefrontAddress?.addressLines?.join(', '),
-      phone: location.phoneNumbers?.primaryPhone,
-      website: location.websiteUri,
-      categories: [],
-      rating: reviewsSummary.average_rating,
-      reviewCount: reviewsSummary.total_count,
-
-      recentReviews: reviews.slice(0, 5).map(r => ({
-        id: '',
-        authorName: r.reviewer?.displayName || 'Anonymous',
-        rating: parseInt(r.starRating) || 0,
-        content: r.comment || '',
-        publishedAt: r.createTime || '',
-        response: r.reviewReply ? {
-          content: r.reviewReply.comment || '',
-          publishedAt: '',
-        } : undefined,
-      })),
-
-      reviewsSummary: {
-        averageRating: reviewsSummary.average_rating,
-        totalReviews: reviewsSummary.total_count,
-        distribution: { oneStar: 0, twoStars: 0, threeStars: 0, fourStars: 0, fiveStars: 0 },
-        commonThemes: [],
-        sentiment: 'neutral' as const,
-      },
-      recentPosts: [],
-      questionsAndAnswers: [],
-      insights: {},
-    }
-  }
-
-  private calculateLocalSeoScore(
-    gscData?: GscData,
-    gbpData?: GbpData
-  ): LocalSeoScore {
-    // Score de visibilité (basé sur GSC)
-    let visibility = 50
-    if (gscData) {
-      const impressionsScore = Math.min(gscData.totalImpressions / 10000, 1) * 50
-      const positionScore = Math.max(0, (50 - gscData.averagePosition / 2))
-      visibility = impressionsScore + positionScore
-    }
-
-    // Score d'engagement (basé sur GSC et GBP)
-    let engagement = 50
-    if (gscData) {
-      const ctrScore = gscData.averageCtr * 500 // CTR de 10% = 50 points
-      engagement = Math.min(ctrScore, 50)
-    }
-    if (gbpData?.rating) {
-      engagement += (gbpData.rating / 5) * 30
-    }
-
-    // Score de présence locale (basé sur GBP)
-    let localPresence = 50
-    if (gbpData) {
-      if (gbpData.rating && gbpData.rating >= 4.5) localPresence += 20
-      if (gbpData.reviewCount && gbpData.reviewCount >= 50) localPresence += 15
-      if (gbpData.recentPosts && gbpData.recentPosts.length > 0) localPresence += 10
-    }
-
-    // Score de qualité de contenu (heuristique)
-    let contentQuality = 50
-    if (gscData) {
-      const highImpressions = gscData.topQueries.filter(q => q.impressions > 100).length
-      contentQuality = Math.min(highImpressions * 5, 50)
-    }
-
-    return {
-      overall: Math.round((visibility + engagement + localPresence + contentQuality) / 4),
-      visibility: Math.round(visibility),
-      engagement: Math.round(engagement),
-      localPresence: Math.round(localPresence),
-      contentQuality: Math.round(contentQuality),
-    }
-  }
-
-  private identifyLocalOpportunities(
-    gscData?: GscData,
-    gbpData?: GbpData
-  ): LocalOpportunity[] {
+  private identifyLocalOpportunities(gscData?: GscData): LocalOpportunity[] {
     const opportunities: LocalOpportunity[] = []
 
     // Opportunités basées sur GSC
@@ -720,31 +455,6 @@ export class GoogleContextBuilder {
       }
     }
 
-    // Opportunités basées sur GBP
-    if (gbpData) {
-      if (gbpData.rating && gbpData.rating < 4.5) {
-        opportunities.push({
-          type: 'local',
-          title: 'Améliorer la note GBP',
-          description: `Note actuelle: ${gbpData.rating}/5 (${gbpData.reviewCount} avis)`,
-          priority: 'high',
-          potentialImpact: 'Impact direct sur la visibilité locale',
-          effort: 'medium',
-        })
-      }
-
-      if (!gbpData.recentPosts || gbpData.recentPosts.length < 2) {
-        opportunities.push({
-          type: 'local',
-          title: 'Publier plus de posts Google Business',
-          description: 'Les posts réguliers améliorent la visibilité locale',
-          priority: 'medium',
-          potentialImpact: '+10-20% engagement local',
-          effort: 'low',
-        })
-      }
-    }
-
     return opportunities
       .sort((a, b) => {
         const priorityOrder = { high: 0, medium: 1, low: 2 }
@@ -753,10 +463,7 @@ export class GoogleContextBuilder {
       .slice(0, 10)
   }
 
-  private generateRecommendations(
-    gscData?: GscData,
-    gbpData?: GbpData
-  ): GoogleRecommendation[] {
+  private generateRecommendations(gscData?: GscData): GoogleRecommendation[] {
     const recommendations: GoogleRecommendation[] = []
 
     // Recommandations GSC
@@ -786,31 +493,6 @@ export class GoogleContextBuilder {
       }
     }
 
-    // Recommandations GBP
-    if (gbpData) {
-      if (gbpData.reviewsSummary.sentiment === 'negative') {
-        recommendations.push({
-          source: 'gbp',
-          type: 'review',
-          title: 'Gérer les avis négatifs',
-          description: `Themes récurrents: ${gbpData.reviewsSummary.commonThemes.slice(0, 3).join(', ')}`,
-          action: 'Répondre aux avis négatifs et améliorer les points identifiés',
-          priority: 'high',
-        })
-      }
-
-      if (gbpData.reviewsSummary.averageRating < 4.5) {
-        recommendations.push({
-          source: 'gbp',
-          type: 'review',
-          title: 'Augmenter la note Google',
-          description: `Note actuelle: ${gbpData.reviewsSummary.averageRating.toFixed(1)}/5`,
-          action: 'Encourager les clients satisfaits à laisser un avis',
-          priority: 'medium',
-        })
-      }
-    }
-
     return recommendations
       .sort((a, b) => {
         const priorityOrder = { high: 0, medium: 1, low: 2 }
@@ -818,10 +500,7 @@ export class GoogleContextBuilder {
       })
   }
 
-  private buildGenerationContext(
-    gscData?: GscData,
-    gbpData?: GbpData
-  ): GoogleGenerationContext {
+  private buildGenerationContext(gscData?: GscData): GoogleGenerationContext {
     const instructions: string[] = []
 
     // High potential keywords
@@ -840,38 +519,14 @@ export class GoogleContextBuilder {
           .map(q => q.query)
       : []
 
-    // Review themes
-    const reviewThemes = gbpData?.reviewsSummary.commonThemes || []
-
-    // Business context
-    let businessContext: GoogleGenerationContext['businessContext'] | undefined
-    if (gbpData) {
-      const positiveReviews = gbpData.recentReviews.filter(r => r.rating >= 4)
-      const negativeReviews = gbpData.recentReviews.filter(r => r.rating <= 2)
-
-      businessContext = {
-        name: gbpData.businessName,
-        rating: gbpData.rating || 0,
-        keyStrengths: positiveReviews.map(r => r.content.slice(0, 50)).slice(0, 3),
-        areasForImprovement: negativeReviews.map(r => r.content.slice(0, 50)).slice(0, 3),
-      }
-
-      instructions.push(`Contexte Business: ${gbpData.businessName}`)
-      if (gbpData.rating) {
-        instructions.push(`Note Google: ${gbpData.rating}/5`)
-      }
-    }
-
     if (highPotentialKeywords.length > 0) {
       instructions.push(`Keywords prioritaires: ${highPotentialKeywords.slice(0, 3).join(', ')}`)
     }
 
     return {
       highPotentialKeywords,
-      reviewThemes,
       localTopics: highPotentialKeywords,
       trendingQueries,
-      businessContext,
       instructions: instructions.join('\n'),
     }
   }

@@ -9,8 +9,10 @@
 // cannot contradict each other.
 
 import type { OpenAiOutage } from '@/lib/ai/availability'
+import { ordinal } from '@/lib/google/rank'
 import type { CampaignKeywords } from '@/lib/keywords/campaign-store'
 import { clockLabel, dayLabel, rankLabel, researchState, whenLabel } from '@/lib/keywords/labels'
+import type { Setback } from '@/src/core/domain/gbp/ranking'
 import { parisTime, upcomingPass, type ParisTime } from '@/src/core/domain/keywords/queue'
 
 export interface HomeCampaign extends CampaignKeywords {
@@ -37,6 +39,18 @@ export interface HomeSite {
   read: boolean
 }
 
+/** The Google profile of an active site, and what it asks for (F4). */
+export interface HomeProfile {
+  siteId: string
+  siteName: string
+  /** Reviews of three stars or less without an answer, those set aside left out. */
+  lowReviews: number
+  /** The keywords that lost their place on Google Maps this week. */
+  setbacks: Array<Setback & { keyword: string }>
+  /** Its post: to be read before it leaves, or stopped until someone looks. */
+  post: 'to-read' | 'stopped' | null
+}
+
 export interface HomeFacts {
   /** Active sites, by name. */
   sites: HomeSite[]
@@ -45,6 +59,7 @@ export interface HomeFacts {
   campaigns: HomeCampaign[]
   /** Written pages that wait for an agreement before going online. */
   reviews: Array<{ siteId: string; siteName: string; pages: number }>
+  profiles: HomeProfile[]
   /** Clients' keyword requests the tool left to CNX. */
   requests: number
   /** Google wants someone to sign in again. */
@@ -225,7 +240,7 @@ export function todoList(facts: HomeFacts): Todo[] {
     todos.push({
       id: 'google',
       title: 'Reconnecter Google',
-      body: 'Google demande de se reconnecter. Plus aucune recherche de mots-clés ni demande d’indexation ne part.',
+      body: 'Google demande de se reconnecter. Recherches de mots-clés, demandes d’indexation et fiches Google sont à l’arrêt.',
       action: { label: 'Voir comment', href: `/sites/${(facts.campaigns[0]?.site ?? facts.sites[0]).id}/resultats?vue=site` },
     })
   }
@@ -247,6 +262,7 @@ export function todoList(facts: HomeFacts): Todo[] {
     body: pages > 1 ? `${number.format(pages)} pages sont écrites et attendent votre accord pour être publiées.` : 'Une page est écrite et attend votre accord pour être publiée.',
     action: { label: 'Relire', href: `/sites/${siteId}/pages?etat=a-relire` },
   })))
+  todos.push(...facts.profiles.flatMap(watchProfile))
   todos.push(...facts.sites.filter(({ access }) => access).flatMap(finishSite))
   if (facts.outage) todos.push({ id: 'openai', ...OUTAGES[facts.outage], action: { label: 'Ouvrir les paramètres', href: '/parametres' } })
   return todos
@@ -264,6 +280,48 @@ function finishSite({ id, name, access, described, google, read }: HomeSite): To
   if (google === 'failing') return todo('figures', `Rétablir les chiffres de ${name}`, 'La dernière lecture de Google a échoué : affichages et clics ne sont plus à jour.', 'Voir pourquoi', 'reglages#google')
   if (!read) return todo('read', `Faire lire ${name} par l’outil`, 'Il ne connaît aucune de ses pages : il pourrait écrire sur un sujet déjà traité.', 'Ouvrir les réglages', 'reglages#analyse')
   return []
+}
+
+/** What a Google profile waits for: its reviews first, everyone reads them; its place last, no gesture changes it at once. */
+function watchProfile({ siteId, siteName, lowReviews, setbacks, post }: HomeProfile): Todo[] {
+  const todos: Todo[] = []
+  if (lowReviews > 0) {
+    const several = lowReviews > 1
+    todos.push({
+      id: `low-reviews-${siteId}`,
+      title: `Répondre à ${several ? number.format(lowReviews) : 'un'} avis sur ${siteName}`,
+      body: several ? 'Ils ont 3 étoiles ou moins, et aucune réponse. Les prochains clients les liront ainsi.' : 'Il a 3 étoiles ou moins, et aucune réponse. Les prochains clients le liront ainsi.',
+      action: { label: several ? 'Voir les avis' : 'Voir l’avis', href: `/sites/${siteId}/resultats?vue=fiche` },
+    })
+  }
+  if (post) {
+    todos.push({
+      id: `post-${siteId}`,
+      ...(post === 'to-read'
+        ? { title: `Relire le post de ${siteName}`, body: 'Il est écrit pour sa fiche Google, et ne part pas sans votre accord.' }
+        : { title: `Reprendre le post de ${siteName}`, body: 'Il n’est pas parti sur sa fiche Google, et l’outil ne le renverra pas seul.' }),
+      action: { label: post === 'to-read' ? 'Relire' : 'Voir pourquoi', href: `/sites/${siteId}/pages?vue=fiche` },
+    })
+  }
+  if (setbacks.length > 0) {
+    todos.push({
+      id: `maps-${siteId}`,
+      title: `Voir qui est passé devant ${siteName}`,
+      body: setbacksLabel(setbacks),
+      action: { label: 'Voir les places', href: `/sites/${siteId}/resultats?vue=maps` },
+    })
+  }
+  return todos
+}
+
+/** The best place lost speaks for the others. */
+function setbacksLabel(setbacks: HomeProfile['setbacks']): string {
+  const [{ keyword, from, to }, ...others] = [...setbacks].sort((a, b) => a.from - b.from)
+  const first = to === null
+    ? `Sur Google Maps, ${quoted(keyword)} était à la ${ordinal(from)} place et n’est plus dans la liste.`
+    : `Sur Google Maps, ${quoted(keyword)} passe de la ${ordinal(from)} à la ${ordinal(to)} place.`
+  if (others.length === 0) return first
+  return `${first} ${others.length === 1 ? 'Un autre mot-clé recule aussi.' : `${countWord(others.length)} autres mots-clés reculent aussi.`}`
 }
 
 function chooseSubjects({ id, name, site, active, subjects: { proposed }, pages }: HomeCampaign): Todo {

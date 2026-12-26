@@ -77,7 +77,6 @@ export async function GoogleConnection({ siteId }: { siteId: string }) {
 const SyncButton = ({ siteId }: { siteId: string }) => (
   <form action="/api/google/sync" method="POST">
     <input type="hidden" name="site_id" value={siteId} />
-    <input type="hidden" name="scope" value="gsc" />
     <Button type="submit" variant="secondary">Mettre à jour</Button>
   </form>
 )

@@ -125,6 +125,19 @@ export const supabasePostStore: PostStore = {
   },
 }
 
+/** The posts of several profiles that are not settled: neither online, nor set aside. */
+export async function unsettledPosts(profileIds: readonly string[]): Promise<Array<Post & { profile_id: string }>> {
+  const { data, error } = await posts()
+    .select(`${POST_COLUMNS}, profile_id`)
+    .in('profile_id', [...profileIds])
+    .eq('source', 'engine')
+    .in('status', ['generated', 'publishing', 'incertain', 'failed'])
+    .order('created_at', { ascending: false })
+    .overrideTypes<Array<Post & { profile_id: string }>, { merge: false }>()
+  if (error) fail('illisibles', error.message)
+  return data ?? []
+}
+
 // ─── Gestures of the screen ──────────────────────────────────────────────────
 
 /** Only a post that is not on its way: false when it moved meanwhile. */

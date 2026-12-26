@@ -6,11 +6,12 @@ import type { ReactNode } from 'react'
 import { EmptyState, MagnitudeBar, formatDayLong, formatMetric } from '@/components/ui'
 import { TONE_BADGE } from '@/components/tone-badge'
 import type { Measure, Profile, Review } from '@/lib/gbp/profile-store'
-import { awaitsReply, countReviews, filterReviews, isLow, periodLabel, readReviewFilter, replyAddress, REVIEW_FILTERS, type ReviewFilter } from '@/lib/gbp/state'
+import { awaitsReply, countReviews, filterReviews, isLow, periodLabel, readReviewFilter, replyAddress, replyLabel, REVIEW_FILTERS, type ReviewFilter } from '@/lib/gbp/state'
 import { resultsHref } from '@/lib/results/state'
 import { PageFilters } from '../PageFilters'
 import { Pager, pageOf, ROWS } from '../Pager'
 import { loadSiteProfile } from './profile-data'
+import { ReviewGesture } from './ReviewGesture'
 
 export async function ProfileDetail({ siteId, asked, page }: { siteId: string; asked?: string; page: number }) {
   const read = await loadSiteProfile(siteId)
@@ -50,11 +51,11 @@ function Reviews({ siteId, profile, reviews, filter, asked }: { siteId: string; 
       {reviews.length > 0 && <PageFilters label="Avis à montrer" filters={REVIEW_FILTERS} active={filter} counts={countReviews(reviews)} hrefOf={(id) => hrefOf(id)} />}
       {found.length > 0 ? (
         <ul className="panel page-rows">
-          {found.slice((page - 1) * ROWS, page * ROWS).map((review) => <ReviewRow key={review.id} review={review} />)}
+          {found.slice((page - 1) * ROWS, page * ROWS).map((review) => <ReviewRow key={review.id} siteId={siteId} review={review} />)}
         </ul>
       ) : (
         <p className="panel pages__empty">
-          <strong>{reviews.length === 0 ? 'Aucun avis sur cette fiche' : 'Tous les avis ont une réponse'}</strong>
+          <strong>{reviews.length === 0 ? 'Aucun avis sur cette fiche' : 'Aucun avis n’attend de réponse'}</strong>
           {reviews.length === 0 ? 'Les premiers comptent le plus : demandez-en à vos clients satisfaits.' : 'Rien n’attend de vous ici.'}
         </p>
       )}
@@ -63,8 +64,8 @@ function Reviews({ siteId, profile, reviews, filter, asked }: { siteId: string; 
   )
 }
 
-function ReviewRow({ review }: { review: Review }) {
-  const { author, rating, body, reviewed_on: day, replied } = review
+function ReviewRow({ siteId, review }: { siteId: string; review: Review }) {
+  const { id, author, rating, body, reviewed_on: day, replied } = review
   return (
     <li className="page-row">
       <div className="page-row__line review-line">
@@ -73,10 +74,11 @@ function ReviewRow({ review }: { review: Review }) {
           <h4 className="page-row__title">{author ?? 'Un client'}</h4>
           <p className="page-row__text">{body ?? 'Une note, sans commentaire.'}</p>
         </div>
-        <p className="review-line__facts">
+        <div className="review-line__facts">
           {day && <span>{formatDayLong(day)}</span>}
-          <span>{replied ? 'Répondu' : 'Sans réponse'}</span>
-        </p>
+          <span>{replyLabel(review)}</span>
+          {!replied && <ReviewGesture address={`/api/sites/${siteId}/reviews/${id}`} waiting={awaitsReply(review)} author={author ?? 'un client'} />}
+        </div>
       </div>
     </li>
   )

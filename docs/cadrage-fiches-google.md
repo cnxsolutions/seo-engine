@@ -3,7 +3,8 @@
 Rédigé le 26/12/2026. Source qui prévaut : la demande du propriétaire du 26/12, puis le code au commit `35c1b6c`.
 Aucun nom de client ici : ce dépôt est public.
 
-**État : accepté le 26/12, lots F1 à F4 développés l'un après l'autre. Essai F0 concluant, sauf Pages Jaunes.**
+**État : accepté le 26/12. F1, F2 et F3 en ligne le jour même, F4 ferme le chantier. Reste le premier vrai post, avec
+l'accord du propriétaire.**
 
 ## 1. Le projet en une page
 
@@ -28,12 +29,12 @@ modification des horaires ou des informations de la fiche, quadrillage de la vil
 | Position sur Maps | ✅ Chrome vierge, **sans compte** : 36 à 56 résultats lus dans l'ordre en 19 à 25 s. L'identifiant d'un résultat contient le `fid` : la fiche se reconnaît à coup sûr, jamais par son nom |
 | Pages Jaunes | ❌ Le site répond 403 avec une vérification anti-robot. On ne la contourne pas |
 
-## 3. Ce qui existe déjà et qu'on garde
+## 3. Ce qui existait
 
-La rédaction d'un post (`lib/ai/gbp-post.ts`), le choix de l'angle et l'anti-répétition
-(`src/core/domain/gbp/rotation.ts`), le contrôle avant envoi (`lib/publishing/gbp/gate.ts`), le calendrier
-(`lib/gbp/posts/schedule.ts`) et l'écran des posts. Tout attendait un accès à l'API jamais accordé : aucune fiche ni
-aucun post en base. **On remplace la prise, pas l'appareil** : le navigateur prend la place de l'API.
+Au départ : la rédaction d'un post, le choix de l'angle, l'anti-répétition, le contrôle avant envoi et un écran, qui
+attendaient un accès à l'API jamais accordé. F3 en a repris les règles (`src/core/domain/gbp/posting.ts`) et retiré le
+reste ; F4 a retiré le dernier appel à l'API (`lib/google/gbp.ts`, la tâche de toutes les six heures, l'autorisation
+demandée au compte). Les colonnes de l'ancien chemin restent en base, vides.
 
 ## 4. Fonctionnalités
 
@@ -48,7 +49,7 @@ aucun post en base. **On remplace la prise, pas l'appareil** : le navigateur pre
 | POST-1 | Le post écrit par l'outil se publie dans la fiche par le navigateur | F3 |
 | POST-2 | Relu avant publication, ou automatique, fiche par fiche | F3 |
 | POST-3 | Après l'envoi, l'outil relit la liste des posts : « En ligne » n'est dit que si Google le montre | F3 |
-| ACC-1 | Accueil, « À faire » : avis de 3 étoiles ou moins sans réponse, sortie des trois premiers, post à relire | F4 |
+| ACC-1 | Accueil, « À faire » : avis de 3 étoiles ou moins sans réponse (« Ne pas répondre » l'écarte), place perdue sur Maps, post à relire ou arrêté | F4 |
 | ACC-2 | Retrait de l'ancien chemin par l'API et de ses phrases (« Google n'a pas encore ouvert ses fiches à cet outil ») | F4 |
 
 ## 5. Règles

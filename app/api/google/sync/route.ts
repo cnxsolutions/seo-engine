@@ -10,23 +10,14 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { publicUrl } from '@/lib/public-origin'
-import { INITIAL_SYNC_DAYS, syncGscPerformance, syncGbpProfile } from '@/lib/google/sync'
+import { INITIAL_SYNC_DAYS, syncGscPerformance } from '@/lib/google/sync'
 
 export async function POST(req: NextRequest) {
   const form = await req.formData()
   const siteId = typeof form.get('site_id') === 'string' ? String(form.get('site_id')).trim() : ''
-  const scope = String(form.get('scope') ?? 'gsc')
 
   if (!siteId) {
     return NextResponse.json({ error: 'site_id requis' }, { status: 400 })
-  }
-
-  if (scope === 'gbp') {
-    const result = await syncGbpProfile(siteId)
-    return NextResponse.redirect(
-      publicUrl(`/sites/${siteId}/google?gbp=${result.status}`, req),
-      303
-    )
   }
 
   const result = await syncGscPerformance(siteId, { days: INITIAL_SYNC_DAYS })

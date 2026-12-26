@@ -70,6 +70,13 @@ export function openView(posts: readonly Post[], now: Date): OpenView {
   }
 }
 
+/** What the open post asks of the operator: nothing when it leaves, or settles, by itself. */
+export function awaitedPost(posts: readonly Post[], now: Date): 'to-read' | 'stopped' | null {
+  const view = openView(posts, now)
+  if (view.kind !== 'ready' || view.post.approved_at) return null
+  return view.problem ? 'stopped' : 'to-read'
+}
+
 // ─── What was said ───────────────────────────────────────────────────────────
 
 export interface PastPost {

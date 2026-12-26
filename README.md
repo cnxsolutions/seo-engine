@@ -31,8 +31,8 @@ Le cycle complet, du site connecte a la page en ligne :
 
 1. **Connecter un site.** WordPress (URL + identifiant + mot de passe
    d'application) ou Next.js (depot GitHub + jeton). Optionnellement, brancher
-   Google Search Console et Google Business Profile pour nourrir la redaction de
-   donnees reelles.
+   Google Search Console pour nourrir la redaction de donnees reelles, et choisir
+   sa fiche Google (lue par le Chrome du serveur, sans API).
 2. **Creer une campagne.** Metier, zone geographique, mots-cles de depart,
    longueur cible, modele IA, recurrence, publication automatique ou brouillon ;
    puis remplir et valider sa fiche offre.
@@ -114,7 +114,7 @@ Next.js et n'est pas a configurer) :
 | `SUPABASE_SERVICE_ROLE_KEY` | **obligatoire** | idem : plus aucune lecture ni ecriture |
 | `ANTHROPIC_API_KEY` | obligatoire si un modele `claude-*` est utilise | les campagnes en `claude-*` passent en `failed` ; celles en `gpt-*` continuent |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | optionnelle (inerte aujourd'hui) | rien, tant qu'aucun composant client n'attaque Supabase |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | optionnelles | impossible de connecter GSC / GBP ; la generation continue sans contexte Google |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | optionnelles | impossible de connecter Search Console ; la generation continue sans contexte Google |
 | `GOOGLE_REDIRECT_URI` | optionnelle en local, **obligatoire en production** | Google renvoie vers `localhost`, la connexion d'un site n'aboutit jamais |
 | `GOOGLE_INDEXING_CREDENTIALS` | optionnelle | l'API Indexing de Google est sautee ; IndexNow et le ping sitemap continuent |
 | `INDEXNOW_KEY` | optionnelle | Bing / Yandex / Seznam / Naver ne sont pas prevenus ; la publication reussit |
@@ -442,7 +442,7 @@ sont exposes par aucune route HTTP : ils disparaissent a chaque redemarrage.
       │
       │  1. reperer les creneaux echus (statut `planned`, date <= aujourd'hui)
       │  2. construire le contexte : taxonomies du site, concurrents,
-      │     donnees Google (GSC/GBP), recherche vectorielle sur l'existant
+      │     donnees Search Console, recherche vectorielle sur l'existant
       │  3. faire rediger l'IA en respectant le brief
       │  4. persister la page COMPLETE dans `generations.page_payload`
       │     (HTML, JSON-LD, FAQ, maillage interne, CTA)
@@ -484,7 +484,7 @@ termine reste en place : le suivant commence au premier sujet valide.
 |---|---|
 | `app/` | App Router — **la seule racine de routage**. Tableau de bord `(dashboard)/` et routes `api/`. |
 | `app/api/` | Routes metier : sites, campagnes, calendrier, generation, publication, extraction de schema, OAuth Google, webhook WordPress. |
-| `lib/` | Le coeur. `scheduler/` (cron, calendrier editorial, cycles), `ai/` (generateurs, types de pages, RAG), `publishers/` (WordPress, Next.js), `google/` (OAuth, GSC, GBP), `analyzer/` (crawl, concurrence), `planning/` (briefs), `seo/` (indexation, maillage), `db.ts` (acces Supabase), `types.ts`. |
+| `lib/` | Le coeur. `scheduler/` (cron, calendrier editorial, cycles), `ai/` (generateurs, types de pages, RAG), `publishers/` (WordPress, Next.js), `google/` (OAuth, Search Console), `gbp/` (fiches Google : avis, place sur Maps, posts), `analyzer/` (crawl, concurrence), `planning/` (briefs), `seo/` (indexation, maillage), `db.ts` (acces Supabase), `types.ts`. |
 | `src/adapters/rag/` | Couche RAG : magasin vectoriel `pgvector`, agregation de contexte (`context/`), moteur de gabarits, pipeline de validation (`validation/`). C'est ce qui fait qu'une page generee tient compte du site reel. |
 | `src/adapters/infrastructure/database/migrations/` | Les migrations SQL. Voir `db/README.md`. |
 | `src/adapters/extractors/` | Extraction des schemas de contenu d'un site WordPress. |

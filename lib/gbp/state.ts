@@ -20,7 +20,10 @@ export const stars = (rating: number) => `${decimal.format(rating)} sur 5`
 export const LOW_RATING = 3
 
 export const isLow = ({ rating }: Pick<Review, 'rating'>) => rating <= LOW_RATING
-export const awaitsReply = ({ replied }: Pick<Review, 'replied'>) => !replied
+export const awaitsReply = ({ replied, set_aside_at: aside }: Pick<Review, 'replied' | 'set_aside_at'>) => !replied && !aside
+
+/** What became of a review, as its line says it. */
+export const replyLabel = ({ replied, set_aside_at: aside }: Pick<Review, 'replied' | 'set_aside_at'>): string => (replied ? 'Répondu' : aside ? 'Laissé sans réponse' : 'Sans réponse')
 
 /** The address where the owner answers: the profile's own screen, on the account that manages it. */
 export const replyAddress = ({ listing }: Pick<Profile, 'listing'>) => `https://www.google.com/local/business/${listing}/customers/reviews?hl=fr`
@@ -137,7 +140,7 @@ export function profileCard(measure: Measure, reviews: readonly Review[], now: D
       {
         value: measure.rating === null ? '—' : stars(measure.rating),
         label: count === null ? 'Avis' : reviewsLabel(count),
-        hint: reviews.length === 0 ? 'Aucun avis lu' : waiting === 0 ? 'Tous ont une réponse' : `${whole.format(waiting)} sans réponse`,
+        hint: reviews.length === 0 ? 'Aucun avis lu' : waiting === 0 ? 'Aucun n’attend de réponse' : `${whole.format(waiting)} sans réponse`,
       },
       { value: figure(measure.views), label: 'Vues de la fiche', hint: hint(measure.views, changeLabel(measure.views_change)) },
       { value: figure(measure.interactions), label: 'Interactions', hint: done.join(', ') || hint(measure.interactions, null) },
@@ -162,7 +165,7 @@ export function periodLabel({ period_from: from, period_to: to }: Pick<Measure, 
 // ─── The reviews, one by one ─────────────────────────────────────────────────
 
 export const REVIEW_FILTERS = [
-  { id: 'sans-reponse', label: 'Sans réponse' },
+  { id: 'sans-reponse', label: 'À répondre' },
   { id: 'tous', label: 'Tous' },
 ] as const
 
@@ -172,7 +175,7 @@ export const readReviewFilter = (value: string | undefined): ReviewFilter => REV
 
 export const countReviews = (reviews: readonly Review[]): Record<ReviewFilter, number> => ({ 'sans-reponse': reviews.filter(awaitsReply).length, tous: reviews.length })
 
-/** Those without an answer: the low ones first, then the most recent. The whole list: the most recent first. */
+/** Those that wait for an answer: the low ones first, then the most recent. The whole list: the most recent first. */
 export function filterReviews(reviews: readonly Review[], filter: ReviewFilter): Review[] {
   if (filter === 'tous') return [...reviews]
   return reviews.filter(awaitsReply).sort((a, b) => Number(isLow(b)) - Number(isLow(a)) || (b.reviewed_on ?? '').localeCompare(a.reviewed_on ?? ''))

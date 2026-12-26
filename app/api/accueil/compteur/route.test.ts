@@ -6,7 +6,7 @@ vi.mock('@/lib/home/read', () => ({ readHome: vi.fn() }))
 const { readHome } = await import('@/lib/home/read')
 const { GET } = await import('./route')
 
-const FACTS: HomeFacts = { sites: [{ id: 's1', name: 'Lambert', access: true, described: true, google: 'ok', read: true }], disabled: [], campaigns: [], reviews: [{ siteId: 's1', siteName: 'Lambert', pages: 3 }], requests: 1, googleStopped: false, outage: null }
+const FACTS: HomeFacts = { sites: [{ id: 's1', name: 'Lambert', access: true, described: true, google: 'ok', read: true }], disabled: [], campaigns: [], reviews: [{ siteId: 's1', siteName: 'Lambert', pages: 3 }], profiles: [], requests: 1, googleStopped: false, outage: null }
 
 beforeEach(() => {
   vi.resetAllMocks()

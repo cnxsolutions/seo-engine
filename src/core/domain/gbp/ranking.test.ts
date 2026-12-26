@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isMeasureDue, isMeasuring, townName, townOf, trackOf, type Measured } from './ranking'
+import { isMeasureDue, isMeasuring, setbackOf, townName, townOf, trackOf, type Measured } from './ranking'
 
 const measured = (day: string, rank: number | null, overrides: Partial<Measured> = {}): Measured => ({
   measured_on: day, outcome: rank === null ? 'absent' : 'found', rank, results_read: 50, leaders: [], ...overrides,
@@ -82,5 +82,29 @@ describe('two weeks compared', () => {
     expect(track).toMatchObject({ latest: { measured_on: '2026-12-22' }, movement: { kind: 'up', places: 2 }, stale: true })
     expect(trackOf([missed('2026-12-22')])).toEqual({ latest: null, previous: null, movement: null, stale: true })
     expect(trackOf([])).toEqual({ latest: null, previous: null, movement: null, stale: false })
+  })
+})
+
+describe('what is worth telling outside the table (R7)', () => {
+  const NOW = new Date('2026-12-26T09:00:00Z')
+  const setback = (now: number | null, before: number | null) => setbackOf(trackOf([measured('2026-12-22', now), measured('2026-12-15', before)]), NOW)
+
+  it('a way out of the first three, or five places lost', () => {
+    expect(setback(4, 3)).toEqual({ from: 3, to: 4 })
+    expect(setback(13, 8)).toEqual({ from: 8, to: 13 })
+    expect(setback(null, 2)).toEqual({ from: 2, to: null })
+    expect(setback(null, 12)).toEqual({ from: 12, to: null })
+  })
+
+  it('not less, nor a place gained, nor a first measure', () => {
+    for (const [now, before] of [[3, 1], [12, 8], [4, 9], [6, 6], [30, null], [null, null], [null, 48]]) expect(setback(now, before)).toBeNull()
+    expect(setbackOf(trackOf([measured('2026-12-22', 9)]), NOW)).toBeNull()
+    expect(setbackOf(trackOf([]), NOW)).toBeNull()
+  })
+
+  it('no longer once the measure is more than a week old', () => {
+    const track = trackOf([missed('2026-12-29'), measured('2026-12-22', 9), measured('2026-12-15', 2)])
+    expect(setbackOf(track, new Date('2026-12-29T09:00:00Z'))).toEqual({ from: 2, to: 9 })
+    expect(setbackOf(track, new Date('2026-12-30T09:00:00Z'))).toBeNull()
   })
 })
