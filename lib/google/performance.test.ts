@@ -7,7 +7,6 @@ import {
   selectLowCtrPages,
   selectStrikingDistance,
   selectWonQueries,
-  verdictFor,
   type GscRawRow,
 } from './performance'
 
@@ -183,24 +182,5 @@ describe('normalizePageUrl', () => {
   it('survives an empty or malformed url', () => {
     expect(normalizePageUrl('')).toBe('')
     expect(normalizePageUrl('https://example.com/%E0%A4%A')).toBe('example.com/%e0%a4%a')
-  })
-})
-
-describe('verdictFor', () => {
-  it('calls a page nobody ever saw dead', () => {
-    expect(verdictFor({ clicks: 0, impressions: 0, position: null })).toBe('dead')
-  })
-
-  it('separates a wording problem from a ranking problem', () => {
-    expect(verdictFor({ clicks: 1, impressions: 500, position: 7 })).toBe('low_ctr')
-    expect(verdictFor({ clicks: 2, impressions: 120, position: 12 })).toBe('striking_distance')
-  })
-
-  it('recognises a page that works', () => {
-    expect(verdictFor({ clicks: 50, impressions: 500, position: 3 })).toBe('winning')
-  })
-
-  it('recognises a page that is indexed and nowhere', () => {
-    expect(verdictFor({ clicks: 0, impressions: 30, position: 45 })).toBe('buried')
   })
 })

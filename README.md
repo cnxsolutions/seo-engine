@@ -483,7 +483,7 @@ termine reste en place : le suivant commence au premier sujet valide.
 | Chemin | Role |
 |---|---|
 | `app/` | App Router — **la seule racine de routage**. Tableau de bord `(dashboard)/` et routes `api/`. |
-| `app/api/` | Routes metier : sites, campagnes, calendrier, generation, publication, extraction de schema, OAuth Google, webhook WordPress, analytics. |
+| `app/api/` | Routes metier : sites, campagnes, calendrier, generation, publication, extraction de schema, OAuth Google, webhook WordPress. |
 | `lib/` | Le coeur. `scheduler/` (cron, calendrier editorial, cycles), `ai/` (generateurs, types de pages, RAG), `publishers/` (WordPress, Next.js), `google/` (OAuth, GSC, GBP), `analyzer/` (crawl, concurrence), `planning/` (briefs), `seo/` (indexation, maillage), `db.ts` (acces Supabase), `types.ts`. |
 | `src/adapters/rag/` | Couche RAG : magasin vectoriel `pgvector`, agregation de contexte (`context/`), moteur de gabarits, pipeline de validation (`validation/`). C'est ce qui fait qu'une page generee tient compte du site reel. |
 | `src/adapters/infrastructure/database/migrations/` | Les migrations SQL. Voir `db/README.md`. |

@@ -3,11 +3,11 @@
 // SEO Engine - What Google did with it, what that means, what to do.
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// `measurePublishedPages` judges a page on its first 30 days, and only once
-// they are over: the planner needs a settled verdict. The owner needs the
-// opposite — on 2026-11-08 every page the engine had published was younger
-// than three weeks, so the measure returned nothing at all while Search
-// Console already held their first impressions.
+// The planner judges a page once its first 30 days are over (`deadPages`,
+// ./performance): it needs a settled verdict. The owner needs the opposite — on
+// 2026-11-08 every page the engine had published was younger than three weeks,
+// so that measure returned nothing at all while Search Console already held
+// their first impressions.
 //
 // This module follows a page from day one. Its verdicts are honest about age:
 // « too early » and « still being ranked » exist precisely so that a page of
@@ -37,7 +37,7 @@ import { claimOf, classifyQuery, foldQuery, pageClaim, queryTokens, type PageCla
 /** The most recent publications followed. */
 export const TRACKING_PAGE_LIMIT = 60
 
-/** Older pages are the planner's business (measurePublishedPages), not this view's. */
+/** Older pages are the planner's business (getGscPlanningSignals), not this view's. */
 export const TRACKING_LOOKBACK_DAYS = 180
 
 /** Below a week of data, absence of impressions means nothing. */
