@@ -98,46 +98,6 @@ export interface DeadPage {
   daysLive: number
 }
 
-export type PagePerformanceVerdict =
-  | 'winning'            // top 5, getting clicks — the format works, reproduce it
-  | 'striking_distance'  // ranks 5-20 — reinforce this page rather than write another
-  | 'low_ctr'            // seen but not clicked — title/meta problem, not a content problem
-  | 'buried'             // indexed beyond page 2 — the subject is contested
-  | 'dead'               // zero impression after 30 days — the subject does not exist
-
-export interface PublishedPagePerformance {
-  generationId: string
-  pageUrl: string
-  title: string | null
-  focusKeyword: string | null
-  publishedAt: string
-  daysLive: number
-  windowStart: string
-  windowEnd: string
-  clicks: number
-  impressions: number
-  ctr: number
-  /** null when the page was never displayed: there is no position to report, and 0 would read as "first". */
-  position: number | null
-  topQueries: QueryPageStat[]
-  verdict: PagePerformanceVerdict
-}
-
-export interface PublishedPerformanceReport {
-  siteId: string
-  measuredAt: string
-  windowDays: number
-  minDaysLive: number
-  /**
-   * false when the site has no usable Search Console history at all — not
-   * connected, never synced, or the table is unreachable. No verdict in `pages`
-   * may be trusted in that case, and the list is empty.
-   */
-  gscAvailable: boolean
-  pagesMeasured: number
-  pages: PublishedPagePerformance[]
-}
-
 export interface GscPlanningSignals {
   available: boolean
   windowStart: string
@@ -178,101 +138,6 @@ export const WON_MIN_IMPRESSIONS = 30
 export const EMERGING_MIN_IMPRESSIONS = 5
 
 // ─── Public API ──────────────────────────────────────────────────────────────
-
-export interface MeasurePublishedPagesOptions {
-  /** Days of Search Console data counted from the publication date. Default 30. */
-  windowDays?: number
-  /** Only pages published at least this long ago are judged. Default 30. */
-  minDaysLive?: number
-  /** Most recent publications first. Default 200. */
-  limit?: number
-}
-
-/**
- * Joins each page published at least `minDaysLive` days ago to its Search
- * Console data over the `windowDays` that followed its publication.
- *
- * This is the function the planner is meant to call before building the next
- * cycle. It is deliberately NOT wired into the scheduler here.
- */
-export async function measurePublishedPages(
-  siteId: string,
-  options: MeasurePublishedPagesOptions = {}
-): Promise<PublishedPerformanceReport> {
-  const windowDays = options.windowDays ?? DEFAULT_MEASUREMENT_WINDOW_DAYS
-  const minDaysLive = options.minDaysLive ?? DEFAULT_MEASUREMENT_WINDOW_DAYS
-  const limit = options.limit ?? 200
-  const now = new Date()
-
-  const empty: PublishedPerformanceReport = {
-    siteId,
-    measuredAt: now.toISOString(),
-    windowDays,
-    minDaysLive,
-    gscAvailable: false,
-    pagesMeasured: 0,
-    pages: [],
-  }
-
-  const generations = await fetchPublishedGenerations(siteId, limit)
-  if (generations.length === 0) return empty
-
-  const mature = generations
-    .map((generation) => ({ generation, publishedAt: publicationDate(generation) }))
-    .filter((entry): entry is { generation: PublishedGeneration; publishedAt: Date } => entry.publishedAt !== null)
-    .filter((entry) => daysBetween(entry.publishedAt, now) >= minDaysLive)
-
-  if (mature.length === 0) return empty
-
-  // One read covering every window at once: from the oldest publication to today.
-  const oldest = mature.reduce((min, entry) => (entry.publishedAt < min ? entry.publishedAt : min), mature[0].publishedAt)
-  const rows = await fetchGscRows(siteId, formatDate(oldest), formatDate(now))
-  if (rows === null || rows.length === 0) return empty
-
-  const rowsByPage = groupRowsByNormalizedUrl(rows)
-
-  const pages = mature.map(({ generation, publishedAt }) => {
-    const windowEnd = new Date(publishedAt)
-    windowEnd.setDate(windowEnd.getDate() + windowDays)
-    const end = windowEnd > now ? now : windowEnd
-
-    const startStr = formatDate(publishedAt)
-    const endStr = formatDate(end)
-
-    const pageRows = (rowsByPage.get(normalizePageUrl(generation.published_url)) || []).filter(
-      (row) => row.date >= startStr && row.date <= endStr
-    )
-
-    const stats = aggregateRows(pageRows)
-    const clicks = stats.reduce((sum, stat) => sum + stat.clicks, 0)
-    const impressions = stats.reduce((sum, stat) => sum + stat.impressions, 0)
-    const position = weightedPosition(pageRows)
-
-    return {
-      generationId: generation.id,
-      pageUrl: generation.published_url,
-      title: generation.title ?? null,
-      focusKeyword: generation.focus_keyword ?? null,
-      publishedAt: publishedAt.toISOString(),
-      daysLive: daysBetween(publishedAt, now),
-      windowStart: startStr,
-      windowEnd: endStr,
-      clicks,
-      impressions,
-      ctr: impressions > 0 ? round(clicks / impressions, 4) : 0,
-      position,
-      topQueries: stats.sort((a, b) => b.impressions - a.impressions).slice(0, 10),
-      verdict: verdictFor({ clicks, impressions, position }),
-    }
-  })
-
-  return {
-    ...empty,
-    gscAvailable: true,
-    pagesMeasured: pages.length,
-    pages: pages.sort((a, b) => b.impressions - a.impressions),
-  }
-}
 
 /**
  * Everything the planner needs from Search Console, in one call.
@@ -327,25 +192,6 @@ export async function getGscPlanningSignals(
     blockedQueries,
     wonQueries,
   }
-}
-
-/**
- * Queries several pages of the site compete on. Standalone entry point for the
- * dashboard; the planner gets the same list through getGscPlanningSignals.
- */
-export async function detectQueryCannibalization(
-  siteId: string,
-  options: { windowDays?: number } = {}
-): Promise<{ available: boolean; queries: CannibalizedQuery[] }> {
-  const windowDays = options.windowDays ?? DEFAULT_PLANNING_WINDOW_DAYS
-  const now = new Date()
-  const start = new Date(now)
-  start.setDate(start.getDate() - windowDays)
-
-  const rows = await fetchGscRows(siteId, formatDate(start), formatDate(now))
-  if (rows === null || rows.length === 0) return { available: false, queries: [] }
-
-  return { available: true, queries: detectCannibalization(aggregateRows(rows)) }
 }
 
 // ─── Stored coverage ─────────────────────────────────────────────────────────
@@ -621,21 +467,6 @@ export function normalizePageUrl(url: string): string {
     .toLowerCase()
 }
 
-export function verdictFor(page: { clicks: number; impressions: number; position: number | null }): PagePerformanceVerdict {
-  if (page.impressions <= 0 || page.position === null) return 'dead'
-
-  // Checked before rank: a page displayed a hundred times in the top 10 and
-  // clicked twice has a wording problem, and rewriting its body would fix
-  // nothing. Beyond position 10 a low CTR is what the rank predicts, so the
-  // test stops there rather than blaming the title for the ranking.
-  const ctr = page.clicks / page.impressions
-  if (page.position <= 10 && page.impressions >= 100 && ctr < 0.02) return 'low_ctr'
-
-  if (page.position < STRIKING_DISTANCE_MIN_POSITION) return 'winning'
-  if (page.position <= STRIKING_DISTANCE_MAX_POSITION) return 'striking_distance'
-  return 'buried'
-}
-
 // ─── Internals ───────────────────────────────────────────────────────────────
 
 export interface PublishedGeneration {
@@ -766,24 +597,6 @@ export function selectWonQueries(stats: QueryPageStat[]): WonQuery[] {
     if (!current || comparePages(stat, current) < 0) best.set(key, stat)
   }
   return [...best.values()].map(({ query, pageUrl, position, impressions, clicks }) => ({ query, pageUrl, position, impressions, clicks }))
-}
-
-function groupRowsByNormalizedUrl(rows: GscRawRow[]): Map<string, GscRawRow[]> {
-  const grouped = new Map<string, GscRawRow[]>()
-  for (const row of rows) {
-    const key = normalizePageUrl(row.page_url)
-    const list = grouped.get(key) || []
-    list.push(row)
-    grouped.set(key, list)
-  }
-  return grouped
-}
-
-function weightedPosition(rows: GscRawRow[]): number | null {
-  const impressions = rows.reduce((sum, row) => sum + (row.impressions || 0), 0)
-  if (impressions <= 0) return null
-  const weighted = rows.reduce((sum, row) => sum + (row.position || 0) * (row.impressions || 0), 0)
-  return round(weighted / impressions, 1)
 }
 
 function comparePages(a: QueryPageStat, b: QueryPageStat): number {

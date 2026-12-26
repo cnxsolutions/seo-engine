@@ -62,28 +62,6 @@ export function describeIndexingResult(result: IndexingResult | null): string[] 
 }
 
 /**
- * Batch submit multiple URLs (e.g., after a cluster publish)
- */
-export async function submitBatchForIndexing(urls: string[], siteUrl: string): Promise<{
-  submitted: number
-  failed: number
-  results: IndexingResult[]
-}> {
-  const key = process.env.INDEXNOW_KEY || ''
-
-  // IndexNow supports batch (up to 10,000 URLs per request)
-  let indexNowBatch: { success: boolean; error?: string } = { success: false, error: 'No key' }
-  if (key) {
-    indexNowBatch = await submitIndexNowBatch({ urls, siteUrl, key })
-  }
-
-  const results: IndexingResult[] = urls.map(() => ({ indexNow: indexNowBatch }))
-  const failed = results.filter((r) => !r.indexNow.success).length
-
-  return { submitted: urls.length - failed, failed, results }
-}
-
-/**
  * IndexNow alone, for pages already live that Google has not crawled yet — the
  * daily index check (lib/indexing/check.ts).
  *
@@ -165,31 +143,5 @@ async function submitIndexNowBatch(opts: { urls: string[]; siteUrl: string; key:
     return { success: false, error: `IndexNow batch HTTP ${response.status}` }
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : 'Network error' }
-  }
-}
-
-// --- Utility: Generate IndexNow key file content ---
-
-export function generateIndexNowKey(): string {
-  const chars = 'abcdef0123456789'
-  let key = ''
-  for (let i = 0; i < 32; i++) {
-    key += chars[Math.floor(Math.random() * chars.length)]
-  }
-  return key
-}
-
-/**
- * Returns instructions for setting up IndexNow on a site.
- */
-export function getIndexNowSetupInstructions(siteUrl: string, key: string): {
-  keyFileContent: string
-  keyFilePath: string
-  envVar: string
-} {
-  return {
-    keyFileContent: key,
-    keyFilePath: `${siteUrl.replace(/\/$/, '')}/${key}.txt`,
-    envVar: `INDEXNOW_KEY=${key}`,
   }
 }

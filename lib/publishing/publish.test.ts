@@ -6,8 +6,8 @@
 // Each block below corresponds to something the engine was doing wrong on a
 // live site, verified in the code before it was fixed:
 //
-//   1. `POST /api/publish` never ran the quality gate. Zero occurrences of
-//      `runPrePublishGate` in the route the operator uses by hand.
+//   1. The route the operator published with by hand never ran the quality
+//      gate: zero occurrences of `runPrePublishGate` in it.
 //   2. A site whose type was not `nextjs` fell through to WordPress with empty
 //      credentials — WordPress was the implicit `else`.
 //   3. `published_at` was stamped and the URL handed to Google and IndexNow

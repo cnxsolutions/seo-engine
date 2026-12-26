@@ -29,9 +29,6 @@
 //
 // PRECONDITION. `generationId` designe une ligne generations DEJA EXISTANTE.
 // openGeneration (lib/scheduler/cron.ts) ouvre la ligne avant le run.
-// Le chemin cluster (app/api/cluster/route.ts) n'utilise PAS ce module : il
-// genere toutes les pages d'un bloc PUIS cree les lignes, il n'a donc rien a
-// reserver et se sert de resolveFreeSlug directement, contre un Set mutable.
 //
 // RESERVE SUR generations_refresh_needs_target (migration 018). Ce CHECK est
 // NOT VALID, ce qui dispense la migration des lignes historiques mais PAS les

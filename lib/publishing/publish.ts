@@ -5,11 +5,10 @@
 //
 // Three callers used to run their own version of these steps: the HTTP route,
 // the deferred publishing job, and the campaign job. They agreed on nothing.
-// The most expensive disagreement: `POST /api/publish` — the path the operator
-// uses by hand, and the target of both `/publish/wordpress` and
-// `/publish/generation` — never ran the quality gate at all. A page pushed from
-// the interface skipped every check the scheduler applies, and there was nothing
-// in the code to notice.
+// The most expensive disagreement: the route behind the operator's own button
+// never ran the quality gate at all. A page pushed from the interface skipped
+// every check the scheduler applies, and there was nothing in the code to
+// notice.
 //
 // The order below is not arbitrary:
 //

@@ -63,9 +63,9 @@ export async function POST(req: NextRequest) {
         return null
       })
 
-      // Feed the vector store. THIS is the crawl path the UI actually calls
-      // (app/(dashboard)/strategy/new/page.tsx posts here, not to /api/analyze),
-      // so without this line the index stays empty no matter how many crawls run.
+      // Feed the vector store. THIS is the crawl path the UI calls
+      // (app/(dashboard)/strategy/new/page.tsx), so without this line the index
+      // stays empty no matter how many crawls run.
       //
       // `indexSitePages` never throws by contract and is nearly free when
       // nothing changed (documents are skipped by content hash), so it is

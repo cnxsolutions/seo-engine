@@ -4,9 +4,9 @@
 //
 // Module SIBLING de la route, pas un export de plus sur route.ts : le depot a
 // deja tranche la question avec app/api/dashboard/metrics.ts, importe par
-// app/api/dashboard/route.ts ET par app/(dashboard)/dashboard/page.tsx. Un
-// composant serveur qui importerait `route.ts` tirerait dans son graphe le
-// module de route entier, son `export const dynamic` et NextRequest.
+// app/(dashboard)/dashboard/page.tsx. Un composant serveur qui importerait
+// `route.ts` tirerait dans son graphe le module de route entier, son
+// `export const dynamic` et NextRequest.
 //
 // La route HTTP et l'ecran serveur appellent LA MEME fonction. Deux
 // implementations du meme filtre divergeraient, et la premiere divergence
