@@ -3,6 +3,7 @@
 import { useId, useState } from 'react'
 import { Button, FieldError } from '@/components/ui'
 import { useScreenRefresh } from '@/components/use-screen-refresh'
+import { ask, reasonOf } from '../ask'
 
 export interface ProfileChoice {
   id: string
@@ -10,17 +11,6 @@ export interface ProfileChoice {
 }
 
 const NONE = ''
-
-async function send(address: string, init: RequestInit): Promise<string | null> {
-  try {
-    const response = await fetch(address, init)
-    if (response.ok) return null
-    const { error } = (await response.json().catch(() => ({}))) as { error?: string }
-    return error ?? `Le serveur a répondu par une erreur (${response.status}).`
-  } catch {
-    return 'Impossible de joindre le serveur.'
-  }
-}
 
 /** Links the site to one of the profiles, then reads it once: its figures are there when the button lets go. */
 export function ProfilePicker({ siteId, choices, current, suggested }: { siteId: string; choices: readonly ProfileChoice[]; current: string | null; suggested: string | null }) {
@@ -35,12 +25,14 @@ export function ProfilePicker({ siteId, choices, current, suggested }: { siteId:
   const link = async () => {
     setError(null)
     setStep('linking')
-    const refusal = await send(address, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profileId: chosen || null }) })
-    if (!refusal && chosen) {
-      setStep('reading')
-      setError(await send(address, { method: 'POST' }))
-    } else {
-      setError(refusal)
+    try {
+      await ask(address, 'PUT', { profileId: chosen || null })
+      if (chosen) {
+        setStep('reading')
+        await ask(address, 'POST')
+      }
+    } catch (refusal) {
+      setError(reasonOf(refusal))
     }
     setStep(null)
     refresh()

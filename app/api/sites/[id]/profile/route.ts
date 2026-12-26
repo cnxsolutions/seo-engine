@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+import { savePosting } from '@/lib/gbp/post-store'
 import { linkProfile, profileOfSite } from '@/lib/gbp/profile-store'
 import { readProfile } from '@/lib/gbp/profiles'
 import { GESTURE_PROBLEMS } from '@/lib/gbp/state'
@@ -9,6 +10,7 @@ import { GESTURE_PROBLEMS } from '@/lib/gbp/state'
  *
  *   PUT    { profileId }   links it; null keeps none. What was read stays.
  *   POST                   reads it now, in the server's Chrome: half a minute.
+ *   PATCH  { posting, everyDays }   who writes its posts, and how often (F3).
  *
  *   404 { error }   no such profile, or none linked
  *   409 { error }   the profile belongs to another site
@@ -18,6 +20,9 @@ import { GESTURE_PROBLEMS } from '@/lib/gbp/state'
 type Context = { params: Promise<{ id: string }> }
 
 const Choice = z.strictObject({ profileId: z.guid().nullable() })
+
+/** Bounds of the base (019, 049). */
+const Rhythm = z.strictObject({ posting: z.enum(['off', 'review', 'auto']), everyDays: z.int().min(3).max(30) })
 
 const refuse = (status: number, error: string) => NextResponse.json({ error }, { status })
 
@@ -51,5 +56,20 @@ export async function POST(_req: Request, { params }: Context) {
     return outcome === 'ok' ? NextResponse.json({ ok: true }) : refuse(503, GESTURE_PROBLEMS[outcome])
   } catch (error) {
     return serverError(`lecture de la fiche du site ${id}`, error)
+  }
+}
+
+export async function PATCH(req: Request, { params }: Context) {
+  const { id } = await params
+  if (!z.guid().safeParse(id).success) return refuse(404, 'Site introuvable.')
+  const rhythm = Rhythm.safeParse(await req.json().catch(() => null))
+  if (!rhythm.success) return refuse(400, 'Un post tous les 3 à 30 jours.')
+  try {
+    const profile = await profileOfSite(id)
+    if (!profile) return refuse(404, 'Aucune fiche n’est reliée à ce site.')
+    await savePosting(profile.id, rhythm.data.posting, rhythm.data.everyDays)
+    return NextResponse.json({ ok: true })
+  } catch (error) {
+    return serverError(`rythme des posts du site ${id}`, error)
   }
 }

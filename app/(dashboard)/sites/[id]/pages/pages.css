@@ -292,3 +292,92 @@
     padding: var(--space-4);
   }
 }
+
+/* ── The posts of the Google profile (F3) ── */
+
+.posts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+}
+
+.post-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-6);
+}
+
+.post-open > .notice {
+  margin-bottom: 0;
+}
+
+.post-editor {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 44rem;
+}
+
+.input.post-editor__text {
+  min-height: 14rem;
+  line-height: var(--lh-normal);
+  resize: vertical;
+  /* Read in full without scrolling, on a phone too. */
+  field-sizing: content;
+}
+
+.post-editor__facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-5);
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-muted);
+}
+
+.post-editor__over {
+  font-weight: 600;
+  color: var(--status-critical-text);
+}
+
+.post-text {
+  max-width: 44rem;
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface-inset);
+  font-size: var(--fs-md);
+  line-height: var(--lh-normal);
+  color: var(--ink-secondary);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.page-row__line.post-line {
+  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+  cursor: pointer;
+}
+
+.page-row__text.post-line__text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+details[open] > .post-line .post-line__text {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .page-row__line.post-line {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .post-line__day {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+}

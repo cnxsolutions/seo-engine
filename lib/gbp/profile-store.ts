@@ -10,7 +10,7 @@ import { createServiceClient } from '@/lib/supabase'
 import { readPaged } from '@/lib/leads/paged'
 import { measureOf, type ListedProfile, type ProfileReading, type SearchTerm } from '@/src/core/domain/gbp/profile'
 
-const PROFILE_COLUMNS = 'id, site_id, listing, business_name, address_line, verified, listed_at, last_synced_at, read_tried_at, read_outcome, read_detail'
+const PROFILE_COLUMNS = 'id, site_id, listing, business_name, address_line, verified, listed_at, last_synced_at, read_tried_at, read_outcome, read_detail, posting, posting_every_days'
 
 /** A profile of the account, linked to a site or not. */
 export interface Profile {
@@ -28,6 +28,9 @@ export interface Profile {
   read_tried_at: string | null
   read_outcome: string | null
   read_detail: string | null
+  /** Its posts: none, read by the owner before they leave, or sent by themselves (F3). */
+  posting: 'off' | 'review' | 'auto'
+  posting_every_days: number
 }
 
 export interface Measure {

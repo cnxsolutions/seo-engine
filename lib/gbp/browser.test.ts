@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { mapsBrowserFromEnv, profileBrowserFromEnv } from './browser'
+import { mapsBrowserFromEnv, postBrowserFromEnv, profileBrowserFromEnv } from './browser'
 
 const ENV = { INDEXER_URL: 'http://indexer:8080/', INDEXER_TOKEN: 'jeton' }
 const LISTED = { listing: '1234567890', feature: '9876543210', name: 'Plomberie Martin', address: null, verified: true }
@@ -81,5 +81,35 @@ describe('Google Maps', () => {
 
   it('tells a Chrome that is taken', async () => {
     expect(await maps(answering(409, {})).point('Troyes')).toMatchObject({ outcome: 'busy', point: null })
+  })
+})
+
+describe('the posts of a profile', () => {
+  const POST = { id: '2000000000000000022', text: 'Un post', state: 'online' }
+  const DRAFT = { text: 'Un post', link: 'https://exemple.test/fuite' }
+  const poster = (fetchImpl: typeof fetch) => {
+    const opened = postBrowserFromEnv(ENV, fetchImpl)
+    if (!opened) throw new Error('expected a browser')
+    return opened
+  }
+
+  it('is off without its address and its token', () => expect(postBrowserFromEnv({})).toBeNull())
+
+  it('reads the list, and sends a post with its link', async () => {
+    const list = answering(200, { outcome: 'ok', detail: null, posts: [POST] })
+    expect(await poster(list).posts('1234567890')).toEqual({ outcome: 'ok', detail: null, posts: [POST] })
+    expect(list.mock.calls[0]).toMatchObject(['http://indexer:8080/posts', { body: '{"listing":"1234567890"}' }])
+    const sent = answering(200, { outcome: 'ok', detail: null, posts: [POST], clicked: true })
+    expect(await poster(sent).publish('1234567890', DRAFT)).toMatchObject({ outcome: 'ok', clicked: true, posts: [POST] })
+    expect(sent.mock.calls[0]).toMatchObject(['http://indexer:8080/post-publish', { body: JSON.stringify({ listing: '1234567890', ...DRAFT }) }])
+  })
+
+  it('without an answer, it may have left; taken, it never started', async () => {
+    const cut = vi.fn<typeof fetch>().mockRejectedValue(new Error('socket hang up'))
+    expect(await poster(cut).publish('1', DRAFT)).toMatchObject({ outcome: 'failed', clicked: true, posts: [] })
+    expect(await poster(answering(500, {})).publish('1', DRAFT)).toMatchObject({ clicked: true })
+    expect(await poster(answering(200, { outcome: 'ok', posts: 'x' })).publish('1', DRAFT)).toMatchObject({ outcome: 'failed', clicked: true })
+    expect(await poster(answering(409, {})).publish('1', DRAFT)).toMatchObject({ outcome: 'busy', clicked: false })
+    expect(await poster(answering(200, { outcome: 'failed', detail: 'x', posts: [], clicked: false })).publish('1', DRAFT)).toMatchObject({ clicked: false })
   })
 })

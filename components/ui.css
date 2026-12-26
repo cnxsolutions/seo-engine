@@ -395,60 +395,6 @@
   line-height: 1.7;
 }
 
-/* ── GbpPostPreview ── */
-
-.panel.gbp-preview {
-  max-width: 22rem;
-}
-
-.gbp-preview__identity {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.gbp-preview__who {
-  min-width: 0;
-}
-
-.gbp-preview__business {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--ink-primary);
-}
-
-.gbp-preview__summary {
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--ink-secondary);
-  white-space: pre-wrap;
-  line-height: var(--lh-normal);
-}
-
-/* The wavy underline is a SHAPE: a wash alone would vanish in greyscale. */
-.gbp-preview__overflow {
-  background: var(--status-critical-wash);
-  text-decoration: underline wavy var(--status-critical);
-}
-
-.gbp-preview__cta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--accent-text);
-  font-weight: 600;
-  font-size: var(--fs-sm);
-}
-
-.meta.gbp-preview__url {
-  margin-top: var(--space-1);
-}
-
-.meta.gbp-preview__limits {
-  margin-top: var(--space-2);
-}
-
 /* ── RiskBadge ── */
 
 /* ── MagnitudeBar ── */

@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 966 tests (258 fichiers), tous verts
+npm test             # Vitest          — 2 975 tests (260 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -453,7 +453,7 @@ Les fiches d'etablissement se lisent par le **Chrome du serveur**, comme
 (decision du 26/12, `docs/cadrage-fiches-google.md`).
 
 - **Le conteneur `indexer` lit, l'application decide.** Une action par geste
-  (`/profiles`, `/profile-reading`), sous le meme verrou que les autres : une
+  (`/profiles`, `/profile-reading`, `/posts`, `/post-publish`…), sous le meme verrou que les autres : une
   action attend Chrome une minute, puis repond 409, et rien n'est compte comme un
   essai. Les mots attendus sur les ecrans de Google vivent dans
   `indexer/src/profile-screen.ts` (fonctions pures) : un ecran inconnu est un
@@ -478,8 +478,20 @@ Les fiches d'etablissement se lisent par le **Chrome du serveur**, comme
   La mesure part a 16 h (tache `maps`), une fois par semaine a partir du mardi,
   deux mots-cles par appel pour rendre Chrome dans la minute. Une verification
   de Google arrete tout jusqu'au mardi suivant.
-- Les phrases viennent de `lib/gbp/state.ts` et `lib/gbp/maps-state.ts`. Une
-  fiche lue ainsi ne donne ni telephone ni adresse : `lib/google/context.ts`
+- **Les posts** (F3, `lib/gbp/posting.ts`) s'ecrivent et partent a 9 h 30 et
+  16 h 45 (tache `posts`, heures dans `POSTING_PASSES`), selon le rythme de la
+  fiche : aucun, relu, ou automatique (`gbp_profiles.posting`). Le code choisit
+  le sujet et la page (`planPost`), le modele n'ecrit que le texte, et
+  `postProblems` refuse ce qu'un post ne doit pas dire (prix, note, numero,
+  citation, redite) ; deux essais, puis rien n'est garde.
+- **Un post ne part jamais deux fois** (R5). `claimSending` le prend en base
+  avant d'ouvrir Chrome, la liste de Google est lue avant le formulaire, et le
+  bouton n'est clique qu'une fois. Sans reponse claire, il reste `incertain` :
+  seule la liste, relue, dit s'il est en ligne. **Un seul post ouvert par fiche**
+  (`openPost`) : tant qu'il n'est pas regle, rien d'autre ne s'ecrit. Deux par
+  semaine au plus.
+- Les phrases viennent de `lib/gbp/state.ts`, `lib/gbp/maps-state.ts` et
+  `lib/gbp/posts-state.ts`. Une fiche lue ainsi ne donne ni telephone ni adresse : `lib/google/context.ts`
   n'en dit rien au redacteur, qui les inventerait.
 
 ---

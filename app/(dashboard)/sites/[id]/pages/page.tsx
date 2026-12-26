@@ -17,10 +17,10 @@ import { PageFilters } from '../PageFilters'
 import { Pager, pageOf, ROWS } from '../Pager'
 import { loadSite } from '../site-data'
 import { TabIntro } from '../TabIntro'
-import { GoogleProfileCard } from './GoogleProfileCard'
-import { GbpTab } from './GbpTab'
 import { MonthGrid } from './MonthGrid'
 import { PagesList } from './PagesList'
+import { PostsCard } from './PostsCard'
+import { ProfilePosts } from './ProfilePosts'
 import { SiteInventory } from './SiteInventory'
 import './pages.css'
 
@@ -48,8 +48,10 @@ export default async function PagesTab({ params, searchParams }: {
   if (text('vue') === 'fiche') {
     return (
       <>
-        <TabIntro title="Les posts de la fiche Google" subtitle={<BackToPages siteId={id} />} />
-        <GbpTab siteId={id} />
+        <TabIntro title="Les posts de la fiche Google" subtitle={<>Des nouvelles courtes, montrées à côté des avis. <BackToPages siteId={id} /></>} />
+        <Suspense fallback={<Reading what="des posts" />}>
+          <ProfilePosts siteId={id} />
+        </Suspense>
       </>
     )
   }
@@ -79,13 +81,13 @@ export default async function PagesTab({ params, searchParams }: {
         <Pages siteId={id} asked={asked} />
       </Suspense>
       <Suspense fallback={null}>
-        <GoogleProfileCard siteId={id} />
+        <PostsCard siteId={id} />
       </Suspense>
     </>
   )
 }
 
-const Reading = () => <p className="meta" role="status">Lecture des pages…</p>
+const Reading = ({ what = 'des pages' }: { what?: string }) => <p className="meta" role="status">Lecture {what}…</p>
 
 const BackToPages = ({ siteId }: { siteId: string }) => (
   <Link href={pagesHref(siteId)} className="btn-link pages__link">Revenir aux pages écrites par l’outil</Link>

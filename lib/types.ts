@@ -98,58 +98,11 @@ export type GenerationIntent = 'create' | 'refresh'
 export type RefusalKind = 'occupe' | 'redirection' | 'identifiants' | 'duplicat'
 
 /**
- * Ce qu'un creneau du calendrier editorial produit (migration 019).
- *
- * UN SEUL calendrier, un discriminant. En creer un second dupliquerait la
- * reclamation de creneau, le budget de tentatives (`attempt_count`) et l'ecran
- * /calendar. Miroir exact de `editorial_calendar_artifact_kind_check`.
+ * Ce qu'un creneau du calendrier editorial produit (migration 019), miroir de
+ * `editorial_calendar_artifact_kind_check`. Plus rien n'ecrit 'gbp_post' : les
+ * posts d'une fiche ont leur propre rythme (lib/gbp/posting.ts).
  */
 export type ArtifactKind = 'page' | 'gbp_post'
-
-/**
- * Les huit statuts d'un post de fiche, miroir de `gbp_posts_status_check`
- * (migration 019).
- *
- * CE N'EST PAS `GenerationStatus`, et la ressemblance est un piege : cette union
- * porte 'incertain', que `generations_status_check` n'autorise pas
- * (db/000_baseline.sql:759). Les fusionner ferait passer un doute d'ecriture
- * pour un statut de page et rendrait inserable dans `generations` une valeur que
- * la base y refuse.
- *
- * 'incertain' = le POST distant n'a ni abouti ni echoue franchement. Un
- * `POST localPosts` n'est pas idempotent : ni un succes, ni un echec, et JAMAIS
- * a rejouer a l'aveugle.
- */
-export type GbpPostStatus =
-  | 'pending'
-  | 'generating'
-  | 'generated'
-  | 'publishing'
-  | 'published'
-  | 'rejected'
-  | 'failed'
-  | 'incertain'
-
-/** Qui a ecrit le post : le moteur, ou le proprietaire a la main sur sa fiche. */
-export type GbpPostSource = 'engine' | 'remote'
-
-/**
- * Les quatre motifs qu'autorise `gbp_posts_refusal_check` (migration 019).
- *
- * DISTINCTE de `RefusalKind` ci-dessus, et il faut le dire plutot que le
- * sous-entendre : les deux unions se recoupent sur 'identifiants' et 'duplicat'
- * seulement. 'occupe' et 'redirection' n'ont aucun sens pour un post de fiche —
- * un post ne remplace aucune page — et 'quota' et 'format' n'existent pas cote
- * page. Une union commune obligerait chaque CHECK a accepter les motifs de
- * l'autre canal.
- *
- * `lib/publishing/gbp/record.ts` porte aujourd'hui un jumeau structurel de cette
- * union (`GbpRefusalKind`), local a ce module. Les deux disent exactement la
- * meme chose ; la declaration de reference est ici, parce que c'est ce fichier
- * qui possede les types de LIGNE. Elle n'est pas importee la-bas pour ne pas
- * creer un cycle `lib/types` → `record` → `outcome` → `lib/types`.
- */
-export type GbpPostRefusalKind = 'duplicat' | 'identifiants' | 'quota' | 'format'
 
 export interface Site {
   id: string
@@ -220,31 +173,6 @@ export interface Campaign {
   current_cycle_id?: string | null
   cycle_auto_renew?: boolean
   last_crawl_at?: string
-  /**
-   * Cette campagne a-t-elle le droit d'ecrire sur la fiche etablissement du
-   * client (migration 019) ?
-   *
-   * OPT-IN STRICT : `NOT NULL DEFAULT false` en base, donc aucune campagne
-   * existante ne se met a publier sur une fiche sans decision explicite du
-   * proprietaire, et un refus « les posts de fiche sont desactives » est le cas
-   * NORMAL, pas une panne.
-   *
-   * Optionnel ici, comme la paire ci-dessous, parce que la colonne a un defaut :
-   * un createur de campagne qui ne decide rien n'ecrit pas la colonne, et
-   * `CreateCampaignPayload` continue de compiler sans qu'aucune route ait a
-   * transporter une valeur qu'elle n'a pas choisie.
-   */
-  gbp_posts_enabled?: boolean
-  /**
-   * Jours entre deux posts de fiche. `DEFAULT 7`, borne a [3, 30] par
-   * `campaigns_gbp_cadence_check`.
-   *
-   * Le plancher de trois jours est un GARDE-FOU, pas un reglage : le quota
-   * reellement accorde au projet Google Cloud est inconnu depuis le depot — le
-   * defaut documente est de zero requete par minute tant que l'acces de base
-   * n'est pas accorde (docs/gbp-acces-api.md).
-   */
-  gbp_post_cadence_days?: number
   created_at: string
   updated_at: string
   site?: Site
@@ -369,8 +297,6 @@ export interface EditorialSlot {
    * valeur qu'ils n'ecrivent pas est exactement celle qu'ils voulaient.
    */
   artifact_kind?: ArtifactKind
-  /** Le post produit par ce creneau, quand `artifact_kind` vaut 'gbp_post'. */
-  gbp_post_id?: string | null
   /**
    * NULLABLE DEPUIS LA MIGRATION 019, et ce n'est pas un elargissement de
    * confort : `editorial_calendar_page_type_check` EXIGE desormais `page_type`
@@ -410,88 +336,6 @@ export interface EditorialSlot {
   campaign?: Campaign
   generation?: Generation
 }
-
-/**
- * Une ligne de `gbp_posts` (migration 019), colonne pour colonne.
- *
- * DEUX ROLES DANS UNE SEULE TABLE, et `source` les separe. Les lignes 'engine'
- * sont le JOURNAL de nos ecritures sur la fiche ; les lignes 'remote' sont le
- * MIROIR des posts que le proprietaire a tapes lui-meme, ramenes par la
- * synchronisation. Les seconds entrent dans le meme corpus d'anti-duplication
- * que les premiers : les ignorer ferait proposer au moteur de redire ce que le
- * proprietaire vient d'ecrire.
- *
- * Ni `topic_type` ni `scheduled_for` : le premier est une CONSTANTE
- * (`GBP_TOPIC_TYPE`, lib/publishing/gbp/format.ts) et un CHECK a une seule
- * valeur ne transporte aucune information ; le second dupliquerait
- * `editorial_calendar.scheduled_date`, joignable par `calendar_slot_id`.
- */
-export interface GbpPost {
-  id: string
-  site_id: string
-  campaign_id: string | null
-  calendar_slot_id: string | null
-  /**
-   * La page annoncee. NOT NULL des le statut 'generated' sur un post 'engine'
-   * (`gbp_posts_engine_needs_link`) : le maillage post → page est une contrainte
-   * de base, pas une intention. 'rejected' et 'failed' en sont exemptes, sinon
-   * la trace d'un refus « aucune page a annoncer » serait elle-meme refusee.
-   */
-  linked_generation_id: string | null
-  source: GbpPostSource
-  /**
-   * NULL sur un post 'remote' — le proprietaire n'a pas choisi dans notre liste
-   * (`gbp_posts_engine_needs_angle`). Importe depuis le domaine plutot que
-   * redeclare : une seconde union des memes sept valeurs finirait par diverger
-   * de `gbp_posts_angle_check`, qu'elle est censee refleter.
-   */
-  angle: import('@/src/core/domain/gbp/rotation').GbpPostAngle | null
-  summary: string
-  /**
-   * Empreinte des mots utiles du resume (`fingerprintSummary`).
-   *
-   * CLEF D'INDEX, PAS PREUVE DE DOUBLON : elle sert a apparier une ligne
-   * 'incertain' avec le post que l'API a peut-etre cree. Trente-deux bits ne
-   * prouvent pas une egalite ; l'anti-duplication reste le cosinus.
-   */
-  summary_fingerprint: string
-  language_code: string
-  /**
-   * `text` NU en base : la migration 019 n'y pose aucun CHECK, pour ne pas figer
-   * une liste que Google peut faire evoluer. La liste autorisee est une decision
-   * de `lib/publishing/gbp/format.ts`, verifiee AVANT l'ecriture.
-   */
-  cta_action_type: string | null
-  cta_url: string | null
-  status: GbpPostStatus
-  refusal_kind: GbpPostRefusalKind | null
-  error_message: string | null
-  /**
-   * `accounts/{a}/locations/{l}/localPosts/{id}` — L'ANCRE D'IDEMPOTENCE, portee
-   * par l'index unique partiel `gbp_posts_remote_name_key (site_id, remote_name)`.
-   * Sans elle, un delai depasse suivi d'une reprise cree un SECOND post sur la
-   * fiche du client, visible par ses prospects.
-   */
-  remote_name: string | null
-  remote_search_url: string | null
-  /** `LocalPost.state` tel que Google le rend : LIVE, PROCESSING, REJECTED… */
-  remote_state: string | null
-  ai_model: string | null
-  published_at: string | null
-  created_at: string
-  updated_at: string
-}
-
-/**
- * Ce qu'il faut fournir pour ouvrir une ligne.
- *
- * `source`, `language_code` et `status` restent optionnels : la base leur donne
- * un defaut ('engine', 'fr', 'pending'), et les omettre laisse ce defaut decider
- * plutot que de le recopier a chaque site d'ecriture.
- */
-export type CreateGbpPostPayload =
-  Omit<GbpPost, 'id' | 'created_at' | 'updated_at' | 'source' | 'language_code' | 'status'>
-  & Partial<Pick<GbpPost, 'source' | 'language_code' | 'status'>>
 
 export interface Article {
   id: string

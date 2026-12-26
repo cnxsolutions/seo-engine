@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// The Google profiles and Google Maps, through the server's Chrome (F1, F2)
+// The Google profiles, their posts and Google Maps, through the server's Chrome (F1 to F3)
 // SEO Engine - No Google API: the `indexer` container opens the owner's screens.
 // ─────────────────────────────────────────────────────────────────────────────
 //
@@ -9,6 +9,7 @@
 
 import { z } from 'zod'
 import { PROFILE_OUTCOMES, type ListedProfile, type ProfileOutcome, type ProfileReading } from '@/src/core/domain/gbp/profile'
+import type { OnlinePost } from '@/src/core/domain/gbp/posting'
 import { MAPS_OUTCOMES, type MapsOutcome, type Point, type Position } from '@/src/core/domain/gbp/ranking'
 
 /** A reading takes 20 to 40 s, and waits a minute at most for Chrome to be free. */
@@ -142,5 +143,35 @@ export function mapsBrowserFromEnv(env: Env = process.env, fetchImpl: typeof fet
   return ask && {
     point: async (place) => ({ point: null, ...(await ask('/map-point', { place }, POINT)) }),
     positions: async (keywords, point, feature) => ({ positions: [], ...(await ask('/map-positions', { keywords, point, feature }, POSITIONS)) }),
+  }
+}
+
+// ─── The posts of a profile (F3) ─────────────────────────────────────────────
+
+export interface PostsAnswer {
+  outcome: BrowserOutcome
+  detail: string | null
+  posts: OnlinePost[]
+}
+
+export interface PostBrowser {
+  posts(listing: string): Promise<PostsAnswer>
+  /** `clicked`: it may be online, whatever the outcome says (R5). */
+  publish(listing: string, draft: { text: string; link: string }): Promise<PostsAnswer & { clicked: boolean }>
+}
+
+const ONLINE_POSTS = z.array(z.object({ id: digits, text: z.string().min(1).max(5_000), state: z.enum(['online', 'pending', 'refused']) })).max(200)
+const POSTS = answerOf({ posts: ONLINE_POSTS })
+const PUBLISHED = answerOf({ posts: ONLINE_POSTS, clicked: z.boolean() })
+
+export function postBrowserFromEnv(env: Env = process.env, fetchImpl: typeof fetch = fetch): PostBrowser | null {
+  const ask = indexerFromEnv(env, fetchImpl)
+  return ask && {
+    posts: async (listing) => ({ posts: [], ...(await ask('/posts', { listing }, POSTS)) }),
+    publish: async (listing, draft) => {
+      const answer = await ask('/post-publish', { listing, ...draft }, PUBLISHED)
+      // No answer is not « nothing happened »: only a Chrome that was taken never opened the form.
+      return { posts: [], clicked: answer.outcome !== 'busy', ...answer }
+    },
   }
 }

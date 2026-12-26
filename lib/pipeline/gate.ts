@@ -209,12 +209,9 @@ export const DUPLICATE_ENFORCEMENT: DuplicateGateMode = 'block'
 
 // ─── Findings ───────────────────────────────────────────────────────────────
 
-// 'gbp' is declared for lib/publishing/gbp/gate.ts, whose findings need a source
-// of their own: reusing 'seo' or 'quality' would file a Google Business Profile
-// defect under a page validator and make both unreadable in a log. 'geo' files
-// the answer-engine rules of seo-audit.ts apart from the search-engine ones.
+// 'geo' files the answer-engine rules of seo-audit.ts apart from the search-engine ones.
 export type FindingSource =
-  | 'length' | 'structure' | 'links' | 'quality' | 'seo' | 'geo' | 'duplicate' | 'generator' | 'gbp'
+  | 'length' | 'structure' | 'links' | 'quality' | 'seo' | 'geo' | 'duplicate' | 'generator'
 
 export interface GateFinding {
   code: string

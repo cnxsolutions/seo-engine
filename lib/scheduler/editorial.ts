@@ -273,8 +273,8 @@ export type RetrySlotOutcome = 'retried' | 'not_found' | 'not_failed' | 'not_a_p
  * oldest first, whatever its date (listDueEditorialSlots).
  *
  * Refused for a slot whose page is online — running it again would publish a
- * second article on the same subject — and for a listing post, whose run
- * follows its own path (lib/gbp/posts/run.ts). The write is a compare-and-swap
+ * second article on the same subject — and for a slot that is not a page's.
+ * The write is a compare-and-swap
  * on `failed`, like every move of `status`: a slot already picked back up by
  * someone else is left alone.
  */
