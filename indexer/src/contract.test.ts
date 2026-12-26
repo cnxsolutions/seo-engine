@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { INDEX_REQUEST_OUTCOMES } from '@/src/core/domain/indexing/request'
+import { MAX_POST_LENGTH as ENGINE_POST_LENGTH, type OnlinePost as EnginePost } from '@/src/core/domain/gbp/posting'
 import { PROFILE_OUTCOMES as ENGINE_PROFILE_OUTCOMES } from '@/src/core/domain/gbp/profile'
 import {
   MAPS_OUTCOMES as ENGINE_MAPS_OUTCOMES, MAX_KEYWORD_LENGTH as ENGINE_KEYWORD_LENGTH, MAX_KEYWORDS_PER_CALL as ENGINE_KEYWORDS_PER_CALL,
@@ -15,6 +16,7 @@ import {
 import { MAX_PLANNER_SEED_LENGTH, MAX_PLANNER_SEEDS, PLANNER_OUTCOMES as ENGINE_PLANNER_OUTCOMES } from '@/src/core/domain/keywords/planner'
 import { MAPS_OUTCOMES, MAX_KEYWORD_LENGTH, MAX_KEYWORDS_PER_CALL } from './maps-screen.ts'
 import { MAX_SEED_LENGTH, MAX_SEEDS, PLANNER_OUTCOMES } from './planner-screen.ts'
+import { MAX_POST_LENGTH, type OnlinePost } from './post-screen.ts'
 import { PROFILE_OUTCOMES } from './profile-screen.ts'
 import { OUTCOMES } from './screen.ts'
 
@@ -42,6 +44,12 @@ describe('contrat moteur / indexer', () => {
     expect([...MAPS_OUTCOMES].sort()).toEqual([...ENGINE_MAPS_OUTCOMES].sort())
     expect(MAX_KEYWORDS_PER_CALL).toBe(ENGINE_KEYWORDS_PER_CALL)
     expect(MAX_KEYWORD_LENGTH).toBe(ENGINE_KEYWORD_LENGTH)
+  })
+
+  it('les memes posts, et la meme longueur au plus', () => {
+    expect(MAX_POST_LENGTH).toBe(ENGINE_POST_LENGTH)
+    const states: Record<OnlinePost['state'], EnginePost['state']> = { online: 'online', pending: 'pending', refused: 'refused' }
+    expect(Object.keys(states)).toHaveLength(3)
   })
 
   it('la meme version de playwright-core, epinglee, pour les types et pour l image', () => {

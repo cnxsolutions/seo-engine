@@ -43,6 +43,22 @@ export async function readValidatedOffer(campaignId: string): Promise<OfferProfi
   return profile?.validatedAt ? profile.fields : null
 }
 
+/** Un site a une fiche par campagne ; au-delà, il n'en reste que d'anciennes. */
+const MAX_SITE_OFFERS = 50
+
+/** Toutes les fiches validées d'un site, une par campagne : ce que l'entreprise vend, quelle que soit la campagne. */
+export async function listValidatedOffers(siteId: string): Promise<OfferProfileFields[]> {
+  const { data, error } = await createServiceClient()
+    .from('offer_profiles')
+    .select(`${OFFER_COLUMNS}, campaign:campaigns!inner(site_id)`)
+    .eq('campaign.site_id', siteId)
+    .not('validated_at', 'is', null)
+    .order('validated_at', { ascending: false })
+    .limit(MAX_SITE_OFFERS)
+  if (error) fail('fiches du site', error.message)
+  return (data ?? []).map((row) => fromOfferRow(row as unknown as OfferProfileRow).fields)
+}
+
 /**
  * La fiche que la génération a le droit de lire : validée, sinon rien.
  *

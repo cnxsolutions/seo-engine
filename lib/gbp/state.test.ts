@@ -7,7 +7,7 @@ const NOW = new Date('2026-12-26T08:00:00Z')
 
 const profile = (overrides: Partial<Profile> = {}): Profile => ({
   id: 'p1', site_id: null, listing: '1234567890', business_name: 'Plomberie Martin', address_line: '3 rue Haute, Troyes', verified: true, listed_at: '',
-  last_synced_at: '2026-12-22T08:00:00Z', read_tried_at: '2026-12-22T08:00:00Z', read_outcome: 'ok', read_detail: null, ...overrides,
+  last_synced_at: '2026-12-22T08:00:00Z', read_tried_at: '2026-12-22T08:00:00Z', read_outcome: 'ok', read_detail: null, posting: 'off', posting_every_days: 7, ...overrides,
 })
 const measure = (overrides: Partial<Measure> = {}): Measure => ({
   measured_on: '2026-12-22', rating: 4.5, review_count: 86, period_from: '2026-07-01', period_to: '2026-11-30', views: 7335, views_change: null,

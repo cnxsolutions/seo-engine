@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// The indexer's HTTP face — six actions, on the Docker network only
+// The indexer's HTTP face — eight actions, on the Docker network only
 // SEO Engine indexer
 //   POST /request-indexing { link }    → { outcome, detail }              (L10)
 //   POST /keyword-ideas    { seeds }   → { outcome, detail, mode, ideas } (M3)
@@ -7,6 +7,8 @@
 //   POST /profile-reading  { listing } → { outcome, detail, reading }     (F1)
 //   POST /map-point        { place }   → { outcome, detail, point }       (F2)
 //   POST /map-positions    { keywords, point, feature } → { outcome, detail, positions } (F2)
+//   POST /posts            { listing } → { outcome, detail, posts }       (F3)
+//   POST /post-publish     { listing, text, link } → { outcome, detail, clicked, posts } (F3)
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // The engine (lib/indexing/requester.ts, lib/keywords/planner-client.ts,
@@ -19,17 +21,20 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { bearerMatches, isUsableToken } from './auth.ts'
+import { listPosts, publishPost } from './business-posts.ts'
 import { listProfiles, readProfile } from './business-profile.ts'
 import { findKeywordIdeas } from './keyword-planner.ts'
 import { findPoint, readPositions } from './maps.ts'
 import { isKeywordList, isPlace, isPoint } from './maps-screen.ts'
 import { isSeedList } from './planner-screen.ts'
+import { isPostDraft } from './post-screen.ts'
 import { isListing } from './profile-screen.ts'
 import { isInspectionLink } from './screen.ts'
 import { requestIndexing } from './search-console.ts'
 
 const PORT = 8080
-const MAX_BODY_BYTES = 4_096
+/** A post of 1 500 characters, emojis and accents included. */
+const MAX_BODY_BYTES = 16_384
 const PATIENCE_MS = 60_000
 const TOKEN = (process.env.INDEXER_TOKEN ?? '').trim()
 const DRIVER = { profileDir: '/profile', screensDir: '/screens' }
@@ -48,7 +53,7 @@ const server = createServer((req, res) => {
   })
 })
 
-const ACTIONS = new Set(['/request-indexing', '/keyword-ideas', '/profiles', '/profile-reading', '/map-point', '/map-positions'])
+const ACTIONS = new Set(['/request-indexing', '/keyword-ideas', '/profiles', '/profile-reading', '/map-point', '/map-positions', '/posts', '/post-publish'])
 
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, configured: isUsableToken(TOKEN), busy })
@@ -68,6 +73,18 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const listing = body?.listing
     if (!isListing(listing)) return send(res, 400, { error: 'numéro de fiche attendu' })
     return exclusive(res, 'lecture de fiche', () => readProfile(listing, DRIVER))
+  }
+
+  if (req.url === '/posts') {
+    const listing = body?.listing
+    if (!isListing(listing)) return send(res, 400, { error: 'numéro de fiche attendu' })
+    return exclusive(res, 'posts', () => listPosts(listing, DRIVER))
+  }
+  if (req.url === '/post-publish') {
+    const { listing, text, link } = body ?? {}
+    const draft = { text, link }
+    if (!isListing(listing) || !isPostDraft(draft)) return send(res, 400, { error: 'numéro de fiche, texte et lien attendus' })
+    return exclusive(res, 'envoi d’un post', () => publishPost(listing, draft, DRIVER))
   }
 
   if (req.url === '/map-point') {

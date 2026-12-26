@@ -7,58 +7,26 @@
 // screen has its own address, which spares the panel Google opens over a search
 // page. A screen that is not the one expected stops the reading whole: half a
 // reading would show a profile that lost its reviews.
-//
-// The text of the page is looked at for a captcha only when the expected screen
-// is missing: a review may well speak of one.
 
 import type { Locator, Page } from 'playwright-core'
-import { keepScreenshot, openChrome, visibleText, type DriverOptions } from './chrome.ts'
+import { onPage, open, pause, POLL_MS, Stopped, until } from './business-page.ts'
+import { visibleText, type DriverOptions } from './chrome.ts'
 import { collectReviews, collectRows } from './profile-dom.ts'
 import {
-  ENGAGEMENT_TAB, LISTINGS_HOME, NEXT_PAGE, NO_ACCESS, NOT_VERIFIED, SEARCHES_TAB,
+  ENGAGEMENT_TAB, LISTINGS_HOME, NEXT_PAGE, NOT_VERIFIED, SEARCHES_TAB,
   performanceScreen, readEngagement, readHeadFigure, readListRow, readOverview, readReview, readSearches, readStars, readNumber, reviewsScreen,
-  type ListAnswer, type ListedProfile, type ProfileOutcome, type ProfileReading, type ReadingAnswer, type ReadNumber,
+  type ListAnswer, type ListedProfile, type ProfileReading, type ReadingAnswer, type ReadNumber,
 } from './profile-screen.ts'
-import { excerpt, isChallenge, isSignInPage } from './screen.ts'
 
-const NAVIGATION_TIMEOUT_MS = 45_000
-const SCREEN_WAIT_MS = 30_000
 const TAB_WAIT_MS = 12_000
-const POLL_MS = 500
 /** Ten profiles a page: two hundred is more than an account ever holds here. */
 const MAX_LIST_PAGES = 20
-
-/** Google showed something else than the screen asked for. */
-class Stopped extends Error {
-  readonly outcome: ProfileOutcome
-  constructor(outcome: ProfileOutcome, detail: string) {
-    super(detail)
-    this.outcome = outcome
-  }
-}
 
 export const listProfiles = (options: DriverOptions): Promise<ListAnswer> =>
   onPage<ListAnswer>(options, 'fiches', async (page) => ({ outcome: 'ok', detail: null, profiles: await readList(page) }), (outcome, detail) => ({ outcome, detail, profiles: [] }))
 
 export const readProfile = (listing: string, options: DriverOptions): Promise<ReadingAnswer> =>
   onPage<ReadingAnswer>(options, 'fiche', async (page) => ({ outcome: 'ok', detail: null, reading: await readOne(page, listing) }), (outcome, detail) => ({ outcome, detail, reading: null }))
-
-async function onPage<T>(options: DriverOptions, label: string, run: (page: Page) => Promise<T>, stopped: (outcome: ProfileOutcome, detail: string) => T): Promise<T> {
-  const context = await openChrome(options.profileDir)
-  try {
-    const page = context.pages()[0] ?? (await context.newPage())
-    try {
-      return await run(page)
-    } catch (error) {
-      const outcome = error instanceof Stopped ? error.outcome : 'failed'
-      await keepScreenshot(page, options.screensDir, `${label}-${outcome}`)
-      const message = error instanceof Error ? error.message.split('\n')[0] : String(error)
-      return stopped(outcome, error instanceof Stopped ? message : `Navigateur : ${message}`)
-    }
-  } finally {
-    await context.close().catch(() => undefined)
-  }
-}
 
 // ─── The list ────────────────────────────────────────────────────────────────
 
@@ -147,27 +115,3 @@ async function settled<T>(page: Page, read: (text: string) => T, ready: (value: 
     before = now
   }
 }
-
-// ─── Moving about ────────────────────────────────────────────────────────────
-
-async function open(page: Page, address: string): Promise<void> {
-  await page.goto(address, { waitUntil: 'domcontentloaded', timeout: NAVIGATION_TIMEOUT_MS })
-}
-
-/** Waits for what the screen should hold, stopping at the first sign-in page, challenge or refusal. */
-async function until<T>(page: Page, what: string, look: () => Promise<T | null>): Promise<T> {
-  const deadline = Date.now() + SCREEN_WAIT_MS
-  for (;;) {
-    if (isSignInPage(page.url())) throw new Stopped('login_required', 'Google demande de se reconnecter.')
-    const found = await look()
-    if (found !== null) return found
-    const text = await visibleText(page)
-    if (isChallenge(text)) throw new Stopped('challenge', excerpt(text))
-    if (NO_ACCESS.test(text)) throw new Stopped('no_access', 'Le compte Google n’a plus accès à cette fiche.')
-    if (Date.now() > deadline) throw new Stopped('failed', `${what} : écran inattendu. ${excerpt(text)}`)
-    await page.waitForTimeout(POLL_MS)
-  }
-}
-
-/** A person reads before clicking. */
-const pause = (page: Page) => page.waitForTimeout(700 + Math.random() * 1_100)

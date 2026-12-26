@@ -12,7 +12,7 @@ const READING: ProfileReading = {
 }
 const profile = (id: string, overrides: Partial<Profile> = {}): Profile => ({
   id, site_id: `site-${id}`, listing: `listing-${id}`, business_name: 'Plomberie Martin', address_line: null, verified: true, listed_at: '',
-  last_synced_at: null, read_tried_at: null, read_outcome: null, read_detail: null, ...overrides,
+  last_synced_at: null, read_tried_at: null, read_outcome: null, read_detail: null, posting: 'off', posting_every_days: 7, ...overrides,
 })
 
 function setUp({ linked = [], blocked = false, off = false }: { linked?: Profile[]; blocked?: boolean; off?: boolean } = {}) {

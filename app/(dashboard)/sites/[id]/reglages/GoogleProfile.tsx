@@ -11,6 +11,7 @@ import { latestMeasure, listProfiles, type Measure, type Profile } from '@/lib/g
 import { profileLine, suggestedProfile } from '@/lib/gbp/state'
 import { resultsHref } from '@/lib/results/state'
 import { CheckButton } from './CheckButton'
+import { PostingForm } from './PostingForm'
 import { ProfilePicker, type ProfileChoice } from './ProfilePicker'
 import { SettingsRow } from './SettingsRow'
 
@@ -63,6 +64,9 @@ export async function GoogleProfile({ site }: { site: { id: string; name: string
       >
         {line.text}
       </SettingsRow>
+      <div className="settings-fold">
+        <PostingForm key={`${linked.posting} ${linked.posting_every_days}`} siteId={site.id} posting={linked.posting} everyDays={linked.posting_every_days} />
+      </div>
       <details className="settings-fold">
         <summary>Changer de fiche</summary>
         <ProfilePicker siteId={site.id} choices={choices} current={linked.id} suggested={null} />

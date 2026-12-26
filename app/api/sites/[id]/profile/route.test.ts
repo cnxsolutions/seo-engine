@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/gbp/profile-store', () => ({ linkProfile: vi.fn(), profileOfSite: vi.fn() }))
 vi.mock('@/lib/gbp/profiles', () => ({ readProfile: vi.fn() }))
+vi.mock('@/lib/gbp/post-store', () => ({ savePosting: vi.fn() }))
 
 const { linkProfile, profileOfSite } = await import('@/lib/gbp/profile-store')
 const { readProfile } = await import('@/lib/gbp/profiles')
-const { POST, PUT } = await import('./route')
+const { savePosting } = await import('@/lib/gbp/post-store')
+const { PATCH, POST, PUT } = await import('./route')
 
 const SITE = '11111111-1111-4111-8111-111111111111'
 const PROFILE = '22222222-2222-4222-8222-222222222222'
@@ -68,5 +70,23 @@ describe('POST: reading it now', () => {
     const broken = await read()
     expect(broken.status).toBe(500)
     expect(await broken.text()).not.toContain('gbp_measures')
+  })
+})
+
+describe('PATCH: the rhythm of its posts', () => {
+  const set = (body: unknown, id = SITE) => PATCH(new Request('http://localhost/x', { method: 'PATCH', body: JSON.stringify(body) }), params(id))
+
+  it('keeps who writes them, and how often', async () => {
+    vi.mocked(profileOfSite).mockResolvedValue({ id: PROFILE } as never)
+    expect((await set({ posting: 'review', everyDays: 7 })).status).toBe(200)
+    expect(savePosting).toHaveBeenCalledWith(PROFILE, 'review', 7)
+  })
+
+  it('refuses a rhythm the base would refuse, and a site without a profile', async () => {
+    for (const body of [{ posting: 'auto', everyDays: 2 }, { posting: 'auto', everyDays: 31 }, { posting: 'always', everyDays: 7 }, { posting: 'auto' }]) expect((await set(body)).status).toBe(400)
+    vi.mocked(profileOfSite).mockResolvedValue(null)
+    expect((await set({ posting: 'off', everyDays: 7 })).status).toBe(404)
+    expect((await set({ posting: 'off', everyDays: 7 }, 's1')).status).toBe(404)
+    expect(savePosting).not.toHaveBeenCalled()
   })
 })

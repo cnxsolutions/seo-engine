@@ -10,16 +10,9 @@ import { generateSeoPage, type GeneratedSeoPage, type PageTypeGenerateOptions } 
 import { reviseMissingSections } from '@/lib/ai/section-revision'
 import { createGeneration, getPlanItemBrief, listPendingPublishGenerations, updateCampaign, updateGeneration } from '@/lib/db'
 import { loadSiteInventory, nearestExistingEntries } from '@/lib/existing/inventory'
-import { runGbpPostNow } from '@/lib/gbp/posts/run'
 import { measureDueProfiles } from '@/lib/gbp/positions'
+import { runPosting } from '@/lib/gbp/posting'
 import { readDueProfiles } from '@/lib/gbp/profiles'
-import {
-  decideGbpSlotOutcome,
-  gbpPostsBySlot,
-  gbpWeeklyCapReached,
-  planDueGbpPostSlots,
-  type GbpSlotPatch,
-} from '@/lib/gbp/posts/schedule'
 import { probeSlugFree } from '@/lib/existing/probe'
 import { NO_WAIT, promoteToProduction } from '@/lib/publishers/promote'
 import { MAX_PROMPT_NEIGHBOURS } from '@/lib/existing/prompt-block'
@@ -33,6 +26,7 @@ import { requestIndexingForAllSites } from '@/lib/indexing/request'
 import { indexerFromEnv } from '@/lib/indexing/requester'
 import { buildReadyResearches, refreshOldestResearch } from '@/lib/keywords/campaign-research'
 import { processKeywordResearchQueue } from '@/lib/keywords/research-queue'
+import { POSTING_PASSES } from '@/src/core/domain/gbp/posting'
 import { PLANNER_PASSES } from '@/src/core/domain/keywords/queue'
 import {
   countHtmlWords,
@@ -381,23 +375,23 @@ export function initScheduler(): void {
     })
   })
 
+  // Leurs posts, aux heures de POSTING_PASSES (F3)
+  //
+  // Lever les doutes, ecrire ceux qui sont dus, envoyer ceux qui ont un accord :
+  // rien pour une fiche dont le rythme n'est pas regle (lib/gbp/posting.ts).
+  // Chrome est libre a ces heures : ni passage, ni demande d'indexation.
+  for (const pass of POSTING_PASSES) {
+    cron.schedule(`${pass % 60} ${Math.floor(pass / 60)} * * *`, async () => {
+      await runWithConcurrencyControl('posts', async () => {
+        await runPosting()
+      })
+    })
+  }
+
   // Google Business Profile sync - every 6 hours
   cron.schedule('0 */6 * * *', async () => {
     await runWithConcurrencyControl('gbp', async () => {
       await syncAllGbp()
-    })
-  })
-
-  // Google Business Profile post slots - daily at 3:30 AM
-  //
-  // UNE FOIS PAR JOUR, ET NON A CHAQUE TICK. L'horizon de planification se
-  // compte en semaines : reposer la question tous les quarts d'heure couterait
-  // quatre requetes par campagne consentante, quatre-vingt-seize fois par jour,
-  // pour repondre « rien de neuf » a chaque fois. La planification est
-  // idempotente, donc un jour saute se rattrape tout seul au suivant.
-  cron.schedule('30 3 * * *', async () => {
-    await runWithConcurrencyControl('gbpPlan', async () => {
-      await planGbpPostSlotsForAll()
     })
   })
 
@@ -702,16 +696,6 @@ async function reapStaleSlots(): Promise<void> {
     stale.map(slot => slot.generation_id).filter((id): id is string => Boolean(id))
   ).catch(() => new Map<string, string>())
 
-  // Le meme raisonnement, pour l'autre genre d'artefact. Un creneau de post
-  // abandonne dont le run a DEJA ouvert sa ligne ne doit pas etre rejoue : cote
-  // page un rejeu coutait un second article, ici il coute un second post sur la
-  // fiche d'un client, devant ses prospects, et rien dans ce produit ne sait le
-  // retirer. La ligne est reliee par `gbp_posts.calendar_slot_id`, ecrit AVANT
-  // la publication — le pointeur inverse, lui, n'est pose qu'a la fin, donc
-  // jamais sur un run qui n'est pas revenu.
-  const gbpSlotIds = stale.filter(slot => slot.artifact_kind === 'gbp_post').map(slot => slot.id)
-  const gbpProducts = await gbpPostsBySlot(gbpSlotIds)
-
   for (const slot of stale) {
     const outcome = slot.generation_id ? outcomes.get(slot.generation_id) : undefined
     const context = {
@@ -721,24 +705,6 @@ async function reapStaleSlots(): Promise<void> {
       generationId: slot.generation_id,
       attempts: slot.attempt_count ?? 0,
       lastTouchedAt: slot.updated_at,
-    }
-
-    // Un creneau de post qui a laisse une ligne derriere lui : on l'adopte, on
-    // ne le rejoue pas. 'published' est le seul succes ; tout le reste devient
-    // 'generated', c'est-a-dire « quelque chose existe, ce n'est pas en ligne,
-    // un humain doit regarder » — et surtout pas 'planned', qui relancerait une
-    // redaction et une ecriture distante.
-    const product = gbpProducts.get(slot.id)
-    if (product) {
-      await updateEditorialSlot(slot.id, {
-        status: product.status === 'published' ? 'published' : 'generated',
-        gbp_post_id: product.id,
-        ...(product.status === 'published'
-          ? {}
-          : { error_message: `Run interrompu — le post existe en '${product.status}', reprise manuelle depuis l’écran.` }),
-      }).catch(() => null)
-      log('WARN', 'reaper', `Slot ${slot.id} recovered from a gbp post in '${product.status}'`, context)
-      continue
     }
 
     // The abandoned run did produce something: adopt its result instead of
@@ -1006,26 +972,9 @@ async function processEditorialSlot(slot: EditorialSlot, config: JobConfig): Pro
     return
   }
 
-  // ─── L'AIGUILLAGE ────────────────────────────────────────────────────────
-  //
-  // APRES la reclamation, jamais avant : c'est le compare-and-swap ci-dessus qui
-  // garantit qu'un seul tick traite ce creneau, et un post de fiche a exactement
-  // le meme besoin qu'une page. Un second calendrier, ou un aiguillage pose plus
-  // haut, redonnerait deux ecrivains au meme creneau.
-  //
-  // La branche s'arrete ici : ni `claimEditorialSlot`, ni `attempt_count`, ni
-  // `failEditorialSlot` ne changent de comportement pour une page.
-  if (slot.artifact_kind === 'gbp_post') {
-    await processGbpPostSlot(slot, campaign, attempt, config)
-    return
-  }
-
-  // `target_keyword` est nullable depuis la migration 019 : un creneau
-  // 'gbp_post' n'en porte aucun. Ce chemin ne traite QUE des pages — la
-  // reclamation d'un creneau de post passe par lib/gbp/posts/run.ts — donc la
-  // nullabilite se traduit ici en absence plutot qu'en `null`. Le
-  // `page_type` du creneau n'est plus lu (M2, TYP-1) : un ancien creneau
-  // « comparatif » s'ecrit comme une page.
+  // `target_keyword` est nullable en base (019) : son absence se traduit ici en
+  // texte vide. Le `page_type` du creneau n'est plus lu (M2, TYP-1) : un ancien
+  // creneau « comparatif » s'ecrit comme une page.
   const target = { targetKeyword: slot.target_keyword ?? '', targetCity: slot.target_city }
 
   const planBrief = await getPlanItemBrief(campaign.id, slot.plan_item_id, campaign.current_cycle_id).catch(() => null)
@@ -1197,223 +1146,6 @@ async function processEditorialSlot(slot: EditorialSlot, config: JobConfig): Pro
       duration_ms: Date.now() - startTime,
     })
   }
-}
-
-// ─── GBP Post Planning ───────────────────────────────────────────────────────
-
-/**
- * Poser les prochains creneaux de post des campagnes qui ont dit oui.
- *
- * Ce job ne connait NI l'opt-in, NI la cadence, NI le plafond hebdomadaire, NI
- * les cooldowns : `planDueGbpPostSlots` les applique, parce que ce sont des
- * colonnes et des regles de la migration 019 et que la connaissance de 019
- * s'arrete a lib/gbp/posts. Ce qui n'a pas ete planifie est dit a voix haute —
- * un plafond silencieux se lit exactement comme « il n'y avait rien a faire ».
- */
-async function planGbpPostSlotsForAll(): Promise<void> {
-  const report = await planDueGbpPostSlots().catch(error => {
-    log('ERROR', 'gbp_plan', 'Planification des posts de fiche impossible', undefined,
-      error instanceof Error ? error : new Error(String(error)))
-    return null
-  })
-  if (!report) return
-
-  log('INFO', 'gbp_plan', `${report.created} créneau(x) de post planifié(s)`)
-
-  for (const reason of report.skipped) {
-    log('INFO', 'gbp_plan', `Non planifié — ${reason}`)
-  }
-}
-
-// ─── GBP Post Slots ──────────────────────────────────────────────────────────
-//
-// LA BRANCHE 'gbp_post' DE processEditorialSlot, ET RIEN D'AUTRE.
-//
-// Elle partage tout ce qui protege un creneau — la reclamation atomique, le
-// budget de tentatives, le compte a rebours du reaper — et ne partage aucune
-// regle metier : la sequence complete (doute leve, page a annoncer, angle,
-// contexte, redaction, gate, connecteur, trace) vit dans lib/gbp/posts/run.ts,
-// et ce qu'un resultat fait au creneau vit dans lib/gbp/posts/schedule.ts.
-// Redecider ici la moindre de ces regles en donnerait une seconde version, et
-// deux versions de « ai-je deja ecrit sur cette fiche ? » se paient en doublon
-// public.
-//
-// AUCUNE PROMESSE D'AUDIENCE : `localPosts.reportInsights` est supprime depuis
-// fevrier 2023, aucune metrique par post n'existe, et rien ici n'en fabrique.
-
-/**
- * Produire le post d'un creneau, une fois, ce tick.
- *
- * Le creneau est DEJA reclame quand cette fonction demarre : elle ne reclame
- * rien, ne compte aucune tentative, et se contente de traduire un rapport en
- * etat de creneau.
- */
-async function processGbpPostSlot(
-  slot: EditorialSlot,
-  campaign: Campaign,
-  attempt: number,
-  config: JobConfig,
-): Promise<void> {
-  const startTime = Date.now()
-  const context = { campaignId: campaign.id, slotId: slot.id, attempt }
-
-  // LE PLAFOND HEBDOMADAIRE, AVANT TOUT TRAVAIL ET AVANT TOUT RESEAU.
-  //
-  // Verifie ici et pas seulement a la planification : entre le jour ou le
-  // creneau a ete pose et celui-ci, un operateur a pu composer des posts a la
-  // main depuis l'ecran. Sans cette relecture la semaine deborderait sans que
-  // personne n'ait desobei — et le quota reellement accorde par Google est
-  // inconnu depuis ce produit (docs/gbp-acces-api.md).
-  const capReason = campaign.site_id
-    ? await gbpWeeklyCapReached(campaign.site_id).catch(error => {
-      // Ne jamais arreter le moteur parce qu'une source manque : un plafond
-      // illisible laisse passer, et `runGbpPostNow` reste la barriere qui
-      // compte.
-      log('WARN', 'gbp_post_slot', `Plafond hebdomadaire illisible pour le slot ${slot.id}`, context,
-        error instanceof Error ? error : new Error(String(error)))
-      return null
-    })
-    : null
-
-  if (capReason) {
-    await postponeGbpSlot(slot, capReason, context)
-    await logJobExecution({
-      job_type: 'gbp_post_slot',
-      job_id: slot.id,
-      campaign_id: campaign.id,
-      status: 'skipped',
-      error_message: capReason,
-      duration_ms: Date.now() - startTime,
-    })
-    return
-  }
-
-  try {
-    const report = await withTimeout(
-      runGbpPostNow({ campaignId: campaign.id, calendarSlotId: slot.id }),
-      config.timeoutMs,
-      'gbp_post_slot',
-    )
-
-    for (const problem of report.problems) {
-      log('WARN', 'gbp_post_slot', `Slot ${slot.id} : ${problem}`, context)
-    }
-
-    const patch = decideGbpSlotOutcome(slot, report)
-    await applyGbpSlotPatch(slot.id, patch, context)
-
-    if (!report.postId) {
-      // UN REPORT N'EST PAS UN ECHEC : rien n'a ete produit, rien n'a ete paye,
-      // aucun modele n'a ete appele. Le creneau garde sa tentative — sans quoi
-      // trois reports d'affilee tueraient un creneau auquel il n'est rien arrive
-      // — et repart au lendemain avec son motif visible dans le calendrier.
-      log('WARN', 'gbp_post_slot', `Slot ${slot.id} reporté — aucune tentative consommée`, {
-        ...context,
-        reason: patch.error_message,
-        replannedFor: patch.scheduled_date,
-      })
-    } else if (report.published) {
-      log('INFO', 'gbp_post_slot', `Slot ${slot.id} publié sur la fiche`, {
-        ...context,
-        gbpPostId: report.postId,
-        duration: Date.now() - startTime,
-      })
-    } else {
-      // Terminal, et volontairement : le chemin de composition insere toujours
-      // une ligne NEUVE, donc rejouer paierait une seconde redaction et
-      // risquerait un second post sur la fiche. La reprise d'une ligne
-      // existante est une decision humaine, depuis l'ecran.
-      log('ERROR', 'gbp_post_slot', `Slot ${slot.id} : post écrit mais pas en ligne — décision humaine requise`, {
-        ...context,
-        gbpPostId: report.postId,
-        refusalKind: report.refusalKind,
-      })
-    }
-
-    await logJobExecution({
-      job_type: 'gbp_post_slot',
-      job_id: slot.id,
-      campaign_id: campaign.id,
-      status: jobStatusFor(patch),
-      error_message: patch.error_message,
-      duration_ms: Date.now() - startTime,
-    })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Erreur scheduler'
-    const timedOut = error instanceof JobTimeoutError
-
-    // Un delai depasse ne dit RIEN de ce que le run a fait — il peut etre en
-    // train d'ecrire sur la fiche. Le creneau reste en 'generating' pour le
-    // reaper, qui decidera quand le resultat sera connaissable plutot que de
-    // deviner maintenant.
-    if (timedOut) {
-      log('WARN', 'gbp_post_slot', `Slot ${slot.id} timed out — left to the reaper`, {
-        ...context,
-        staleAfterMinutes: STALE_GENERATING_MINUTES,
-      })
-    } else if (attempt >= config.maxAttempts) {
-      await failEditorialSlot(slot.id, message).catch(() => null)
-      log('ERROR', 'gbp_post_slot', `Slot ${slot.id} failed after ${attempt} attempt(s) — giving up`, context,
-        error instanceof Error ? error : new Error(message))
-    } else {
-      // Une panne, elle, consomme bien sa tentative : c'est ce qui distingue un
-      // report (rien n'a echoue) d'une base injoignable.
-      await releaseEditorialSlot(slot.id, message).catch(() => null)
-      log('WARN', 'gbp_post_slot', `Slot ${slot.id} failed (attempt ${attempt}/${config.maxAttempts}) — retried next tick`, context,
-        error instanceof Error ? error : new Error(message))
-    }
-
-    await logJobExecution({
-      job_type: 'gbp_post_slot',
-      job_id: slot.id,
-      campaign_id: campaign.id,
-      status: timedOut ? 'timeout' : 'failed',
-      error_message: message,
-      duration_ms: Date.now() - startTime,
-    })
-  }
-}
-
-/**
- * Rendre le creneau ET la tentative.
- *
- * `releaseEditorialSlot` ne saurait pas le faire : elle repose le statut et le
- * motif, jamais `attempt_count`. Le faire en deux ecritures ouvrirait une fenetre
- * pendant laquelle un autre tick reclame le creneau, et la seconde ecriture lui
- * volerait son compteur.
- */
-async function postponeGbpSlot(
-  slot: EditorialSlot,
-  reason: string,
-  context: Record<string, unknown>,
-): Promise<void> {
-  const patch = decideGbpSlotOutcome(slot, { published: false, reported: reason, problems: [] })
-  await applyGbpSlotPatch(slot.id, patch, context)
-  log('WARN', 'gbp_post_slot', `Slot ${slot.id} reporté — aucune tentative consommée`, {
-    ...context,
-    reason,
-    replannedFor: patch.scheduled_date,
-  })
-}
-
-async function applyGbpSlotPatch(
-  slotId: string,
-  patch: GbpSlotPatch,
-  context: Record<string, unknown>,
-): Promise<void> {
-  await updateEditorialSlot(slotId, patch).catch(error => {
-    // Jamais fatal — le post, lui, a deja vecu sa vie — mais jamais silencieux :
-    // un creneau qui reste en 'generating' sort de toutes les files jusqu'a ce
-    // que le reaper le ramasse.
-    log('ERROR', 'gbp_post_slot', `Slot ${slotId} : état non enregistré`, context,
-      error instanceof Error ? error : new Error(String(error)))
-  })
-}
-
-/** Le statut du journal d'execution, derive de ce qu'est devenu le creneau. */
-function jobStatusFor(patch: GbpSlotPatch): string {
-  if (patch.status === 'published') return 'published'
-  return patch.status === 'planned' ? 'skipped' : 'failed'
 }
 
 // ─── Publishing Job ─────────────────────────────────────────────────────────────
@@ -2671,8 +2403,8 @@ export async function triggerJob(jobName: string, options?: Record<string, unkno
     case 'gbp':
       await syncAllGbp()
       break
-    case 'gbpPlan':
-      await planGbpPostSlotsForAll()
+    case 'posts':
+      await runPosting()
       break
     case 'profiles':
       await readDueProfiles()

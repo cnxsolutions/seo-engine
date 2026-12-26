@@ -14,8 +14,8 @@ import {
 } from '@/lib/gbp/maps-state'
 import { resultsHref } from '@/lib/results/state'
 import { CheckButton } from '../reglages/CheckButton'
+import { StillRunning } from '../StillRunning'
 import { MapsKeywordsForm } from './MapsKeywordsForm'
-import { MeasureRunning } from './MeasureRunning'
 import { loadSiteMaps } from './profile-data'
 import '../../sites.css'
 
@@ -64,7 +64,7 @@ export async function MapsDetail({ siteId }: { siteId: string }) {
             <h3 id="maps-places" className="pages__title">{mapsTitle(followed)}</h3>
             <p className="pages__note">{measureNote(profile, followed, now)}</p>
           </div>
-          {measure.kind === 'running' ? <MeasureRunning minutes={Math.max(1, Math.ceil(followed.length * 0.4))} /> : <CheckButton address={`/api/sites/${siteId}/maps-positions`} label="Mesurer maintenant" busy="Lancement…" />}
+          {measure.kind === 'running' ? <StillRunning>Mesure en cours, environ {measureLength(followed.length)}.</StillRunning> : <CheckButton address={`/api/sites/${siteId}/maps-positions`} label="Mesurer maintenant" busy="Lancement…" />}
         </div>
         {measure.kind === 'idle' && measure.problem && <Notice inline tone="warning" title="Mesure incomplète" body={measure.problem} />}
         <ul className="panel page-rows">{followed.map((keyword) => <PlaceRow key={keyword.id} followed={keyword} now={now} />)}</ul>
@@ -76,6 +76,12 @@ export async function MapsDetail({ siteId }: { siteId: string }) {
       </details>
     </div>
   )
+}
+
+/** Twenty-five seconds a keyword, seen on the server. */
+function measureLength(keywords: number): string {
+  const minutes = Math.ceil(keywords * 0.4)
+  return minutes > 1 ? `${minutes} minutes` : 'une minute'
 }
 
 function PlaceRow({ followed: { keyword, service, track, history }, now }: { followed: FollowedKeyword; now: Date }) {

@@ -10,6 +10,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Client } from 'pg'
 import { followKeywords, keywordsOf, mapsProfileOfSite, measuresOf, saveArea, storeProposals, supabasePositionStore as places } from '@/lib/gbp/maps-store'
+import { changePost, savePosting, supabasePostStore as posts, type PostingProfile } from '@/lib/gbp/post-store'
 import { latestMeasure, linkProfile, listProfiles, profileOfSite, reviewsOf, supabaseProfileStore as store } from '@/lib/gbp/profile-store'
 import type { ListedProfile, ProfileReading, ReadReview } from '@/src/core/domain/gbp/profile'
 import { connect } from '../scripts/db-connect.mjs'
@@ -188,6 +189,65 @@ describe('ce que la base refuse', () => {
     await post('incertain')
     expect(await codeOf(post('publishing'))).toBe('23505')
     await post('generated')
+  })
+})
+
+describe('les posts de la fiche', () => {
+  // The profile of the site is `first`; what the base refuses left it two posts, cleared here.
+  const SENT = new Date('2026-12-29T08:30:00Z')
+  const linked = async (): Promise<PostingProfile> => {
+    const found = (await posts.linked()).find(({ id }) => id === first)
+    if (!found) throw new Error('fiche absente')
+    return found
+  }
+  const add = async (summary: string, approvedAt: string | null = null) => {
+    await posts.add(await linked(), { angle: 'service', summary: `${summary} ${STAMP}`, link: 'https://exemple.test/fuite', generationId: null, model: 'claude-sonnet', approvedAt })
+    const added = (await posts.postsOf(first)).find((post) => post.summary === `${summary} ${STAMP}`)
+    if (!added) throw new Error('post absent')
+    return added.id
+  }
+  const statusOf = async (id: string) => (await posts.postsOf(first)).find((post) => post.id === id)?.status
+
+  beforeAll(() => db.query('delete from public.gbp_posts where profile_id = $1', [first]))
+
+  it('le rythme se garde, et quitter l’automatique retire l’accord donne d’avance', async () => {
+    await savePosting(first, 'auto', 14)
+    expect(await linked()).toMatchObject({ posting: 'auto', posting_every_days: 14 })
+    const id = await add('Accord d’avance', SENT.toISOString())
+    await savePosting(first, 'review', 7)
+    expect((await posts.postsOf(first)).find((post) => post.id === id)?.approved_at).toBeNull()
+    expect(await changePost(site, id, { status: 'discarded' })).toBe(true)
+  })
+
+  it('un seul envoi a la fois : le second clic ne prend rien, un autre post non plus', async () => {
+    const [one, two] = [await add('Premier'), await add('Second')]
+    expect(await posts.claimSending(one, SENT)).toEqual({ summary: `Premier ${STAMP}`, cta_url: 'https://exemple.test/fuite' })
+    expect(await posts.claimSending(one, SENT)).toBeNull()
+    expect(await posts.claimSending(two, SENT)).toBeNull()
+    // On its way, it can neither be changed nor set aside.
+    expect(await changePost(site, one, { summary: 'autre texte' })).toBe(false)
+    expect(await changePost(site, one, { status: 'discarded' })).toBe(false)
+
+    await posts.settle(one, { status: 'incertain', remote_state: 'unknown' })
+    expect(await posts.claimSending(two, SENT)).toBeNull()
+    await posts.settle(one, { status: 'published', published_at: SENT.toISOString(), remote_name: `${STAMP}1`, remote_state: null })
+    expect(await posts.claimSending(two, SENT)).not.toBeNull()
+    await posts.settle(two, { status: 'failed', remote_state: 'refused', approved_at: null })
+    expect([await statusOf(one), await statusOf(two)]).toEqual(['published', 'failed'])
+  })
+
+  it('les posts ecrits a la main entrent une fois, jamais les notres', async () => {
+    const seen = [{ id: `${STAMP}1`, text: `Premier ${STAMP}`, state: 'online' as const }, { id: `${STAMP}2`, text: `Écrit à la main ${STAMP}`, state: 'online' as const }, { id: `${STAMP}3`, text: `En attente ${STAMP}`, state: 'pending' as const }]
+    await posts.mirror(await linked(), seen)
+    await posts.mirror(await linked(), seen)
+    expect((await posts.postsOf(first)).filter(({ source }) => source === 'remote').map(({ summary, status }) => [summary, status])).toEqual([[`Écrit à la main ${STAMP}`, 'published']])
+  })
+
+  it('un post ne se change que depuis son site', async () => {
+    const id = await add('Troisième')
+    expect(await changePost(other, id, { status: 'discarded' })).toBe(false)
+    expect(await changePost(site, id, { summary: 'Texte relu' })).toBe(true)
+    expect((await posts.postsOf(first)).find((post) => post.id === id)?.summary).toBe('Texte relu')
   })
 })
 

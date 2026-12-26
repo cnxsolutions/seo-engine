@@ -1,6 +1,6 @@
 import {
-  ArrowDown, ArrowUp, ArrowLeft, ArrowRight, CircleCheck, Inbox, Info,
-  LucideIcon, MapPin, Minus, OctagonAlert, PlugZap, SearchX, ShieldAlert, TriangleAlert, X,
+  ArrowDown, ArrowUp, ArrowLeft, CircleCheck, Inbox, Info,
+  LucideIcon, Minus, OctagonAlert, PlugZap, SearchX, ShieldAlert, TriangleAlert, X,
 } from 'lucide-react'
 import Link from 'next/link'
 import { formatDay, formatDayLong } from '@/lib/dates'
@@ -797,86 +797,6 @@ export function splitReasons(message: string | null): string[] {
     .split('|')
     .map((part) => part.trim())
     .filter(Boolean)
-}
-
-// ── GbpPostPreview ──────────────────────────────────────────────────
-/**
- * What a Business Profile post will look like once it leaves.
- *
- * `maxChars` and `target` arrive as props with NO default. The limits are
- * declared "to be confirmed against the real API" and the first 400 response
- * will correct them; a default living in the design system would survive that
- * correction and keep counting against a number nobody believes any more. It
- * also keeps ui.tsx free of any dependency on lib/.
- *
- * No image slot and no "En savoir plus" fold: the LocalPostDraft invariant is
- * "no media in v1", and Google's truncation point is proven nowhere in this
- * repo. A preview that invents either is a preview that lies.
- */
-export function GbpPostPreview({ businessName, summary, cta, maxChars, target, className }: {
-  businessName: string
-  summary: string
-  cta?: { actionType: string; label: string; url?: string }
-  maxChars: number
-  target: { min: number; max: number }
-  className?: string
-}) {
-  const overflow = summary.length > maxChars
-
-  return (
-    <section className={`panel gbp-preview ${className ?? ''}`.trim()}>
-      <div className="panel__header">
-        <div className="gbp-preview__identity">
-          <IconBox icon={MapPin} color="var(--series-3)" boxSize={28} size={14} />
-          <div className="gbp-preview__who">
-            <div className="truncate gbp-preview__business">{businessName}</div>
-            <div className="meta">Post sur la fiche</div>
-          </div>
-        </div>
-      </div>
-
-      <div className="panel__body">
-        <p className="gbp-preview__summary">
-          {overflow ? summary.slice(0, maxChars) : summary}
-          {overflow && (
-            // The wavy underline is a SHAPE. A wash alone would leave the
-            // overflow invisible in greyscale, which is where it matters most.
-            <span className="gbp-preview__overflow">
-              {summary.slice(maxChars)}
-            </span>
-          )}
-        </p>
-
-        {cta && (
-          <>
-            <hr className="divider" />
-            {/* Google renders the call to action as a text link. A filled
-                button here would promise a rendering that never happens. */}
-            <span className="gbp-preview__cta">
-              {cta.label}
-              <ArrowRight size={13} aria-hidden="true" />
-            </span>
-            {/* 'CALL' carries no url — showing one would invent a destination. */}
-            {cta.actionType !== 'CALL' && cta.url && (
-              <div className="meta truncate gbp-preview__url">{cta.url}</div>
-            )}
-          </>
-        )}
-      </div>
-
-      <div className="panel__footer">
-        <Meter
-          value={summary.length}
-          max={maxChars}
-          tone="auto"
-          thresholds={{ warning: target.max / maxChars, critical: 1 }}
-          label="Longueur"
-          valueLabel={`${summary.length} / ${maxChars} car. · cible ${target.min}–${target.max}`}
-        />
-        <p className="meta gbp-preview__limits">Limites à confirmer contre l’API Google.</p>
-      </div>
-    </section>
-  )
 }
 
 // ── Magnitude ───────────────────────────────────────────────────────

@@ -4,19 +4,9 @@ import { useId, useState, type FormEvent } from 'react'
 import { Button, FieldError } from '@/components/ui'
 import { useScreenRefresh } from '@/components/use-screen-refresh'
 import type { KeywordChoice } from '@/lib/gbp/maps-state'
+import { ask, reasonOf } from '../ask'
 
 const MAX = 10
-
-async function send(address: string, init: RequestInit): Promise<string | null> {
-  try {
-    const response = await fetch(address, init)
-    if (response.ok) return null
-    const { error } = (await response.json().catch(() => ({}))) as { error?: string }
-    return error ?? `Le serveur a répondu par une erreur (${response.status}).`
-  } catch {
-    return 'Impossible de joindre le serveur.'
-  }
-}
 
 /** The searches to follow, by service, those typed by hand, and the town they are seen from. Saved at once; the first choice is measured straight away. */
 export function MapsKeywordsForm({ siteId, groups, area, chosen }: {
@@ -47,14 +37,15 @@ export function MapsKeywordsForm({ siteId, groups, area, chosen }: {
   const save = async (event: FormEvent) => {
     event.preventDefault()
     setSaving(true)
-    const refusal = await send(`/api/sites/${siteId}/maps-keywords`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ keywords: [...ticked], added, area: town }),
-    })
-    setError(refusal ?? (chosen || count === 0 ? null : await send(`/api/sites/${siteId}/maps-positions`, { method: 'POST' })))
+    setError(null)
+    try {
+      await ask(`/api/sites/${siteId}/maps-keywords`, 'PUT', { keywords: [...ticked], added, area: town })
+      if (!chosen && count > 0) await ask(`/api/sites/${siteId}/maps-positions`, 'POST').finally(refresh)
+      else refresh()
+    } catch (refusal) {
+      setError(reasonOf(refusal))
+    }
     setSaving(false)
-    if (!refusal) refresh()
   }
 
   return (

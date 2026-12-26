@@ -21,7 +21,7 @@ import { getAuthenticatedClient, listConnectedSiteIds, type GoogleFetch } from '
 import { fetchProfile, fetchReviews, fetchPhotos, fetchPosts, fetchQA, summarizeReviews, type GbpLocalPost } from './gbp'
 import { fetchPerformance } from './gsc'
 import { createServiceClient } from '@/lib/supabase'
-import { fingerprintSummary } from '@/src/core/domain/gbp/rotation'
+import { fingerprintSummary } from '@/src/core/domain/gbp/posting'
 
 // ─── Tunables ────────────────────────────────────────────────────────────────
 
@@ -510,7 +510,7 @@ export interface GbpPostMirrorReport {
  *
  * POURQUOI CES POSTS COMPTENT. L'anti-duplication compare un brouillon a tout ce
  * que la fiche porte deja, sans distinguer la main qui l'a ecrit
- * (src/core/domain/gbp/rotation.ts). Ignorer les posts du proprietaire ferait
+ * (src/core/domain/gbp/posting.ts). Ignorer les posts du proprietaire ferait
  * proposer au moteur de redire ce qu'il vient d'ecrire : redondant ET
  * visiblement automatique, le pire post disponible.
  *

@@ -9,12 +9,11 @@
 
 import { generateJson, type AiModel } from '@/lib/ai/provider'
 import { parseAiJsonObject } from '@/lib/ai/openai'
-import { listEnginePaths, listPrefillPageRows } from '@/lib/offer/repository'
-import { createServiceClient } from '@/lib/supabase'
+import { listEnginePaths, listPrefillPageRows, listValidatedOffers } from '@/lib/offer/repository'
 import { MAX_KEYWORD_LENGTH, townName, townOf } from '@/src/core/domain/gbp/ranking'
 import { normalizeKeyword } from '@/src/core/domain/keywords/planner'
 import { readTowns, townsOf } from '@/src/core/domain/keywords/towns'
-import { fromOfferRow, type OfferProfileRow, type OfferService } from '@/src/core/domain/offer/profile'
+import type { OfferService } from '@/src/core/domain/offer/profile'
 import { pickPrefillPages, type PrefillPage, type PrefillPageRow } from '@/src/core/domain/offer/prefill-pages'
 import type { MapsProfile, Proposal } from './maps-store'
 import { latestMeasure } from './profile-store'
@@ -128,15 +127,7 @@ const ownTitles = (rows: readonly PrefillPageRow[]): string[] =>
   [...new Set(rows.filter(({ origin, generation_id: written }) => origin !== 'engine' && !written).flatMap(({ title, h1 }) => (h1 ?? title)?.trim() || []))].slice(0, MAX_TITLES)
 
 /** The services of every validated offer sheet of the site, once each. */
-async function validatedServices(siteId: string): Promise<OfferService[]> {
-  const { data, error } = await createServiceClient()
-    .from('offer_profiles')
-    .select('campaign_id, services, areas, approach, guarantees, proofs, pricing_policy, price_ranges, exclusions, validated_at, updated_at, campaign:campaigns!inner(site_id)')
-    .eq('campaign.site_id', siteId)
-    .not('validated_at', 'is', null)
-    .limit(50)
-    .overrideTypes<OfferProfileRow[], { merge: false }>()
-  if (error) throw new Error(`fiches offre illisibles : ${error.message}`)
-  const byName = new Map((data ?? []).flatMap((row) => fromOfferRow(row).fields.services).map((service) => [normalizeKeyword(service.name), service]))
-  return [...byName.values()]
+export async function validatedServices(siteId: string): Promise<OfferService[]> {
+  const offers = await listValidatedOffers(siteId)
+  return [...new Map(offers.flatMap(({ services }) => services).map((service) => [normalizeKeyword(service.name), service])).values()]
 }
