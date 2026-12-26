@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // The one Chrome of the indexer — opened the same way for every action
-// SEO Engine indexer - Search Console (L10) and the Keyword Planner (M3).
+// SEO Engine indexer - Search Console (L10), the Keyword Planner (M3), the profiles
+// (F1) and Google Maps, signed out, in a folder of its own (F2).
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // What the trials taught (05/12 and 22/12/2026), and why it is written once:
@@ -25,12 +26,13 @@ export interface DriverOptions {
 
 const KEPT_SCREENSHOTS = 30
 
-export async function openChrome(profileDir: string, options: { acceptDownloads?: boolean } = {}): Promise<BrowserContext> {
+export async function openChrome(profileDir: string, options: { acceptDownloads?: boolean; locale?: string; timezoneId?: string } = {}): Promise<BrowserContext> {
   releaseStaleLock(profileDir)
   return chromium.launchPersistentContext(profileDir, {
     channel: 'chrome',
     headless: false,
     viewport: null,
+    ...options,
     acceptDownloads: options.acceptDownloads ?? false,
     // --no-sandbox: Chrome's sandbox needs user namespaces, which Docker's
     // default seccomp profile refuses. The browser only ever opens Google's

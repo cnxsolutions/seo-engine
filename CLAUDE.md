@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 2 871 tests (250 fichiers), tous verts
+npm test             # Vitest          — 2 966 tests (258 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -467,9 +467,20 @@ Les fiches d'etablissement se lisent par le **Chrome du serveur**, comme
   lendemain. Ce que Google n'a pas montre reste **vide**, jamais zero.
 - **Les avis portent des noms de personnes** : jamais dans un journal, une PR,
   un test ou une capture. Ils s'effacent avec le site.
-- Les phrases viennent de `lib/gbp/state.ts`. Une fiche lue ainsi ne donne ni
-  telephone ni adresse : `lib/google/context.ts` n'en dit rien au redacteur, qui
-  les inventerait.
+- **Sa place sur Google Maps** (F2) se lit par un **Chrome neuf, deconnecte**,
+  jete apres chaque passage : le rang est celui que voit un client, depuis le
+  centre de la ville. Une fiche se reconnait a son numero (`feature`), jamais a
+  son nom ; une publicite n'est pas un rang. Une liste qui n'a pas pu etre lue
+  (`unreadable`) n'est ni une absence ni une place perdue.
+- **Dix mots-cles suivis par fiche au plus** (`local_track_keywords`, 049),
+  proposes service par service a partir de tout ce que l'outil a lu du site
+  (`lib/gbp/keyword-proposals.ts`), choisis par l'operateur, sans nom de ville.
+  La mesure part a 16 h (tache `maps`), une fois par semaine a partir du mardi,
+  deux mots-cles par appel pour rendre Chrome dans la minute. Une verification
+  de Google arrete tout jusqu'au mardi suivant.
+- Les phrases viennent de `lib/gbp/state.ts` et `lib/gbp/maps-state.ts`. Une
+  fiche lue ainsi ne donne ni telephone ni adresse : `lib/google/context.ts`
+  n'en dit rien au redacteur, qui les inventerait.
 
 ---
 

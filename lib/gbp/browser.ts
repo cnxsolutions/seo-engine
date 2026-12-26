@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// The Google profiles, through the server's Chrome (F1)
+// The Google profiles and Google Maps, through the server's Chrome (F1, F2)
 // SEO Engine - No Google API: the `indexer` container opens the owner's screens.
 // ─────────────────────────────────────────────────────────────────────────────
 //
@@ -9,6 +9,7 @@
 
 import { z } from 'zod'
 import { PROFILE_OUTCOMES, type ListedProfile, type ProfileOutcome, type ProfileReading } from '@/src/core/domain/gbp/profile'
+import { MAPS_OUTCOMES, type MapsOutcome, type Point, type Position } from '@/src/core/domain/gbp/ranking'
 
 /** A reading takes 20 to 40 s, and waits a minute at most for Chrome to be free. */
 const REQUEST_TIMEOUT_MS = 4 * 60 * 1000
@@ -69,16 +70,16 @@ const READING = answerOf({
     .nullable(),
 })
 
-/** Only INDEXER_URL and INDEXER_TOKEN are read from it. */
-export function profileBrowserFromEnv(
-  env: Readonly<Record<string, string | undefined>> = process.env,
-  fetchImpl: typeof fetch = fetch
-): ProfileBrowser | null {
+type Env = Readonly<Record<string, string | undefined>>
+type Ask = <T extends { outcome: string }>(path: string, body: object, schema: z.ZodType<T>) => Promise<T | { outcome: 'busy' | 'failed'; detail: string }>
+
+/** Only INDEXER_URL and INDEXER_TOKEN are read from it; null when the feature is off. */
+function indexerFromEnv(env: Env, fetchImpl: typeof fetch): Ask | null {
   const base = env.INDEXER_URL?.trim().replace(/\/+$/, '')
   const token = env.INDEXER_TOKEN?.trim()
   if (!base || !token) return null
 
-  async function ask<T extends { outcome: string }>(path: string, body: object, schema: z.ZodType<T>): Promise<T | { outcome: 'busy' | 'failed'; detail: string }> {
+  return async (path, body, schema) => {
     try {
       const response = await fetchImpl(`${base}${path}`, {
         method: 'POST',
@@ -94,9 +95,52 @@ export function profileBrowserFromEnv(
       return { outcome: 'failed', detail: `indexer injoignable : ${error instanceof Error ? error.message : String(error)}` }
     }
   }
+}
 
-  return {
+export function profileBrowserFromEnv(env: Env = process.env, fetchImpl: typeof fetch = fetch): ProfileBrowser | null {
+  const ask = indexerFromEnv(env, fetchImpl)
+  return ask && {
     list: async () => ({ profiles: [], ...(await ask('/profiles', {}, LIST)) }),
     read: async (listing) => ({ reading: null, ...(await ask('/profile-reading', { listing }, READING)) }),
+  }
+}
+
+// ─── Google Maps, signed out (F2) ────────────────────────────────────────────
+
+export type MapsBrowserOutcome = MapsOutcome | 'busy'
+
+export interface MapsBrowser {
+  /** The centre of a town. */
+  point(place: string): Promise<{ outcome: MapsBrowserOutcome; detail: string | null; point: Point | null }>
+  /** Two keywords at most; what was read before a stop is given with it. */
+  positions(keywords: readonly string[], point: Point, feature: string): Promise<{ outcome: MapsBrowserOutcome; detail: string | null; positions: Position[] }>
+}
+
+const mapsAnswerOf = <T extends z.ZodRawShape>(shape: T) =>
+  z.object({ outcome: z.enum(MAPS_OUTCOMES as [MapsOutcome, ...MapsOutcome[]]), detail: z.string().max(2_000).nullable(), ...shape })
+
+const POINT = mapsAnswerOf({ point: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable() })
+
+const POSITIONS = mapsAnswerOf({
+  positions: z
+    .array(
+      z
+        .object({
+          keyword: z.string().min(1).max(200),
+          outcome: z.enum(['found', 'absent', 'unreadable']),
+          rank: z.number().int().positive().nullable(),
+          read: count,
+          leaders: z.array(z.string().max(200)).max(3),
+        })
+        .refine(({ outcome, rank }) => (outcome === 'found') === (rank !== null)),
+    )
+    .max(10),
+})
+
+export function mapsBrowserFromEnv(env: Env = process.env, fetchImpl: typeof fetch = fetch): MapsBrowser | null {
+  const ask = indexerFromEnv(env, fetchImpl)
+  return ask && {
+    point: async (place) => ({ point: null, ...(await ask('/map-point', { place }, POINT)) }),
+    positions: async (keywords, point, feature) => ({ positions: [], ...(await ask('/map-positions', { keywords, point, feature }, POSITIONS)) }),
   }
 }

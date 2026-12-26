@@ -1,10 +1,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// The indexer's HTTP face — four actions, on the Docker network only
+// The indexer's HTTP face — six actions, on the Docker network only
 // SEO Engine indexer
 //   POST /request-indexing { link }    → { outcome, detail }              (L10)
 //   POST /keyword-ideas    { seeds }   → { outcome, detail, mode, ideas } (M3)
 //   POST /profiles         {}          → { outcome, detail, profiles }    (F1)
 //   POST /profile-reading  { listing } → { outcome, detail, reading }     (F1)
+//   POST /map-point        { place }   → { outcome, detail, point }       (F2)
+//   POST /map-positions    { keywords, point, feature } → { outcome, detail, positions } (F2)
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // The engine (lib/indexing/requester.ts, lib/keywords/planner-client.ts,
@@ -19,6 +21,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { bearerMatches, isUsableToken } from './auth.ts'
 import { listProfiles, readProfile } from './business-profile.ts'
 import { findKeywordIdeas } from './keyword-planner.ts'
+import { findPoint, readPositions } from './maps.ts'
+import { isKeywordList, isPlace, isPoint } from './maps-screen.ts'
 import { isSeedList } from './planner-screen.ts'
 import { isListing } from './profile-screen.ts'
 import { isInspectionLink } from './screen.ts'
@@ -44,7 +48,7 @@ const server = createServer((req, res) => {
   })
 })
 
-const ACTIONS = new Set(['/request-indexing', '/keyword-ideas', '/profiles', '/profile-reading'])
+const ACTIONS = new Set(['/request-indexing', '/keyword-ideas', '/profiles', '/profile-reading', '/map-point', '/map-positions'])
 
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, configured: isUsableToken(TOKEN), busy })
@@ -64,6 +68,17 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const listing = body?.listing
     if (!isListing(listing)) return send(res, 400, { error: 'numéro de fiche attendu' })
     return exclusive(res, 'lecture de fiche', () => readProfile(listing, DRIVER))
+  }
+
+  if (req.url === '/map-point') {
+    const place = body?.place
+    if (!isPlace(place)) return send(res, 400, { error: 'ville attendue' })
+    return exclusive(res, 'ville', () => findPoint(place, DRIVER))
+  }
+  if (req.url === '/map-positions') {
+    const { keywords, point, feature } = body ?? {}
+    if (!isKeywordList(keywords) || !isPoint(point) || !isListing(feature)) return send(res, 400, { error: 'mots-clés, point et numéro de fiche attendus' })
+    return exclusive(res, 'place sur Maps', () => readPositions(keywords, point, feature, DRIVER))
   }
 
   const seeds = body?.seeds

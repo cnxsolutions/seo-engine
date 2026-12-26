@@ -11,6 +11,7 @@ import { reviseMissingSections } from '@/lib/ai/section-revision'
 import { createGeneration, getPlanItemBrief, listPendingPublishGenerations, updateCampaign, updateGeneration } from '@/lib/db'
 import { loadSiteInventory, nearestExistingEntries } from '@/lib/existing/inventory'
 import { runGbpPostNow } from '@/lib/gbp/posts/run'
+import { measureDueProfiles } from '@/lib/gbp/positions'
 import { readDueProfiles } from '@/lib/gbp/profiles'
 import {
   decideGbpSlotOutcome,
@@ -367,6 +368,16 @@ export function initScheduler(): void {
   cron.schedule('0 9 * * *', async () => {
     await runWithConcurrencyControl('profiles', async () => {
       await readDueProfiles()
+    })
+  })
+
+  // Leur place sur Google Maps, une fois par semaine a partir du mardi, a 16 h (F2)
+  //
+  // Quatre minutes par fiche au plus. A 16 h, les commerces sont ouverts (Maps
+  // classe aussi selon ce qui l'est) et Chrome est libre jusqu'a 17 h 30.
+  cron.schedule('0 16 * * *', async () => {
+    await runWithConcurrencyControl('maps', async () => {
+      await measureDueProfiles()
     })
   })
 
@@ -2665,6 +2676,9 @@ export async function triggerJob(jobName: string, options?: Record<string, unkno
       break
     case 'profiles':
       await readDueProfiles()
+      break
+    case 'maps':
+      await measureDueProfiles()
       break
     case 'indexCheck':
       await checkAllSitesIndexing()
