@@ -198,9 +198,10 @@ describe('droits', () => {
     expect(rows).toEqual([])
   })
 
-  it('les parametres acceptent le groupe de l envoi de la prospection', async () => {
+  it('les parametres acceptent les groupes de la prospection (038, 052)', async () => {
     const { rows } = await db.query<{ def: string }>("select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'app_settings_group_id_check'")
     expect(rows[0].def).toContain("'prospection_email'")
+    expect(rows[0].def).toContain("'pagespeed'")
   })
 })
 

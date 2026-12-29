@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { auditChecks, buildReport, headlineChecks, readReport, type SiteObservation } from './audit'
+import { auditChecks, buildReport, headlineChecks, readReport, type AuditFindings, type SiteObservation } from './audit'
 
 const GOOD: SiteObservation = {
   siteUrl: 'https://plomberie-du-lac.fr/',
@@ -102,15 +102,57 @@ describe('le rapport', () => {
       ],
       subjects: ['a', 'b', 'c'],
     }
-    expect(readReport(old)).toEqual({ version: 1, siteUrl: old.siteUrl, readOn: old.readOn, seen: null, checks: [{ id: 'https', verdict: 'ok', value: null }] })
+    expect(readReport(old)).toEqual({ version: 1, siteUrl: old.siteUrl, readOn: old.readOn, seen: null, checks: [{ id: 'https', verdict: 'ok', value: null }], place: null, rival: null, test: null })
   })
 
   it('refuse ce qui n est pas un rapport', () => {
     expect(readReport(null)).toBeNull()
-    expect(readReport({ ...report, version: 2 })).toBeNull()
+    expect(readReport({ ...report, version: 3 })).toBeNull()
     expect(readReport({ ...report, siteUrl: 'javascript:alert(1)' })).toBeNull()
     expect(readReport({ ...report, checks: [{ id: 'inconnu', verdict: 'ok', value: null }] })).toBeNull()
     expect(readReport({ ...report, checks: [{ id: 'https', verdict: 'ok', value: 'x' }] })).toBeNull()
     expect(readReport({ ...report, seen: { title: 1, description: '' } })).toBeNull()
+  })
+})
+
+describe('la place et le premier concurrent (P9b)', () => {
+  const alpha = { name: 'Alpha Plomberie', rating: 4.9, reviews: 130, website: 'https://alpha.test/', rank: 1 }
+  const TEST = { speed: 86, accessibility: 100, quality: 96, seo: null, mainContentMs: 2_400 }
+  const FINDINGS: AuditFindings = {
+    place: {
+      query: 'plombier Troyes', outcome: 'ranked', rank: 4, resultsRead: 57, readOn: '2026-12-30',
+      own: { name: 'Plomberie du Lac', rating: 4.2, reviews: 9, website: null },
+      leaders: [alpha, { name: 'Marie Exemple, plombier', rating: 5, reviews: 12, website: 'https://marie-exemple.test/', rank: 2 }],
+      competitor: alpha,
+    },
+    rivalPages: 55,
+    rivalTest: { ...TEST, speed: 72 },
+    test: TEST,
+  }
+  const report = buildReport(GOOD, '2026-12-31', FINDINGS)
+  const stored = () => JSON.parse(JSON.stringify(report))
+
+  it('garde les chiffres lus, et se relit tel quel', () => {
+    expect(report.rival).toEqual({ ...alpha, pages: 55, test: { ...TEST, speed: 72 } })
+    expect(report.place).toMatchObject({ rank: 4, own: { rating: 4.2, reviews: 9 } })
+    expect(readReport(stored())).toEqual(report)
+  })
+
+  it('n ecrit ni le nom ni le site d une personne (A8)', () => {
+    expect(report.place?.leaders[1]).toEqual({ rank: 2, name: null, website: null, rating: 5, reviews: 12 })
+    expect(JSON.stringify(report)).not.toMatch(/marie/i)
+  })
+
+  it('refuse une place, un concurrent ou un test abimes', () => {
+    const broken = [
+      { place: undefined },
+      { place: { ...stored().place, outcome: 'premier' } },
+      { place: { ...stored().place, rank: null } },
+      { place: { ...stored().place, leaders: [{ ...alpha, website: 'javascript:alert(1)' }] } },
+      { rival: { ...stored().rival, reviews: 'beaucoup' } },
+      { rival: { ...stored().rival, test: 'rapide' } },
+      { test: { ...TEST, speed: 'x' } },
+    ]
+    for (const part of broken) expect(readReport({ ...stored(), ...part })).toBeNull()
   })
 })

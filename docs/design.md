@@ -399,6 +399,12 @@ Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN »
   seul appel à l'action (répondre à l'e-mail). Aucun chiffre qu'on ne peut pas prouver, aucun mot sur la façon dont CNX
   a trouvé l'entreprise. `components/leads/AuditView.tsx`, `app/(prospect)/prospect.css`. Au pied, « Vos données et vos
   droits » et « Ne plus recevoir nos messages ». Même registre pour la politique des prospects (`/confidentialite`).
+  En P9b, quand sa place sur Google Maps est connue, la page s'ouvre sur elle : l'adresse de son site (un lien), une phrase
+  de titre, sa place en grand ; puis les trois premiers et lui, en barres selon leurs avis ; le tableau « Vous / Concurrent »
+  (rouge : son retard ; vert : l'avance, de l'un ou de l'autre ; gris : égalité, ou inconnu ; jamais de rouge chez le
+  concurrent) ; « Pourquoi on l'appelle avant vous » ; les quatre notes de Google en anneaux, aux couleurs de Google (90,
+  50) ; ce que dit son site ; trois gestes au plus. Barres et anneaux sont des SVG dont la taille est un attribut : la CSP
+  de la page refuse un `style`. `components/leads/AuditRival.tsx`, `lib/leads/audit-rival-text.ts`.
 - **Désinscription** (`/desinscription/<lien>`, P4) : la coquille `AuthShell` de la désinscription de l'espace
   client. Un bouton, une confirmation, rien d'autre. Elle ne change rien à l'ouverture : un bouton poste.
 

@@ -569,8 +569,13 @@ async function runQualification(): Promise<void> {
 async function runAudits(): Promise<void> {
   const outcome = await buildAudits()
   if (outcome.status === 'off') return
-  if (outcome.status === 'done') log('INFO', 'leadsQualify', 'Audits built', { audited: outcome.audited, unreadable: outcome.unreadable })
-  else log('WARN', 'leadsQualify', 'Audits stopped', { audited: outcome.audited, reason: outcome.message })
+  if (outcome.status === 'failed') {
+    log('WARN', 'leadsQualify', 'Audits stopped', { audited: outcome.audited, reason: outcome.message })
+    return
+  }
+  const { audited, unreadable, tested, testProblem } = outcome
+  log('INFO', 'leadsQualify', 'Audits built', { audited, unreadable, tested })
+  if (testProblem) log('WARN', 'leadsQualify', 'Some audits have no speed test', { missing: audited - tested, reason: testProblem })
 }
 
 async function runProspectPlacing(): Promise<void> {

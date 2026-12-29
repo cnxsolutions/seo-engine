@@ -40,6 +40,7 @@ export interface LeadStanding {
   resultsRead: number
   own: Standing['own']
   competitor: Standing['competitor']
+  leaders: Standing['leaders']
   readOn: string
 }
 
@@ -70,6 +71,7 @@ export async function saveStanding(lead: LeadToPlace, standing: NewStanding, tod
     results_read: standing.resultsRead ?? 0,
     own: standing.own ?? null,
     competitor: standing.competitor ?? null,
+    leaders: standing.leaders ?? [],
     attempts: lead.attempts + 1,
     read_on: today,
   }, { onConflict: 'lead_id' })
@@ -78,7 +80,7 @@ export async function saveStanding(lead: LeadToPlace, standing: NewStanding, tod
 
 // ─── A stored row ────────────────────────────────────────────────────────────
 
-export const STANDING_COLUMNS = 'outcome, trade, town, query, rank, results_read, own, competitor, read_on'
+export const STANDING_COLUMNS = 'outcome, trade, town, query, rank, results_read, own, competitor, leaders, read_on'
 
 const PLACE = z.object({ name: z.string(), rating: z.number().nullable(), reviews: z.number().nullable(), website: z.url({ protocol: /^https?$/ }).nullable() })
 const ROW = z.object({
@@ -89,6 +91,8 @@ const ROW = z.object({
   rank: z.number().nullable(),
   results_read: z.number(),
   own: PLACE.nullable(),
+  // Null on a place read before P9b.
+  leaders: z.array(PLACE.extend({ rank: z.number() })).nullable(),
   competitor: PLACE.extend({ website: z.url({ protocol: /^https?$/ }), rank: z.number() }).nullable(),
   read_on: z.string(),
 })
@@ -97,6 +101,23 @@ const ROW = z.object({
 export function readStanding(value: unknown): LeadStanding | null {
   const row = ROW.safeParse(value)
   if (!row.success) return null
-  const { results_read: resultsRead, read_on: readOn, ...rest } = row.data
-  return { ...rest, resultsRead, readOn }
+  const { results_read: resultsRead, read_on: readOn, leaders, ...rest } = row.data
+  return { ...rest, leaders: leaders ?? [], resultsRead, readOn }
+}
+
+/** The places of these prospects, each for the site it was read for (P9b). */
+export async function standingsOf(leads: ReadonlyArray<{ leadId: string; domain: string }>): Promise<Map<string, LeadStanding>> {
+  if (leads.length === 0) return new Map()
+  const { data, error } = await createServiceClient()
+    .from('lead_standings')
+    .select(`lead_id, domain, ${STANDING_COLUMNS}`)
+    .in('lead_id', leads.map(({ leadId }) => leadId))
+  if (error) throw new Error(`places illisibles : ${error.message}`)
+  const domains = new Map(leads.map(({ leadId, domain }) => [leadId, domain]))
+  const places = new Map<string, LeadStanding>()
+  for (const row of data as unknown as Array<{ lead_id: string; domain: string }>) {
+    const standing = domains.get(row.lead_id) === row.domain ? readStanding(row) : null
+    if (standing) places.set(row.lead_id, standing)
+  }
+  return places
 }

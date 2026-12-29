@@ -50,6 +50,7 @@ const GROUP_INPUT: Readonly<Record<SettingGroupId, z.ZodType<SettingValues>>> = 
     // Optional: a page opened before P9e does not send it.
     accountantDepartments: optionalText(500).refine((value) => parseDepartments(value).invalid.length === 0).optional(),
   }),
+  pagespeed: z.object({ apiKey: token }),
   prospection_email: z.object({
     ...smtpFields,
     user: z.string().trim().min(1).max(254),

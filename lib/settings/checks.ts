@@ -17,6 +17,7 @@ import { createSmtpMailer, type Mailer } from '@/lib/email/mailer'
 import type { SmtpSettings } from '@/lib/email/config'
 import { getServiceAccountAccessToken, INDEXING_SCOPE } from '@/lib/google/indexing-api'
 import { readAccount } from '@/lib/serp/account'
+import { checkPageSpeedKey } from '@/src/adapters/leads/pagespeed'
 import { checkSireneKey } from '@/src/adapters/leads/sirene'
 import type { RateLimitRule } from '@/src/core/domain/client-access/policy'
 import { parseServiceAccount, type SettingGroupId, type SettingValues } from '@/src/core/domain/settings/groups'
@@ -63,6 +64,8 @@ export async function runCheck(group: SettingGroupId, values: SettingValues, dep
         return { ok: false, message: 'Ce groupe se vérifie en reconnectant un site depuis ses Réglages.' }
       case 'prospection':
         return await checkSireneKey(String(values.sireneKey), deps)
+      case 'pagespeed':
+        return await checkPageSpeedKey(String(values.apiKey), deps)
       case 'prospection_email':
         return await checkProspectingEmail(values, deps)
     }

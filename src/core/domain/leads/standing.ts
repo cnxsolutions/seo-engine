@@ -97,9 +97,12 @@ export interface Place {
 
 export type SeenPlace = Pick<Place, 'name' | 'rating' | 'reviews' | 'website'>
 
-export interface Competitor extends SeenPlace {
-  website: string
+export interface RankedPlace extends SeenPlace {
   rank: number
+}
+
+export interface Competitor extends RankedPlace {
+  website: string
 }
 
 /**
@@ -115,6 +118,8 @@ export interface Standing {
   resultsRead: number
   own: SeenPlace | null
   competitor: Competitor | null
+  /** The first ones a customer sees, the prospect excluded. */
+  leaders: RankedPlace[]
 }
 
 /** How the prospect is recognised: the hosts of its site, the numbers it shows. Its name only makes one doubt. */
@@ -126,6 +131,9 @@ export interface Identity {
 
 /** Results with a site or a telephone: with fewer, a list says nothing of who is not in it (A4). */
 export const MIN_RESULTS_FOR_ABSENCE = 20
+
+/** Google shows three establishments above its results: those are the ones worth naming. */
+export const LEADERS = 3
 
 const hostOf = (website: string | null): string | null => (website && URL.canParse(website) ? siteHost(new URL(website).hostname) : null)
 
@@ -153,6 +161,10 @@ export function standingOf(results: readonly Place[], byName: readonly Place[] |
     resultsRead: results.length,
     own: own && seen(own),
     competitor: firstCompetitor(results, identity),
+    leaders: results
+      .map((place, at) => ({ ...seen(place), rank: at + 1 }))
+      .filter((_, at) => at !== index)
+      .slice(0, LEADERS),
   }
 }
 

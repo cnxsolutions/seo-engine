@@ -312,6 +312,7 @@ Ordre : le risque d'abord (légal, réputation d'envoi), puis la valeur.
 
 | **P9a** | La place de chaque prospect sur Google Maps et son premier concurrent, dans la file d'envoi (§ P9, migration 050) | A1 à A4, A9 | P5 | 1 j |
 | **P9e** | Les cabinets comptables déjà installés, un département par jour (§ P9, migration 051) | SRC-1, R6 | P9a | 0,5 j |
+| **P9b** | Le nouvel audit : la place du prospect, le premier concurrent et ce qu'il a de plus, le test de Google sur téléphone (§ P9, migration 052) | A2, A5, A6, A8 | P9a | 1,5 j |
 
 Chaque lot a sa branche, sa PR (lot, identifiants couverts, écarts assumés, tests avant → après), sa CI verte et sa
 recette. **Aucun e-mail réel ne part avant P5**, et alors seulement depuis la file de validation.
@@ -388,7 +389,7 @@ cadrage coché. La recette se fait contre le Supabase local ; quand elle lit la 
 ## P9. Un vrai audit : sa place, son concurrent
 
 Demandé par CNX le 29/12/2026 : l'audit ne disait rien du concurrent local, et restait trop général. P9a prépare la
-matière dans la file de l'opérateur ; la page d'audit et l'e-mail la reprendront ensuite. **P9a ne crée et n'envoie aucun
+matière dans la file de l'opérateur ; la page d'audit la reprend (P9b), l'e-mail suivra (P9c). **P9a ne crée et n'envoie aucun
 e-mail**, et ne touche pas à la pause d'envoi.
 
 | # | Règle |
@@ -397,6 +398,9 @@ e-mail**, et ne touche pas à la pause d'envoi.
 | A2 | Le concurrent est le premier résultat de Google Maps pour « métier ville », hors publicité, qui a un site à lui (ni réseau social, ni annuaire) et qui n'est pas le prospect |
 | A3 | Une fiche est celle du prospect par son site ou son téléphone, jamais par son nom |
 | A4 | « Absent » ne se dit que si vingt résultats au moins montrent un site ou un téléphone, si la recherche par son nom ne le trouve pas, et si aucune fiche ne porte ce nom. Sinon : « pas vu » |
+| A5 | Un écart avec le concurrent se dit seulement s'il est prouvé par un chiffre lu, et s'il se voit |
+| A6 | Chaque chiffre a sa date et, quand c'est possible, un lien pour le refaire |
+| A8 | Sur un concurrent, des faits publics seulement, jamais en rouge. Une enseigne qui est le nom d'une personne ne se montre pas, ni son lien |
 | A9 | Une entreprise qui vend des sites, du référencement ou de la publicité est signalée « à écarter » |
 
 - **Google Maps ne sert jamais à trouver une entreprise ni une adresse** : seulement à situer un prospect venu de Sirene.
@@ -424,6 +428,26 @@ joignable. CNX veut les comptables d'abord, donc aussi ceux déjà en activité 
   elle, se lit dès P9a.
 - **Relevé du 29/12/2026**, en lecture seule, sur l'Aube et le Finistère : 274 cabinets lus, 204 gardés, 18 sites
   reconnus, **12 avec une adresse, soit 6 % des gardés**. Dix départements, dont Paris, en comptent 12 409.
+
+### P9b. Le nouvel audit
+
+La page `/a/<jeton>` répond, dans l'ordre : où est-il sur Google Maps, qui voit-on d'abord, qu'est-ce que le premier a
+de plus, pourquoi on l'appelle avant, que donne le test de Google, par quoi commencer. Tout se vérifie d'un clic.
+
+- **Rapport de version 2** (`lead_audits.report`, 052), toujours figé la nuit. Celui de version 1 s'ouvre encore. Chaque
+  partie peut manquer : son bloc n'existe pas, rien n'est deviné. Un prospect sans clientèle locale n'a donc ni place ni
+  concurrent, seulement le test et les constats sur son site.
+- **Un écart n'est dit que s'il se voit** (A5, `comparison.ts`) : deux fois moins d'avis ou de pages, 0,3 point de note,
+  une seconde d'affichage au-delà des 2,5 s que Google conseille. En dessous, la case est grise. Un nombre que Google
+  n'affiche pas est « Non affiché », jamais zéro. Le concurrent n'est jamais en rouge.
+- **A8, tranchée le 29/12/2026** : un prénom courant dans l'enseigne suffit à la cacher, avec son lien (« Un confrère »,
+  `person-name.ts`). Un nom de famille seul (« Cabinet Dupont ») est une enseigne comme une autre. Un prénom rare passe.
+- **Test de Google** : PageSpeed Insights, sur téléphone, pour les deux sites. Clé dans Paramètres > « Test de vitesse »,
+  facultative. Google visite les sites lui-même : nos garde-fous réseau ne sont pas en jeu.
+- **Refait la nuit** (`lead_audits_due`) : un audit d'avant, un audit dont la place a été lue depuis, et, trois jours après,
+  un audit sans test. Un e-mail validé sur un audit refait revient « À valider » (règle de 045).
+- **« Voir l'audit »** dans la file ouvre la page avec `?apercu=1` : ce n'est pas le prospect, l'ouverture n'est pas datée.
+- **L'e-mail ne change pas encore**, et les cabinets installés n'ont toujours pas d'audit : c'est P9c.
 
 ---
 

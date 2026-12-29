@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { buildReport, type SiteObservation } from '@/src/core/domain/leads/audit'
+import { buildReport, type AuditFindings, type SiteObservation } from '@/src/core/domain/leads/audit'
 import { AuditView, type AuditViewProps } from './AuditView'
 
 const SITE: SiteObservation = {
@@ -34,7 +34,7 @@ describe('AuditView — la page d audit (AUD-3)', () => {
   const html = render()
 
   it('ouvre sur ce que SON site dit a Google, puis tous les constats, ce qui va bien, un seul appel', () => {
-    expect(html).toContain('<h1 id="audit-title" class="prospect__title">plomberie-du-lac.fr</h1>')
+    expect(html).toMatch(/<h1 id="audit-title" class="prospect__title"><a href="https:\/\/plomberie-du-lac.fr\/" target="_blank" rel="noopener noreferrer nofollow">plomberie-du-lac.fr /)
     expect(html).toContain('<p class="prospect-preview__title">Plomberie du Lac</p>')
     expect(html).toContain('Aucun texte de présentation.')
     // https, mobile, titre, texte, pages, description.
@@ -85,5 +85,79 @@ describe('AuditView — la page d audit (AUD-3)', () => {
     expect(hostile).not.toContain('<a href="https://piege.fr"')
     expect(hostile).not.toMatch(/<img/i)
     expect(hostile).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+  })
+})
+
+describe('AuditView — face au premier concurrent (P9b)', () => {
+  const FINE: SiteObservation = {
+    ...SITE, https: true, hasViewport: true, titleSaysMore: true, wordCount: 500, internalPages: 4,
+    metaDescription: 'Dépannage, installation et entretien de plomberie à Troyes, devis gratuit sous 24 heures.',
+  }
+  const alpha = { name: 'Alpha Plomberie - Dépannage à Troyes', rating: 5, reviews: 130, website: 'https://alpha.test/', rank: 1 }
+  const TEST = { speed: 45, accessibility: 100, quality: 96, seo: null, mainContentMs: 6_300 }
+  const FOUND: AuditFindings = {
+    place: {
+      query: 'plombier Troyes', outcome: 'absent', rank: null, resultsRead: 57, readOn: '2026-12-30', own: null, competitor: alpha,
+      leaders: [alpha, { name: 'Marie Exemple', rating: 4.9, reviews: 38, website: 'https://marie-exemple.test/', rank: 2 }],
+    },
+    rivalPages: 55, rivalTest: { ...TEST, mainContentMs: 2_100 }, test: TEST,
+  }
+  const page = (findings: Partial<AuditFindings> = {}, site = FINE) => render({ report: buildReport(site, '2026-12-31', { ...FOUND, ...findings }) })
+  const html = page()
+
+  it('dit sa place, qui est premier, ce qu il a de plus et par quoi commencer', () => {
+    expect(html).toContain('Vos clients ne vous trouvent pas sur Google Maps.')
+    expect(html).toContain('<strong>Absent</strong>')
+    expect(html).toContain('Vous face à Alpha Plomberie')
+    expect(html).toContain('130 avis · 5,0')
+    expect(html).toContain('Son site a 55 pages, le vôtre 5.')
+    expect(html).toContain('Créer votre fiche Google.')
+  })
+
+  it('tout se verifie d un clic : son site, le concurrent, la recherche, le test', () => {
+    for (const href of [
+      'https://plomberie-du-lac.fr/', 'https://alpha.test/', 'https://www.google.com/maps/search/plombier%20Troyes?hl=fr',
+      'https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fplomberie-du-lac.fr%2F&amp;form_factor=mobile&amp;hl=fr',
+    ]) expect(html).toContain(`href="${href}"`)
+  })
+
+  it('ne nomme pas une personne, ni ne mene a son site (A8)', () => {
+    expect(html).toContain('Un confrère')
+    expect(html).not.toMatch(/marie/i)
+  })
+
+  it('un nombre d avis inconnu ne devient pas « aucun », et rien n est en rouge', () => {
+    const unsure = page({ place: { ...FOUND.place!, outcome: 'unsure' }, rivalPages: null, rivalTest: null })
+    expect(unsure).toContain('avis non affichés')
+    expect(unsure).not.toContain('aucun avis')
+    expect(unsure).not.toContain('prospect-tone--bad')
+    expect(unsure).not.toContain('prospect-leader--bad')
+    expect(unsure).not.toContain('Pourquoi on l’appelle avant vous')
+  })
+
+  it('le premier n est pas mis en rouge a cote des autres', () => {
+    const first = page({ place: { ...FOUND.place!, outcome: 'ranked', rank: 1, own: { name: 'x', rating: 5, reviews: 200, website: null }, leaders: [{ ...alpha, rank: 2 }], competitor: { ...alpha, rank: 2 } } })
+    expect(first).toContain('Vous êtes le premier sur Google Maps.')
+    expect(first).toContain('Qui vient derrière vous')
+    expect(first).toContain('prospect-leader--you prospect-leader--good')
+  })
+
+  it('le test de Google et le notre ne se contredisent pas', () => {
+    expect(html).toContain('aria-label="Vitesse : 45 sur 100"')
+    expect(html).toContain('aria-label="Bases pour Google : pas de note"')
+    expect(html).not.toContain('Votre site répond vite')
+    expect(page({ test: null })).toContain('Votre site répond vite')
+    expect(page({ test: null })).not.toContain('testé par Google')
+  })
+
+  it('sans style en ligne, sans image, sans script, et sans dire comment CNX prospecte', () => {
+    expect(html).not.toMatch(/<img|<script|style="/i)
+    expect(html).not.toMatch(/sirene|insee|afnic|registre|robot/i)
+  })
+
+  it('echappe le nom d un concurrent (R13)', () => {
+    const hostile = page({ place: { ...FOUND.place!, competitor: { ...alpha, name: '<img src=x onerror=alert(1)>' }, leaders: [{ ...alpha, name: '"><script>alert(1)</script>' }] } })
+    expect(hostile).not.toMatch(/<img|<script/i)
+    expect(hostile).toContain('&lt;img src=x')
   })
 })

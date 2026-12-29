@@ -38,8 +38,8 @@ interface AuditRow {
   leads: { opposed_at: string | null }
 }
 
-/** The audit a token opens; null for an unknown token, or a prospect who unsubscribed. */
-export async function publicAudit(token: string): Promise<PublicAudit | null> {
+/** The audit a token opens; null for an unknown token, or a prospect who unsubscribed. `dated`: false when the operator looks. */
+export async function publicAudit(token: string, { dated = true }: { dated?: boolean } = {}): Promise<PublicAudit | null> {
   if (!isLeadToken(token)) return null
   const supabase = createServiceClient()
   const { data, error } = await supabase
@@ -53,7 +53,7 @@ export async function publicAudit(token: string): Promise<PublicAudit | null> {
   const report = readReport(row.report)
   if (!report) return null
 
-  if (row.viewed_at === null) {
+  if (dated && row.viewed_at === null) {
     const { error: viewError } = await supabase.from('lead_audits').update({ viewed_at: new Date().toISOString() }).eq('token', token).is('viewed_at', null)
     // The page matters more than the figure: it is shown, and the error said once in the server's log.
     if (viewError) console.warn(`[leads] audit ouvert, date non enregistrée : ${viewError.message}`)

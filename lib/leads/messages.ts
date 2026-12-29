@@ -21,7 +21,7 @@ import type { PauseReason, SendingFigures } from '@/src/core/domain/leads/sendin
 import type { SiteClass } from '@/src/core/domain/leads/site'
 import { checkText } from './audit-text'
 import { renderProspectEmail, renderReminderEmail } from './email'
-import { leadsOrigin, prospectLinks } from './links'
+import { auditPreviewUrl, leadsOrigin, prospectLinks } from './links'
 import { readStanding, STANDING_COLUMNS, type LeadStanding } from './standing-store'
 
 export type MessageStatus = 'ready' | 'validated' | 'sending' | 'sent' | 'discarded' | 'expired' | 'failed'
@@ -94,6 +94,8 @@ export interface QueueMessage {
   contactUntil: string
   /** The audit's worst findings, as the e-mail words them; null without an audit. */
   findings: { title: string; detail: string | null }[] | null
+  /** The audit as the prospect will see it, without counting as an opening; null without one. */
+  auditUrl: string | null
   /** What will leave: rendered now for a ready e-mail, the frozen one afterwards. */
   preview: { subject: string; text: string } | null
   /** Why a ready e-mail cannot be rendered (no audit, no address): it cannot be validated either. */
@@ -143,6 +145,11 @@ function findingsOf(row: MessageRow): QueueMessage['findings'] {
   return headlineChecks(report).map(checkText)
 }
 
+function auditUrlOf(row: MessageRow, origin: string | null): string | null {
+  if (!origin || !row.audit_token || !row.unsubscribe_token) return null
+  return auditPreviewUrl(prospectLinks(origin, { token: row.audit_token, unsubscribeToken: row.unsubscribe_token }).audit)
+}
+
 function toQueueMessage(row: MessageRow, origin: string | null): QueueMessage {
   let preview: QueueMessage['preview'] = row.subject && row.body_text ? { subject: row.subject, text: row.body_text } : null
   let previewError: string | null = null
@@ -174,6 +181,7 @@ function toQueueMessage(row: MessageRow, origin: string | null): QueueMessage {
     score: row.score,
     contactUntil: row.contact_until,
     findings: findingsOf(row),
+    auditUrl: auditUrlOf(row, origin),
     preview,
     previewError,
     error: row.error,

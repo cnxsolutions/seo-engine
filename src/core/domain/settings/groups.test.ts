@@ -29,7 +29,7 @@ const SERVICE_ACCOUNT = JSON.stringify({
 
 describe('les groupes', () => {
   it('connaît ses huit groupes, et rien d’autre', () => {
-    expect(SETTING_GROUP_IDS).toEqual(['email', 'openai', 'anthropic', 'serpapi', 'google_oauth', 'google_indexing', 'prospection', 'prospection_email'])
+    expect(SETTING_GROUP_IDS).toEqual(['email', 'openai', 'anthropic', 'serpapi', 'google_oauth', 'google_indexing', 'prospection', 'pagespeed', 'prospection_email'])
     expect(isSettingGroupId('openai')).toBe(true)
     expect(isSettingGroupId('toString')).toBe(false)
     expect(isSettingGroupId('supabase')).toBe(false)

@@ -18,6 +18,7 @@ export type SettingGroupId =
   | 'google_oauth'
   | 'google_indexing'
   | 'prospection'
+  | 'pagespeed'
   | 'prospection_email'
 
 export type FieldKind = 'text' | 'email' | 'port' | 'boolean' | 'secret' | 'secret_json'
@@ -80,6 +81,8 @@ export const SETTING_GROUPS: Readonly<Record<SettingGroupId, SettingGroup>> = {
       { key: 'accountantDepartments', kind: 'text', required: false },
     ],
   },
+  // docs/cadrage-leads.md § P9 (P9b): Google's test of the prospects' sites.
+  pagespeed: { id: 'pagespeed', fields: [{ key: 'apiKey', kind: 'secret', required: true }] },
   // docs/cadrage-leads.md § 4.2, MAIL-5, MAIL-6 (P5): the Brevo SMTP of the
   // prospecting, apart from the clients' one — a key typed here never leaves
   // through the e-mail group, and revoking it stops only the prospecting. The
@@ -107,7 +110,7 @@ export function isSettingGroupId(value: string): value is SettingGroupId {
 
 /**
  * A group whose secrets always go to the same service (OpenAI, Anthropic,
- * SerpApi, Google's token endpoint): nothing typed on the screen can send them
+ * SerpApi, PageSpeed, Google's token endpoint): nothing typed on the screen can send them
  * elsewhere, so a check may use the server's secret as it stands.
  */
 export function hasFixedDestination(id: SettingGroupId): boolean {

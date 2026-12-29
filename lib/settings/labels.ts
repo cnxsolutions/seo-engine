@@ -85,6 +85,15 @@ export const GROUP_TEXT: Readonly<Record<SettingGroupId, GroupText>> = {
     },
     check: 'Vérifier la clé',
   },
+  pagespeed: {
+    title: 'Test de vitesse (PageSpeed)',
+    description:
+      'Le test de Google qui note, sur téléphone, le site d’un prospect et celui de son premier concurrent. Gratuit. Sans clé, l’audit se fait sans ce test.',
+    fields: {
+      apiKey: { label: 'Clé de l’API PageSpeed Insights', hint: 'Dans Google Cloud, une clé limitée à cette API, et à l’adresse IP du serveur si vous le souhaitez' },
+    },
+    check: 'Vérifier la clé',
+  },
   prospection_email: {
     title: 'Envoi de la prospection',
     description:
