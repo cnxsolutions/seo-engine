@@ -6,20 +6,24 @@
 // Every night prepares the e-mails that may leave (`lead_prepare_messages`,
 // migration 038: the only place the sequence of R7 is written). Nothing leaves
 // before the operator validates it here. A ready e-mail is rendered live from
-// the frozen audit; validating it FREEZES the rendering — subject, HTML, text,
-// headers — and that exact e-mail is what the sending pass sends.
+// the frozen audit and the signature of Paramètres; validating it FREEZES the
+// rendering — subject, HTML, text, headers — and that exact e-mail is what the
+// sending pass sends. The queue shows it as the prospect will see it.
 //
 // The gestures are conditional writes (`… where status = 'ready'`): a row that
 // moved meanwhile answers `changed`, and the console reloads, never overwrites.
 
 import { readPublicUrl } from '@/lib/email/config'
 import type { OutgoingEmail } from '@/lib/email/templates'
+import { prospectSignature } from '@/lib/settings/values'
 import { createServiceClient } from '@/lib/supabase'
-import { headlineChecks, readReport } from '@/src/core/domain/leads/audit'
+import { readReport } from '@/src/core/domain/leads/audit'
+import { emailGaps } from '@/src/core/domain/leads/comparison'
 import type { MatchLevel } from '@/src/core/domain/leads/qualification'
 import type { PauseReason, SendingFigures } from '@/src/core/domain/leads/sending'
+import type { Signature } from '@/src/core/domain/leads/signature'
 import type { SiteClass } from '@/src/core/domain/leads/site'
-import { checkText } from './audit-text'
+import { reasonText } from './audit-rival-text'
 import { renderProspectEmail, renderReminderEmail } from './email'
 import { auditPreviewUrl, leadsOrigin, prospectLinks } from './links'
 import { readStanding, STANDING_COLUMNS, type LeadStanding } from './standing-store'
@@ -49,7 +53,8 @@ export interface MessageRow {
   company_label: string | null
   subject_label: string | null
   subject: string | null
-  body_text: string | null
+  /** Frozen at the validation, like the subject. */
+  html: string | null
   error: string | null
   validated_at: string | null
   sent_at: string | null
@@ -92,13 +97,13 @@ export interface QueueMessage {
   emailPage: string | null
   score: number
   contactUntil: string
-  /** The audit's worst findings, as the e-mail words them; null without an audit. */
-  findings: { title: string; detail: string | null }[] | null
+  /** What the first competitor has more, the only gaps an e-mail may name (A5); null without an audit. */
+  gaps: { title: string; detail: string }[] | null
   /** The audit as the prospect will see it, without counting as an opening; null without one. */
   auditUrl: string | null
   /** What will leave: rendered now for a ready e-mail, the frozen one afterwards. */
-  preview: { subject: string; text: string } | null
-  /** Why a ready e-mail cannot be rendered (no audit, no address): it cannot be validated either. */
+  preview: { subject: string; html: string } | null
+  /** Why a ready e-mail cannot be rendered (no gap, no signature, no address): it cannot be validated either. */
   previewError: string | null
   error: string | null
   validatedAt: string | null
@@ -122,27 +127,27 @@ function prospectOrigin(): { ok: true; origin: string } | { ok: false; reason: s
 }
 
 /** The e-mail a message would send now, with these corrections. Throws what is missing. */
-export function renderMessage(row: MessageRow, corrections: Corrections, origin: string): OutgoingEmail {
+export function renderMessage(row: MessageRow, corrections: Corrections, origin: string, signature: Signature | null): OutgoingEmail {
   const report = readReport(row.report)
   if (!row.email) throw new Error('le prospect n’a plus d’adresse')
   if (!row.audit_token || !row.unsubscribe_token || !report || !row.domain) throw new Error('l’audit du site manque')
-  // Built on the rules before P8: the night builds it again, unless the site is not open yet.
-  if (!report.seen) throw new Error('l’audit de ce site doit être refait, la nuit prochaine si le site est ouvert')
+  // Built before P9b, without any competitor: the night builds it again, unless the site is not open yet.
+  if (report.version === 1) throw new Error('l’audit de ce site doit être refait, la nuit prochaine si le site est ouvert')
   const input = {
     to: row.email,
     companyName: corrections.companyLabel ?? row.name,
     domain: row.domain,
     report,
     links: prospectLinks(origin, { token: row.audit_token, unsubscribeToken: row.unsubscribe_token }),
+    signature,
     subject: corrections.subjectLabel,
   }
   return row.step === 2 ? renderReminderEmail(input) : renderProspectEmail(input)
 }
 
-function findingsOf(row: MessageRow): QueueMessage['findings'] {
+function gapsOf(row: MessageRow): QueueMessage['gaps'] {
   const report = readReport(row.report)
-  if (!report) return null
-  return headlineChecks(report).map(checkText)
+  return report && emailGaps(report).map((gap) => reasonText(gap, report))
 }
 
 function auditUrlOf(row: MessageRow, origin: string | null): string | null {
@@ -150,14 +155,14 @@ function auditUrlOf(row: MessageRow, origin: string | null): string | null {
   return auditPreviewUrl(prospectLinks(origin, { token: row.audit_token, unsubscribeToken: row.unsubscribe_token }).audit)
 }
 
-function toQueueMessage(row: MessageRow, origin: string | null): QueueMessage {
-  let preview: QueueMessage['preview'] = row.subject && row.body_text ? { subject: row.subject, text: row.body_text } : null
+function toQueueMessage(row: MessageRow, origin: string | null, signature: Signature | null): QueueMessage {
+  let preview: QueueMessage['preview'] = row.subject && row.html ? { subject: row.subject, html: row.html } : null
   let previewError: string | null = null
   if (row.status === 'ready') {
     try {
       if (!origin) throw new Error('APP_PUBLIC_URL absente du serveur')
-      const email = renderMessage(row, { companyLabel: row.company_label, subjectLabel: row.subject_label }, origin)
-      preview = { subject: email.subject, text: email.text }
+      const email = renderMessage(row, { companyLabel: row.company_label, subjectLabel: row.subject_label }, origin, signature)
+      preview = { subject: email.subject, html: email.html }
     } catch (error) {
       previewError = error instanceof Error ? error.message : String(error)
     }
@@ -180,7 +185,7 @@ function toQueueMessage(row: MessageRow, origin: string | null): QueueMessage {
     emailPage: row.email_page,
     score: row.score,
     contactUntil: row.contact_until,
-    findings: findingsOf(row),
+    gaps: gapsOf(row),
     auditUrl: auditUrlOf(row, origin),
     preview,
     previewError,
@@ -217,22 +222,26 @@ export async function readMessageQueue(view: QueueView, page: number): Promise<Q
   ])
   if (queue.error) throw new Error(`file d’envoi illisible : ${queue.error.message}`)
   const rows = (queue.data ?? []) as (Omit<MessageRow, keyof PageExtras> & { total: number })[]
-  const extras = await readPageExtras(rows.map((row) => row.id))
+  const [extras, signature] = await Promise.all([readPageExtras(rows.map((row) => row.id)), prospectSignature()])
   const origin = prospectOrigin()
   return {
-    items: rows.map((row) => toQueueMessage({ ...row, ...(extras.get(row.id) ?? NO_EXTRAS) }, origin.ok ? origin.origin : null)),
+    items: rows.map((row) => toQueueMessage({ ...row, ...(extras.get(row.id) ?? NO_EXTRAS) }, origin.ok ? origin.origin : null, signature)),
     lastPage: Math.max(1, Math.ceil(Number(rows[0]?.total ?? 0) / QUEUE_PAGE_SIZE)),
     counts,
   }
 }
 
-/** What the queue of 038 does not return: who validated, when the audit was first opened (P6), the place on Maps (P9a). */
-type PageExtras = Pick<MessageRow, 'validated_by' | 'viewed_at' | 'standing'>
-const NO_EXTRAS: PageExtras = { validated_by: null, viewed_at: null, standing: null }
+/**
+ * What the queue of 038 does not return: who validated, when the audit was first
+ * opened (P6), the place on Maps (P9a), the frozen e-mail as it looks (P9c).
+ */
+type PageExtras = Pick<MessageRow, 'validated_by' | 'viewed_at' | 'standing' | 'html'>
+const NO_EXTRAS: PageExtras = { validated_by: null, viewed_at: null, standing: null, html: null }
 
 interface ExtrasRow {
   id: string
   validated_by: ValidatedBy | null
+  html: string | null
   leads: { lead_audits: { viewed_at: string | null } | { viewed_at: string | null }[] | null; lead_standings: unknown }
 }
 
@@ -244,12 +253,13 @@ async function readPageExtras(ids: readonly string[]): Promise<Map<string, PageE
   if (ids.length === 0) return new Map()
   const { data, error } = await createServiceClient()
     .from('lead_messages')
-    .select(`id, validated_by, leads!inner(lead_audits(viewed_at), lead_standings(${STANDING_COLUMNS}))`)
+    .select(`id, validated_by, html, leads!inner(lead_audits(viewed_at), lead_standings(${STANDING_COLUMNS}))`)
     .in('id', [...ids])
   if (error) throw new Error(`file d’envoi illisible : ${error.message}`)
   return new Map(
     ((data ?? []) as unknown as ExtrasRow[]).map((row) => [row.id, {
       validated_by: row.validated_by,
+      html: row.html,
       viewed_at: embedded(row.leads.lead_audits)?.viewed_at ?? null,
       standing: readStanding(embedded(row.leads.lead_standings)),
     }]),
@@ -306,7 +316,7 @@ async function readMessage(id: string): Promise<MessageRow | null> {
     company_label: row.company_label,
     subject_label: row.subject_label,
     subject: null,
-    body_text: null,
+    html: null,
     error: null,
     validated_at: null,
     sent_at: null,
@@ -349,7 +359,7 @@ export async function validateMessage(id: string, corrections: Corrections, by: 
 
   let email: OutgoingEmail
   try {
-    email = renderMessage(row, corrections, origin.origin)
+    email = renderMessage(row, corrections, origin.origin, await prospectSignature())
   } catch (error) {
     return { kind: 'problem', message: error instanceof Error ? error.message : String(error) }
   }

@@ -39,7 +39,7 @@ production n'est touchee que pour appliquer une migration avant un merge.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 3 005 tests (262 fichiers), tous verts
+npm test             # Vitest          — 3 159 tests (273 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -114,7 +114,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `052`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `053`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`). Une
@@ -294,9 +294,7 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   Prospection : c'est l'interrupteur. Quota Sirene : 30 requetes par minute.
   Juste apres, un departement de **cabinets comptables deja installes** (P9e,
   `lib/leads/collect-established.ts`), dans l'ordre de la liste de Parametres >
-  Prospection : vide, aucun. Ils n'ont ni audit ni e-mail tant que P9b et P9c ne
-  sont pas la (`lead_audits_due`, 051) : lever cette ligne avant enverrait
-  l'ancien e-mail que CNX a refuse.
+  Prospection : vide, aucun.
 - **Les domaines** (P2, `lib/leads/collect-domains.ts`) suivent, dans le meme
   passage : la liste AFNIC des .fr de la veille, et les domaines que le nom de
   chaque entreprise gardee suggere, tous verifies dans le DNS. Un domaine
@@ -326,6 +324,11 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   premier concurrent et le test PageSpeed des deux sites (cle dans Parametres,
   facultative) : `comparison.ts` dit ce qui est un ecart, et une enseigne qui
   est le nom d'une personne ne se montre jamais (`person-name.ts`).
+  **Pas d'ecart prouve, pas d'e-mail** (P9c, 053) : `emailGaps` compte ce qu'un
+  e-mail peut citer, l'audit garde ce nombre (`lead_audits.gaps`), et la nuit ne
+  prepare que sur un nombre positif. La signature (prenom, telephone) se saisit
+  dans Parametres > Envoi de la prospection, jamais dans le code : sans elle,
+  aucun e-mail ne se rend.
 - **L'envoi** (P5, `lib/leads/send.ts`, `lib/leads/messages.ts`) : la nuit, a
   1 h 30, la fonction SQL `lead_prepare_messages` (038) met dans
   `lead_messages` le premier e-mail de chaque prospect audite et joignable, et

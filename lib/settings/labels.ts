@@ -105,12 +105,14 @@ export const GROUP_TEXT: Readonly<Record<SettingGroupId, GroupText>> = {
       user: { label: 'Identifiant SMTP', hint: 'Celui que Brevo affiche à côté des clés SMTP' },
       password: { label: 'Clé SMTP du démarchage', hint: 'Une clé créée pour lui seul dans Brevo' },
       from: { label: 'Expéditeur', hint: 'CNX Solutions <contact@cnx-solutions.fr> si vide' },
+      signatureName: { label: 'Signature : prénom', hint: 'Au bas de chaque e-mail, suivi de « CNX Solutions ». Sans signature, aucun e-mail ne se prépare' },
+      signaturePhone: { label: 'Signature : téléphone', hint: 'Le numéro qu’un prospect peut appeler, 10 chiffres' },
       webhookSecret: {
         label: 'Secret du webhook Brevo',
         hint: '24 caractères au moins, à reprendre comme mot de passe du webhook déclaré dans Brevo (rebonds, plaintes)',
       },
     },
-    check: 'Envoyer un e-mail de test',
+    check: 'Envoyer un exemple',
   },
 }
 

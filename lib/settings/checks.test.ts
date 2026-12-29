@@ -99,13 +99,21 @@ describe('runCheck — Prospection', () => {
 })
 
 describe('runCheck — envoi de la prospection', () => {
-  const values = { host: '127.0.0.1', port: 54325, secure: false, user: 'compte', password: 'cle', from: '', webhookSecret: 'x'.repeat(24) }
+  const values = { host: '127.0.0.1', port: 54325, secure: false, user: 'compte', password: 'cle', from: '', webhookSecret: 'x'.repeat(24), signatureName: 'Camille', signaturePhone: '0123456789' }
 
-  it('envoie le test a l expediteur, la boite des reponses, avec un lien a survoler', async () => {
+  it('envoie a l expediteur, la boite des reponses, l e-mail qu un prospect recoit, signe', async () => {
     const { given, sent } = deps(json(200, {}))
     expect(await runCheck('prospection_email', values, given)).toMatchObject({ ok: true, message: expect.stringContaining('contact@cnx-solutions.fr') })
     expect(sent[0].to).toBe('contact@cnx-solutions.fr')
-    expect(sent[0].html).toContain('href="https://www.cnx-solutions.fr/"')
+    expect(sent[0].subject).toMatch(/^\[Exemple\]/)
+    expect(sent[0].html).toContain('01 23 45 67 89')
+    expect(sent[0].html).toMatch(/href="http:\/\/leads\.localhost:\d+\/confidentialite"/)
+  })
+
+  it('demande la signature avant d envoyer', async () => {
+    const { given, sent } = deps(json(200, {}))
+    expect(await runCheck('prospection_email', { ...values, signaturePhone: '' }, given)).toMatchObject({ ok: false, message: expect.stringContaining('Signature : téléphone') })
+    expect(sent).toHaveLength(0)
   })
 
   it('refuse, hors production, un autre serveur que celui du poste', async () => {

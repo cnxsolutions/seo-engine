@@ -25,6 +25,7 @@ import { saveReadings } from '@/lib/leads/sites'
 import { saveStanding } from '@/lib/leads/standing-store'
 import { emailFingerprint } from '@/lib/leads/suppressions'
 import { buildReport, type SiteObservation } from '@/src/core/domain/leads/audit'
+import { BEHIND } from '@/src/core/domain/leads/audit.fixture'
 import type { CreatedCompany } from '@/src/core/domain/leads/intake'
 
 const TODAY = '2026-12-20'
@@ -157,12 +158,11 @@ describe('les prospects a auditer', () => {
     expect(await dueSirens()).toEqual([CASES.due.siren, CASES.leaving.siren])
   })
 
-  it('aucun cabinet deja installe, tant que le nouvel audit n existe pas (051) : donc aucun e-mail', async () => {
+  it('un cabinet deja installe aussi, depuis le nouvel e-mail (053)', async () => {
     const setSource = (source: string) => db.query('update public.lead_companies set source = $2 where siren = $1', [CASES.due.siren, source])
     await setSource('sirene_stock')
-    expect(await dueSirens()).toEqual([CASES.leaving.siren])
-    await setSource('sirene')
     expect(await dueSirens()).toEqual([CASES.due.siren, CASES.leaving.siren])
+    await setSource('sirene')
   })
 
   it('un audit enregistre les sort de la liste ; refait pour un autre domaine, il garde ses jetons', async () => {
@@ -177,9 +177,17 @@ describe('les prospects a auditer', () => {
     expect(await dueSirens()).toEqual([])
   })
 
-  it('un audit d avant P9b est a refaire, garde ses jetons et s ouvre toujours (045, 052)', async () => {
+  it('un audit garde le nombre d ecarts que l e-mail peut citer (053)', async () => {
+    const gaps = async () => (await db.query<{ gaps: number | null }>('select gaps from public.lead_audits where lead_id = $1', [leadIds.get(CASES.due.siren)])).rows[0].gaps
+    expect(await gaps()).toBe(0)
+    await saveAudits([{ ...audit(CASES.due.siren, D('nouveau')), report: buildReport(OBSERVATION, TODAY, BEHIND) }])
+    expect(await gaps()).toBe(3)
+    await saveAudits([audit(CASES.due.siren, D('nouveau'))])
+  })
+
+  it('un audit d avant P9b est a refaire, garde ses jetons et s ouvre toujours (045, 053)', async () => {
     const before = await tokensOf(CASES.due.siren)
-    await db.query(`update public.lead_audits set report = (report - 'seen' - 'place' - 'rival' - 'test') || '{"version": 1}' where lead_id = $1`, [leadIds.get(CASES.due.siren)])
+    await db.query(`update public.lead_audits set gaps = null, report = (report - 'seen' - 'place' - 'rival' - 'test') || '{"version": 1}' where lead_id = $1`, [leadIds.get(CASES.due.siren)])
     expect(await dueSirens()).toEqual([CASES.due.siren])
     // En attendant, le lien d'un e-mail deja parti ouvre toujours l'ancien.
     expect((await publicAudit(before.token))?.report.seen).toBeNull()
@@ -295,8 +303,9 @@ describe('l e-mail recu (recette de P4)', () => {
       to,
       companyName: `PLOMBERIE FICTIVE ${CASES.due.siren}`,
       domain: D('nouveau'),
-      report: buildReport(OBSERVATION, TODAY),
+      report: buildReport(OBSERVATION, TODAY, BEHIND),
       links,
+      signature: { name: 'Camille', phone: '01 23 45 67 89', dial: '+33123456789' },
     })
     await createSmtpMailer({ host: '127.0.0.1', port: 54325, secure: false, auth: null }, 'CNX Solutions <contact@cnx-solutions.fr>').send(email)
 

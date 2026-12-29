@@ -12,9 +12,9 @@ import { ownReviews, type ComparedRow, type Headline, type RowId, type StepId } 
 import { frenchDate } from './audit-text'
 
 export const ordinal = (rank: number): string => (rank === 1 ? '1er' : `${rank}e`)
-const decimal = (value: number): string => value.toFixed(1).replace('.', ',')
-const count = (value: number): string => value.toLocaleString('fr-FR')
-const seconds = (ms: number): string => `${decimal(ms / 1000)} s`
+export const decimal = (value: number): string => value.toFixed(1).replace('.', ',')
+export const count = (value: number): string => value.toLocaleString('fr-FR')
+export const seconds = (ms: number): string => `${decimal(ms / 1000)} s`
 
 // ─── The first card ──────────────────────────────────────────────────────────
 
@@ -31,7 +31,7 @@ const HEADLINES: Readonly<Record<Exclude<Headline, 'site'>, (rank: string) => st
 export const headlineText = (headline: Exclude<Headline, 'site'>, place: AuditPlace): string => HEADLINES[headline](ordinal(place.rank ?? 0))
 
 export function placeSentence({ query, outcome, rank, resultsRead }: AuditPlace): string {
-  const searched = `Nous avons cherché « ${query} » sur Google Maps, comme le ferait un client.`
+  const searched = `Nous avons cherché «\u00a0${query}\u00a0» sur Google Maps, comme le ferait un client.`
   switch (outcome) {
     case 'absent':
       return `${searched} Votre entreprise n’est pas dans les ${resultsRead} premiers résultats, et nous n’avons trouvé aucune fiche à votre nom.`

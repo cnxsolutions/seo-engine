@@ -97,6 +97,9 @@ export const SETTING_GROUPS: Readonly<Record<SettingGroupId, SettingGroup>> = {
       { key: 'user', kind: 'text', required: true, destination: true },
       { key: 'password', kind: 'secret', required: true },
       { key: 'from', kind: 'text', required: false },
+      // Who signs, and the number to call (P9c). Never in the code: the repository is public.
+      { key: 'signatureName', kind: 'text', required: false },
+      { key: 'signaturePhone', kind: 'text', required: false },
       { key: 'webhookSecret', kind: 'secret', required: true },
     ],
   },

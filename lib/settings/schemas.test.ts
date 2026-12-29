@@ -46,6 +46,12 @@ describe('parseGroupInput — Envoi de la prospection', () => {
     expect(parseGroupInput('prospection_email', { values: { ...values, webhookSecret: 'court' } })).toEqual({ ok: false, field: 'webhookSecret' })
   })
 
+  it('garde la signature, et refuse ce qui n est pas un numero (P9c)', () => {
+    const signed = { ...values, signatureName: 'Camille', signaturePhone: '01 23 45 67 89' }
+    expect(parseGroupInput('prospection_email', { values: signed })).toEqual({ ok: true, values: signed })
+    expect(parseGroupInput('prospection_email', { values: { ...signed, signaturePhone: '01 23' } })).toEqual({ ok: false, field: 'signaturePhone' })
+  })
+
   it('exige l identifiant SMTP, que Brevo demande toujours', () => {
     expect(parseGroupInput('prospection_email', { values: { ...values, user: ' ' } })).toEqual({ ok: false, field: 'user' })
   })

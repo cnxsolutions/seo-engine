@@ -378,8 +378,8 @@ Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN »
   aujourd'hui sur le plafond du jour, envoyés sur 30 jours et réponses, rebonds, plaintes), puis trois onglets
   « À valider », « Validés », « Envoyés », paginés par 20. Chaque ligne : l'étape (premier e-mail ou relance),
   l'entreprise et sa ville, son site, la preuve ou l'indice, l'adresse et la page où elle a été lue ; au centre, deux
-  plis, « Ce que l'audit a relevé » et « L'e-mail tel qu'il partira » (objet, puis le texte brut dans un `pre`). « Corriger »
-  ouvre une `ConfirmDialog` à deux champs (nom de l'entreprise, objet) qui valide en même temps. Une ligne disparaît
+  plis, « Ce que son concurrent a de plus, dans les mots de l'audit » et « L'e-mail tel que le prospect le verra » (P9c : l'objet, puis l'e-mail rendu
+  dans un cadre `sandbox` : ni script, ni lien qui s'ouvre). « Corriger » ouvre une `ConfirmDialog` à deux champs (nom de l'entreprise, objet) qui valide en même temps. Une ligne disparaît
   dès le geste, revient avec les mots du serveur s'il refuse ; « A répondu » sur un e-mail envoyé. En P6, deux gestes
   de plus sur un e-mail envoyé, « Devenu client » (qui ouvre l'ajout d'un site, pré-rempli du nom et de l'adresse du
   site, la ville et l'activité dans un bandeau) et « A refusé » ; la date à laquelle le prospect a ouvert son audit, et
@@ -405,6 +405,10 @@ Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN »
   concurrent) ; « Pourquoi on l'appelle avant vous » ; les quatre notes de Google en anneaux, aux couleurs de Google (90,
   50) ; ce que dit son site ; trois gestes au plus. Barres et anneaux sont des SVG dont la taille est un attribut : la CSP
   de la page refuse un `style`. `components/leads/AuditRival.tsx`, `lib/leads/audit-rival-text.ts`.
+- **E-mail au prospect** (P9c, `lib/leads/email.ts`, `email-blocks.ts`) : le cadre bleu nuit de tous les e-mails. En titre, le
+  premier écart (« On ne vous trouve pas »). Puis deux cases côte à côte, « Vous » en rouge et le premier en vert : la
+  place en grand, les avis dessous ; deux lignes de chiffres sur les sites, mêmes couleurs que l'audit ; un bouton, un
+  lien, un geste à faire, la signature. Tient à 375 px, sans image. Un chiffre dit toujours la même chose que sa couleur.
 - **Désinscription** (`/desinscription/<lien>`, P4) : la coquille `AuthShell` de la désinscription de l'espace
   client. Un bouton, une confirmation, rien d'autre. Elle ne change rien à l'ouverture : un bouton poste.
 

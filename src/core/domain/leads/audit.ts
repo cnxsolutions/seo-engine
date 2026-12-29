@@ -215,11 +215,6 @@ function leaderOf({ rank, name, website, rating, reviews }: RankedPlace): Leader
   return { rank, name: shown, website: shown === null ? null : website, rating, reviews }
 }
 
-/** The checks to name first — in the e-mail, the worst few. */
-export function headlineChecks(report: AuditReport, count = 3): AuditCheck[] {
-  return report.checks.filter((check) => check.verdict !== 'ok').slice(0, count)
-}
-
 // ─── A stored report ─────────────────────────────────────────────────────────
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/

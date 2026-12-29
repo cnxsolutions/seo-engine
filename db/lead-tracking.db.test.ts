@@ -13,7 +13,7 @@
 // Guadeloupe: segments no other test touches. Everything is deleted in afterAll.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Client } from 'pg'
 import { connect } from '../scripts/db-connect.mjs'
 import { saveAudits } from '@/lib/leads/audits'
@@ -22,7 +22,13 @@ import { newLeadToken } from '@/lib/leads/links'
 import { markOutcome, readMessageQueue } from '@/lib/leads/messages'
 import { autoValidate, guardSegments, purgeProspects, readRates, readSegments, startSegment, stopSegment } from '@/lib/leads/tracking'
 import { buildReport, type SiteObservation } from '@/src/core/domain/leads/audit'
+import { BEHIND } from '@/src/core/domain/leads/audit.fixture'
 import { ACTIVITY_GROUPS, REGIONS } from '@/src/core/domain/leads/tracking'
+
+vi.mock('@/lib/settings/values', async (original) => ({
+  ...(await original<typeof import('@/lib/settings/values')>()),
+  prospectSignature: async () => ({ name: 'Camille', phone: '01 23 45 67 89', dial: '+33123456789' }),
+}))
 
 const STARTED = new Date().toISOString()
 const SINCE = new Date(Date.now() - 86_400_000).toISOString()
@@ -148,7 +154,7 @@ async function audit(siren: string) {
       domain,
       token: newLeadToken(),
       unsubscribeToken: newLeadToken(),
-      report: buildReport({ ...OBSERVATION, siteUrl: `https://${domain}/` }, TODAY),
+      report: buildReport({ ...OBSERVATION, siteUrl: `https://${domain}/` }, TODAY, BEHIND),
     },
   ])
 }

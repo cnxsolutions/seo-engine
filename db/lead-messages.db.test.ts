@@ -12,7 +12,7 @@
 // test's own.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest'
 import type { Client } from 'pg'
 import { connect } from '../scripts/db-connect.mjs'
 import { saveAudits } from '@/lib/leads/audits'
@@ -26,14 +26,20 @@ import { saveReadings } from '@/lib/leads/sites'
 import { emailFingerprint } from '@/lib/leads/suppressions'
 import { readEmailConfig } from '@/lib/email/config'
 import { buildReport, type SiteObservation } from '@/src/core/domain/leads/audit'
+import { BEHIND } from '@/src/core/domain/leads/audit.fixture'
 import type { CreatedCompany } from '@/src/core/domain/leads/intake'
+
+vi.mock('@/lib/settings/values', async (original) => ({
+  ...(await original<typeof import('@/lib/settings/values')>()),
+  prospectSignature: async () => ({ name: 'Camille', phone: '01 23 45 67 89', dial: '+33123456789' }),
+}))
 
 const TODAY = '2026-12-21'
 const STARTED = new Date().toISOString()
 const STAMP = Date.now().toString(36)
 const D = (name: string) => `${name}.example-p5.fr`
 
-/** One prospect per case: its window, whether it has an address and an audit. */
+/** One prospect per case: its window, whether it has an address and an audit, and a competitor who has more. */
 const CASES = {
   ready: { siren: '918000043', from: '2026-12-10', until: '2027-01-05', email: true, audit: true },
   second: { siren: '918000050', from: '2026-12-10', until: '2027-01-05', email: true, audit: true },
@@ -41,6 +47,7 @@ const CASES = {
   notYet: { siren: '918000076', from: '2026-12-28', until: '2027-01-20', email: true, audit: true },
   past: { siren: '918000084', from: '2026-11-10', until: '2026-12-10', email: true, audit: true },
   noEmail: { siren: '918000092', from: '2026-12-10', until: '2027-01-05', email: false, audit: true },
+  noGap: { siren: '918000100', from: '2026-12-10', until: '2027-01-05', email: true, audit: true },
 } as const
 
 const SIRENS = Object.values(CASES).map((entry) => entry.siren)
@@ -94,6 +101,15 @@ function sending(overrides: Partial<SendDeps> = {}): SendDeps {
   }
 }
 
+/** `behind`: a competitor has more; otherwise its place was never read. */
+const auditOf = (siren: string, behind: boolean) => ({
+  leadId: leadIds.get(siren) as string,
+  domain: D(`site-${siren}`),
+  token: newLeadToken(),
+  unsubscribeToken: newLeadToken(),
+  report: buildReport({ ...OBSERVATION, siteUrl: `https://${D(`site-${siren}`)}/` }, TODAY, behind ? BEHIND : undefined),
+})
+
 async function messagesOf(siren: string) {
   const { rows } = await db.query<{ id: string; step: number; status: string; outcome: string | null; headers: Record<string, string> | null; subject: string | null }>(
     'select id, step, status, outcome, headers, subject from public.lead_messages where lead_id = $1 order by step',
@@ -142,17 +158,7 @@ beforeAll(async () => {
     )
     leadIds.set(entry.siren, rows[0].id)
   }
-  await saveAudits(
-    Object.values(CASES)
-      .filter((entry) => entry.audit)
-      .map((entry) => ({
-        leadId: leadIds.get(entry.siren) as string,
-        domain: D(`site-${entry.siren}`),
-        token: newLeadToken(),
-        unsubscribeToken: newLeadToken(),
-        report: buildReport({ ...OBSERVATION, siteUrl: `https://${D(`site-${entry.siren}`)}/` }, TODAY),
-      })),
-  )
+  await saveAudits(Object.values(CASES).filter((entry) => entry.audit).map(({ siren }) => auditOf(siren, siren !== CASES.noGap.siren)))
 })
 
 afterAll(async () => {
@@ -206,7 +212,7 @@ describe('droits', () => {
 })
 
 describe('la preparation de la nuit (R6, R7)', () => {
-  it('un premier e-mail pour chaque prospect joignable, audite, dans sa fenetre ; rien d autre', async () => {
+  it('un premier e-mail pour chaque prospect joignable, avec un ecart prouve (A5), dans sa fenetre ; rien d autre', async () => {
     const outcome = await prepareMessages({ settings: async () => ({ enabled: true, sireneKey: null }), prepare: prepareQueue, now: () => LAST_PASS })
     expect(outcome).toMatchObject({ status: 'done', remindersReady: 0 })
     expect(await preparedSirens()).toEqual([CASES.ready.siren, CASES.second.siren])
@@ -223,28 +229,63 @@ describe('la preparation de la nuit (R6, R7)', () => {
     const ours = queue.items.filter((item) => SIRENS.some((siren) => item.leadId === leadIds.get(siren)))
     expect(ours).toHaveLength(2)
     expect(ours[0]).toMatchObject({ step: 1, status: 'ready', town: 'TROYES', previewError: null })
-    expect(ours[0].preview?.subject).toMatch(/^Votre site site-/)
-    expect(ours[0].findings?.length).toBeGreaterThan(0)
+    expect(ours[0].preview?.subject).toContain('on ne vous trouve pas')
+    expect(ours[0].preview?.html).toContain('01 23 45 67 89')
+    expect(ours[0].gaps?.map((gap) => gap.title)).toEqual(['Il est sur la carte.', 'Il a 130 avis.', 'Son site a 55 pages, le vôtre 3.'])
     expect(queue.counts.ready).toBeGreaterThanOrEqual(2)
   })
 })
 
-describe('un audit refait rend l e-mail a l operateur (045)', () => {
+describe('pas d ecart prouve, pas d e-mail (A5, 053)', () => {
+  const night = () => db.query('select * from public.lead_prepare_messages($1)', [TODAY])
+  const of = async () => (await messagesOf(CASES.noGap.siren)).map(({ status }) => status)
+
+  it('l e-mail vient avec l ecart, expire sans lui, et revient avec lui', async () => {
+    expect(await of()).toEqual([])
+    await saveAudits([auditOf(CASES.noGap.siren, true)])
+    await night()
+    expect(await of()).toEqual(['ready'])
+
+    const [message] = await messagesOf(CASES.noGap.siren)
+    expect(await validateMessage(message.id, { companyLabel: null, subjectLabel: null })).toMatchObject({ kind: 'done' })
+    await saveAudits([auditOf(CASES.noGap.siren, false)])
+    await night()
+    expect(await of()).toEqual(['expired'])
+
+    await saveAudits([auditOf(CASES.noGap.siren, true)])
+    await night()
+    expect(await of()).toEqual(['ready'])
+    const { rows } = await db.query('select html, validated_at from public.lead_messages where id = $1', [message.id])
+    expect(rows).toEqual([{ html: null, validated_at: null }])
+  })
+
+  it('un e-mail expire pour un motif, ou ecarte, ne revient pas', async () => {
+    const set = (status: string, error: string | null) => db.query('update public.lead_messages set status = $2, error = $3 where lead_id = $1', [leadIds.get(CASES.noGap.siren), status, error])
+    await set('expired', 'entreprise devenue cliente')
+    await night()
+    expect(await of()).toEqual(['expired'])
+    await set('discarded', null)
+    await night()
+    expect(await of()).toEqual(['discarded'])
+  })
+})
+
+describe('un audit refait rend l e-mail a l operateur (045, 053)', () => {
   const statusOf = async () => (await messagesOf(CASES.ready.siren))[0].status
 
-  it('valide sur un audit d avant P8, il ne part pas : la migration et la nuit le rendent', async () => {
+  it('valide sur un audit d avant P9c, il ne part pas : la migration et la nuit le rendent', async () => {
     const lead = leadIds.get(CASES.ready.siren)
     const [message] = await messagesOf(CASES.ready.siren)
     expect(await validateMessage(message.id, { companyLabel: null, subjectLabel: null })).toMatchObject({ kind: 'done' })
     const { rows } = await db.query<{ report: unknown }>('select report from public.lead_audits where lead_id = $1', [lead])
 
-    await db.query("update public.lead_audits set report = report - 'seen' where lead_id = $1", [lead])
+    await db.query(`update public.lead_audits set gaps = null, report = (report - 'place' - 'rival' - 'test') || '{"version": 1}' where lead_id = $1`, [lead])
     await db.query('select * from public.lead_prepare_messages($1)', [TODAY])
     expect(await statusOf()).toBe('ready')
     // Ni valide a la main, tant que l'audit n'est pas refait.
     expect(await validateMessage(message.id, { companyLabel: null, subjectLabel: null })).toMatchObject({ kind: 'problem' })
 
-    await db.query('update public.lead_audits set report = $2 where lead_id = $1', [lead, JSON.stringify(rows[0].report)])
+    await db.query('update public.lead_audits set gaps = 3, report = $2 where lead_id = $1', [lead, JSON.stringify(rows[0].report)])
     expect(await validateMessage(message.id, { companyLabel: null, subjectLabel: null })).toMatchObject({ kind: 'done' })
     await db.query("update public.lead_audits set audited_at = now() + interval '1 minute' where lead_id = $1", [lead])
     await db.query('select * from public.lead_prepare_messages($1)', [TODAY])

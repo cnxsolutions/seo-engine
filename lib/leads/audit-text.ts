@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Prospecting — what a prospect reads: the audit, the e-mail, the unsubscribe
+// Prospecting — what a prospect reads: the audit, the unsubscribe
 // docs/cadrage-leads.md AUD-1, AUD-3, MAIL-1 to MAIL-3, R8; docs/design.md § 9.7
 // ─────────────────────────────────────────────────────────────────────────────
 //
@@ -95,7 +95,7 @@ export function frenchDate(day: string): string {
 
 export const CNX_CONTACT = 'contact@cnx-solutions.fr'
 
-/** What CNX does, in one sentence: the same in the e-mail and on the audit page. */
+/** What CNX does, in one sentence. */
 const CNX_PITCH = 'CNX Solutions crée des sites et les fait remonter dans Google.'
 
 // ─── The audit page (/a/<lien>) ──────────────────────────────────────────────
@@ -131,24 +131,4 @@ export const UNSUBSCRIBE_TEXT = {
   button: 'Ne plus recevoir de messages',
   definitive: 'Un clic suffit, et c’est définitif.',
   tooMany: 'Trop de demandes, réessayez dans une minute.',
-} as const
-
-// ─── The e-mail (MAIL-1, R8) ─────────────────────────────────────────────────
-
-export const EMAIL_TEXT = {
-  subject: (domain: string) => `Votre site ${domain}`,
-  greeting: 'Bonjour,',
-  findingsIntro: (domain: string) => `En visitant votre site ${domain}, nous avons noté ce qui peut vous coûter des clients :`,
-  noFindings: (domain: string) => `Nous avons visité votre site ${domain} : il est bien construit. Reste à le faire trouver par vos futurs clients.`,
-  auditAction: 'Voir le détail',
-  pitch: `${CNX_PITCH} Si vous voulez en parler, répondez simplement à ce message.`,
-  signature: ['Bonne journée,', 'L’équipe CNX Solutions'],
-  // R8: who writes, to whom and why; the source of the data and the rights, one click away; the way out.
-  purpose: (company: string) => `CNX Solutions écrit à ${company} pour lui proposer ses services de création de site et de référencement.`,
-  dataLink: 'Vos données et vos droits',
-  optOutLink: 'Ne plus recevoir nos messages',
-  // The reminder (MAIL-7, decision 9): once, at J+6, shorter than the first e-mail.
-  reminderSubject: (domain: string) => `Votre site ${domain}, suite`,
-  reminderIntro: (domain: string) => `Nous vous avons écrit la semaine dernière au sujet de votre site ${domain}. Nos remarques sont toujours en ligne :`,
-  reminderOutro: 'Si le sujet vous intéresse, répondez simplement à ce message. Sinon, nous ne vous écrirons plus.',
 } as const
