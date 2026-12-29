@@ -2,6 +2,7 @@
 // null when the group is configured nowhere. Callers say what is missing in
 // their own words (« Clé OpenAI absente : à saisir dans Paramètres »).
 
+import { parseDepartments } from '@/src/core/domain/leads/established'
 import { DEFAULT_PRIORITY_ACTIVITIES, parseActivityList } from '@/src/core/domain/leads/qualification'
 import { hasValue, type SettingValues } from '@/src/core/domain/settings/groups'
 import { settingsOf } from './store'
@@ -49,6 +50,12 @@ export async function prospectionSettings(): Promise<ProspectionSettings> {
     enabled: values.enabled === true,
     sireneKey: hasValue(values.sireneKey) ? String(values.sireneKey) : null,
   }
+}
+
+/** Whose accounting firms already in business are collected (P9e), in the order typed; none: nothing is. */
+export async function accountantDepartments(): Promise<readonly string[]> {
+  const { values } = await settingsOf('prospection')
+  return hasValue(values.accountantDepartments) ? parseDepartments(String(values.accountantDepartments)).codes : []
 }
 
 /**

@@ -114,7 +114,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `050`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `051`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`). Une
@@ -292,6 +292,11 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   (`src/core/domain/leads/intake.ts`) et ne garde que celles-la. Rien ne tourne
   sans la case « Collecte en service » ET la cle Sirene de Parametres >
   Prospection : c'est l'interrupteur. Quota Sirene : 30 requetes par minute.
+  Juste apres, un departement de **cabinets comptables deja installes** (P9e,
+  `lib/leads/collect-established.ts`), dans l'ordre de la liste de Parametres >
+  Prospection : vide, aucun. Ils n'ont ni audit ni e-mail tant que P9b et P9c ne
+  sont pas la (`lead_audits_due`, 051) : lever cette ligne avant enverrait
+  l'ancien e-mail que CNX a refuse.
 - **Les domaines** (P2, `lib/leads/collect-domains.ts`) suivent, dans le meme
   passage : la liste AFNIC des .fr de la veille, et les domaines que le nom de
   chaque entreprise gardee suggere, tous verifies dans le DNS. Un domaine

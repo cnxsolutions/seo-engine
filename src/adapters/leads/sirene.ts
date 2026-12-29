@@ -5,7 +5,8 @@
 //
 // Reads the head offices of the companies INSEE processed on a given day and
 // created within the contact window (src/core/domain/leads/collection-days.ts),
-// and turns each into a CreatedCompany. It decides nothing: the entry rules
+// or those of an activity already in business in a department (P9e), and turns
+// each into a CreatedCompany. It decides nothing: the entry rules
 // (intake.ts) do.
 //
 // Version 3.11, not the V4 in beta since October 2026 (api-sirene/4, official
@@ -78,14 +79,37 @@ export function creationsQuery(day: string): string {
   ].join(' AND ')
 }
 
+/**
+ * The active head offices of an activity in a department, created before a day
+ * (P9e). The activity is a prefix: the letter of a code changes with the
+ * nomenclature of January 2027.
+ */
+export function establishedQuery(activity: string, department: string, createdBefore: string): string {
+  return [
+    'etablissementSiege:true',
+    'etatAdministratifUniteLegale:A',
+    `activitePrincipaleUniteLegale:${activity}*`,
+    `codeCommuneEtablissement:${department}*`,
+    `dateCreationUniteLegale:[* TO ${createdBefore}]`,
+  ].join(' AND ')
+}
+
 export function searchUrl(query: string, cursor: string): string {
   const params = new URLSearchParams({ q: query, nombre: String(PAGE_SIZE), curseur: cursor })
   return `${SIRENE_BASE_URL}/siret?${params.toString()}`
 }
 
 /** Every head office of the day's creations, deduplicated on the SIREN. */
-export async function readCreations(day: string, apiKey: string, deps: SireneDeps = defaultDeps): Promise<CreatedCompany[]> {
-  const query = creationsQuery(day)
+export const readCreations = (day: string, apiKey: string, deps: SireneDeps = defaultDeps): Promise<CreatedCompany[]> =>
+  readAll(creationsQuery(day), apiKey, deps)
+
+export const readEstablished = (
+  { activity, department, createdBefore }: { activity: string; department: string; createdBefore: string },
+  apiKey: string,
+  deps: SireneDeps = defaultDeps,
+): Promise<CreatedCompany[]> => readAll(establishedQuery(activity, department, createdBefore), apiKey, deps)
+
+async function readAll(query: string, apiKey: string, deps: SireneDeps): Promise<CreatedCompany[]> {
   const companies = new Map<string, CreatedCompany>()
   const pacer = createPacer(deps)
   let cursor = '*'
@@ -102,7 +126,7 @@ export async function readCreations(day: string, apiKey: string, deps: SireneDep
     if (!next || next === cursor || body.etablissements.length === 0) return [...companies.values()]
     cursor = next
   }
-  throw new SireneUnavailableError(`plus de ${MAX_PAGES} pages pour le ${day} : curseur suspect`, 'format')
+  throw new SireneUnavailableError(`plus de ${MAX_PAGES} pages : curseur suspect`, 'format')
 }
 
 /** One cheap call that only a valid, subscribed key gets through: the « Vérifier la clé » of Paramètres. */

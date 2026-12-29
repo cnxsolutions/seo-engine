@@ -13,7 +13,7 @@ import {
 
 const SIREN = '912345675'
 const OTHER = '732829320'
-const company: CompanyToQualify = { siren: SIREN, activity: '43.22A', createdOn: '2026-12-10', reviewedOn: null }
+const company: CompanyToQualify = { siren: SIREN, activity: '43.22A', createdOn: '2026-12-10', reviewedOn: null, establishedOn: null }
 
 function reading(domain: string, overrides: Partial<DomainReading> = {}): DomainReading {
   return {
@@ -149,6 +149,12 @@ describe('fenetre de contact (R6)', () => {
     const reviewed = { ...company, reviewedOn: '2027-01-09' }
     const found = qualify(reviewed, [reading('dulac.fr', { sirensFound: [SIREN], email: 'contact@dulac.fr', emailPage: 'https://dulac.fr/contact' })], options)
     expect(found).toMatchObject({ status: 'prospect', prospect: { domain: 'dulac.fr', contactFrom: '2027-01-12', contactUntil: '2027-02-08' } })
+  })
+
+  it('un cabinet deja installe se contacte des sa collecte, six mois durant (P9e)', () => {
+    const firm = { ...company, activity: '69.20Z', createdOn: '2004-03-01', establishedOn: '2026-12-30' }
+    const found = qualify(firm, [reading('cabinet.fr', { sirensFound: [SIREN], registeredOn: '2026-12-20' })], options)
+    expect(found).toMatchObject({ prospect: { domain: 'cabinet.fr', contactFrom: '2026-12-30', contactUntil: '2027-06-28' } })
   })
 
   it('une revue qui ne trouve toujours aucun site ne rouvre pas la fenetre', () => {

@@ -12,7 +12,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Client } from 'pg'
 import { connect } from '../scripts/db-connect.mjs'
-import { companiesDueForReview, markCompaniesReviewed, saveCompanies } from '@/lib/leads/companies'
+import { companiesDueForReview, markCompaniesReviewed, saveCompanies, saveEstablished } from '@/lib/leads/companies'
 import { saveCandidateDomains, saveListedDomains } from '@/lib/leads/domains'
 import { saveReadings } from '@/lib/leads/sites'
 import { shiftDay } from '@/src/core/domain/leads/collection-days'
@@ -31,6 +31,8 @@ interface Case {
   qualified: boolean
   /** null: no prospect (a client, or opposed); 'none': a prospect without a site; else the class of its site. */
   lead: null | 'none' | 'faible' | 'construction'
+  /** Already in business when it was read (P9e). */
+  established?: true
 }
 
 const CASES = {
@@ -43,6 +45,7 @@ const CASES = {
   reviewedLate: { siren: '917000007', created: 70, checked: 64, reviewed: 5, qualified: true, lead: 'none' },
   secondTooSoon: { siren: '917000008', created: 61, checked: 55, reviewed: 10, qualified: true, lead: 'none' },
   notQualified: { siren: '917000009', created: 31, checked: 25, reviewed: null, qualified: false, lead: 'none' },
+  established: { siren: '917000011', created: 9_000, checked: 25, reviewed: null, qualified: true, lead: 'none', established: true },
   noProspect: { siren: '917000010', created: 31, checked: 25, reviewed: null, qualified: true, lead: null },
 } satisfies Record<string, Case>
 
@@ -88,7 +91,7 @@ async function dueSirens(): Promise<string[]> {
 beforeAll(async () => {
   db = await connect({ allow: ['local'], argv: [], quiet: true })
   for (const entry of Object.values(CASES) as Case[]) {
-    await saveCompanies([company(entry.siren, ago(entry.created))])
+    await (entry.established ? saveEstablished : saveCompanies)([company(entry.siren, ago(entry.created))])
     await db.query(
       `update public.lead_companies
           set domains_checked_at = ($2::date + time '11:00') at time zone 'Europe/Paris',

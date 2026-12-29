@@ -10,10 +10,10 @@ avant le premier envoi (P5)**. Ils ne remplacent pas l'avis d'un juriste.
 | Rubrique | Contenu |
 |---|---|
 | Responsable | CNX Solutions |
-| Traitement | Prospection commerciale d'entreprises nouvellement créées |
-| Finalité | Proposer à une entreprise, dans le mois qui suit sa création, un site et son référencement, avec un audit de son propre site |
+| Traitement | Prospection commerciale d'entreprises nouvellement créées et de cabinets comptables en activité (P9e) |
+| Finalité | Proposer à une entreprise un site et son référencement, avec un audit de son propre site : dans le mois qui suit sa création, ou dans les 180 jours qui suivent sa collecte pour un cabinet comptable en activité |
 | Base légale | Intérêt légitime (art. 6.1.f), analysé au § 2 ; prospection entre professionnels par e-mail, sur une offre en rapport avec l'activité (art. L.34-5 du CPCE) |
-| Personnes concernées | Entreprises nouvellement créées, toute la France. **Exclues en V1** : micro-entrepreneurs et entrepreneurs individuels, sociétés civiles, holdings, administrations, fiches Sirene en diffusion partielle |
+| Personnes concernées | Entreprises nouvellement créées, toute la France ; cabinets comptables en activité des départements choisis par CNX. **Exclues en V1** : micro-entrepreneurs et entrepreneurs individuels, sociétés civiles, holdings, administrations, fiches Sirene en diffusion partielle |
 | Données | Dénomination, SIREN, activité (NAF), forme juridique, adresse du siège, date de création ; nom de domaine et constats techniques sur le site, numéros d'entreprise (SIREN) que le site affiche, pour le rapprocher de la bonne entreprise ; adresse e-mail **publiée par l'entreprise sur son site**, avec la page où elle a été lue ; métier et ville lus sur ce site, place, note et nombre d'avis de sa fiche sur Google Maps, et du premier concurrent pour la même recherche : enseigne, note, nombre d'avis, site (P9a) ; e-mails préparés et envoyés, réponses, rebonds et plaintes signalés par Brevo, suites notées par CNX (réponse, devenue cliente, refus), date de première ouverture de la page d'audit, opposition. **Aucune donnée de dirigeant** |
 | Sources | Répertoire Sirene (INSEE), Registre national des entreprises (INPI), liste des .fr enregistrés (AFNIC), site de l'entreprise ; résultats publics de Google Maps, pour sa place seulement |
 | Destinataires | CNX Solutions. Sous-traitants : Supabase (base de données), l'hébergeur du serveur, Brevo (envoi des e-mails), OpenAI ou Anthropic (lecture du métier et de la ville dans le texte public du site, P9a) |
@@ -49,7 +49,9 @@ ce qu'exige le régime de la prospection entre professionnels.
 
 **3. Les droits des personnes l'emportent-ils ?** Non, au vu des garanties :
 - **Attentes raisonnables** : une entreprise qui publie une adresse de contact sur son site peut s'attendre à être
-  sollicitée pour des services en rapport avec son activité, a fortiori juste après sa création.
+  sollicitée pour des services en rapport avec son activité, a fortiori juste après sa création. Pour un cabinet
+  comptable déjà installé (P9e), cet argument de la création ne joue pas : restent l'adresse publiée sur son site, une
+  offre qui concerne la recherche de clients du cabinet, et toutes les garanties ci-dessous.
 - **Exclusions** : fiches Sirene en diffusion partielle (opposition à la prospection, art. R.123-224 du Code de
   commerce), liste d'opposition consultée avant la collecte et avant chaque envoi, clients existants, personnes
   physiques en V1.

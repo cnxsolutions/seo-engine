@@ -11,12 +11,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Client } from 'pg'
 import { connect } from '../scripts/db-connect.mjs'
-import { saveCompanies } from '@/lib/leads/companies'
-import { doneDaysSince, failCollection, finishCollection, latestCollections, startCollection } from '@/lib/leads/collections'
+import { saveCompanies, saveEstablished } from '@/lib/leads/companies'
+import { doneDaysSince, doneDepartments, failCollection, finishCollection, latestCollections, startCollection } from '@/lib/leads/collections'
 import { opposedSirens, suppress } from '@/lib/leads/suppressions'
 import type { CreatedCompany } from '@/src/core/domain/leads/intake'
 
-const SIRENS = ['912345675', '912345683', '912345691']
+const SIRENS = ['912345675', '912345683', '912345691', '912345709']
 const DAYS = ['1999-01-04', '1999-01-05']
 
 let db: Client
@@ -113,6 +113,34 @@ describe('lead_collections', () => {
     const { rows } = await db.query('select status, error_message, finished_at from public.lead_collections where day = $1', [DAYS[1]])
     expect(rows).toEqual([{ status: 'running', error_message: null, finished_at: null }])
     expect((await latestCollections(500)).some((collection) => collection.day === DAYS[1])).toBe(true)
+  })
+})
+
+describe('les cabinets deja installes (P9e, migration 051)', () => {
+  it('un departement lu est fait ; en echec, il ne l est pas', async () => {
+    await startCollection('sirene_stock', DAYS[0], '10')
+    await finishCollection('sirene_stock', DAYS[0], { read: 95, kept: 60, excluded: { personne_physique: 35 } })
+    await startCollection('sirene_stock', DAYS[1], '2A')
+    await failCollection('sirene_stock', DAYS[1], 'Sirene a répondu 503')
+
+    const done = await doneDepartments()
+    expect(done.has('10')).toBe(true)
+    expect(done.has('2A')).toBe(false)
+    expect((await latestCollections(500)).find(({ source, day }) => source === 'sirene_stock' && day === DAYS[0])).toMatchObject({ department: '10', keptCount: 60 })
+    // La journee des creations du meme jour reste la sienne.
+    expect((await latestCollections(500)).find(({ source, day }) => source === 'sirene' && day === DAYS[0])).toMatchObject({ department: null })
+  })
+
+  it('une collecte sans departement, ou un departement ailleurs, est refusee', async () => {
+    await expect(startCollection('sirene_stock', DAYS[0])).rejects.toThrow(/collecte non ouverte/)
+    await expect(startCollection('sirene', DAYS[0], '10')).rejects.toThrow(/collecte non ouverte/)
+  })
+
+  it('une entreprise deja connue garde sa source et son nom', async () => {
+    await saveCompanies([company(SIRENS[0], { name: 'CONNUE' })])
+    await saveEstablished([company(SIRENS[0], { name: 'RELUE' }), company(SIRENS[3], { name: 'CABINET' })])
+    const { rows } = await db.query('select name, source from public.lead_companies where siren = any($1::text[]) order by name', [[SIRENS[0], SIRENS[3]]])
+    expect(rows).toEqual([{ name: 'CABINET', source: 'sirene_stock' }, { name: 'CONNUE', source: 'sirene' }])
   })
 })
 

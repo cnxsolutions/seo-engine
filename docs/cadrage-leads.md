@@ -311,6 +311,7 @@ Ordre : le risque d'abord (légal, réputation d'envoi), puis la valeur.
 | **P8b** | Ne plus écrire à un homonyme : sans SIREN, le site doit montrer l'adresse du siège (migration 046) | QUAL-1, R5 | P8 | 0,5 j |
 
 | **P9a** | La place de chaque prospect sur Google Maps et son premier concurrent, dans la file d'envoi (§ P9, migration 050) | A1 à A4, A9 | P5 | 1 j |
+| **P9e** | Les cabinets comptables déjà installés, un département par jour (§ P9, migration 051) | SRC-1, R6 | P9a | 0,5 j |
 
 Chaque lot a sa branche, sa PR (lot, identifiants couverts, écarts assumés, tests avant → après), sa CI verte et sa
 recette. **Aucun e-mail réel ne part avant P5**, et alors seulement depuis la file de validation.
@@ -402,8 +403,27 @@ e-mail**, et ne touche pas à la pause d'envoi.
 - **Rythme** : cinq prospects à 13 h 20 et cinq à 18 h 10, les jours de semaine, les experts-comptables d'abord (décision
   de CNX), puis le score. Une lecture ratée se retente deux fois. Si Google demande une vérification, plus aucune
   recherche pendant sept jours.
-- **Le nombre d'avis manque souvent** : Google le cache à un visiteur sans compte. « Non affiché » n'est pas « aucun ».
+- **Le nombre d'avis** : « non affiché » n'est pas « aucun ». Google le cache à certains navigateurs sans compte, pas à
+  celui du serveur : 80 fiches sur 80 le montraient le 29/12/2026.
 - Commerces et restaurants : la liste ne montre ni site ni téléphone, les cinq premières fiches sont donc ouvertes.
+
+---
+
+### P9e. Les cabinets comptables déjà installés
+
+La collecte ne voyait que les entreprises qui se créent : le 29/12/2026, 71 cabinets comptables en base, un seul
+joignable. CNX veut les comptables d'abord, donc aussi ceux déjà en activité (décision du 29/12/2026).
+
+- **Source** : Sirene, sièges actifs en 69.20 (les deux nomenclatures), créés depuis plus de 90 jours. Mêmes exclusions
+  (R1 à R3), même liste d'opposition, même preuve du site (R5). Une entreprise déjà connue garde sa fiche.
+- **Interrupteur** : la liste des départements de Paramètres > Prospection. Vide, rien n'est lu. Un département par jour,
+  à 11 h, dans l'ordre saisi.
+- **Fenêtre (R6)** : le mois qui suit la création n'a pas de sens pour eux. 180 jours à partir de la collecte.
+- **Aucun audit ni e-mail pour l'instant** (`lead_audits_due`, 051) : CNX a refusé ceux d'aujourd'hui. P9b et P9c
+  lèveront cette ligne **avec** le nouvel audit et le nouvel e-mail, jamais l'un sans l'autre. Leur place sur Google Maps,
+  elle, se lit dès P9a.
+- **Relevé du 29/12/2026**, en lecture seule, sur l'Aube et le Finistère : 274 cabinets lus, 204 gardés, 18 sites
+  reconnus, **12 avec une adresse, soit 6 % des gardés**. Dix départements, dont Paris, en comptent 12 409.
 
 ---
 

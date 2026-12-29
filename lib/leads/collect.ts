@@ -75,7 +75,10 @@ export async function collectCreations(deps: CollectDeps = defaultDeps): Promise
   return { status: 'ran', days: outcomes }
 }
 
-async function collectDay(day: string, apiKey: string, deps: CollectDeps): Promise<DayOutcome> {
+/** What one reading needs, whatever is read: the day's creations, or the firms of a department (collect-established.ts). */
+export type CollectDayDeps = Omit<CollectDeps, 'settings' | 'doneDaysSince' | 'now'>
+
+export async function collectDay(day: string, apiKey: string, deps: CollectDayDeps): Promise<DayOutcome> {
   await deps.startCollection(day)
   try {
     const companies = await deps.readCreations(day, apiKey)

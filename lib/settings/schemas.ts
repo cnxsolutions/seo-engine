@@ -4,6 +4,7 @@
 // bad value is refused when typed, not two minutes later by the scheduler.
 
 import { z } from 'zod'
+import { parseDepartments } from '@/src/core/domain/leads/established'
 import { parseActivityList } from '@/src/core/domain/leads/qualification'
 import { parseServiceAccount, type SettingGroupId, type SettingValues } from '@/src/core/domain/settings/groups'
 
@@ -46,6 +47,8 @@ const GROUP_INPUT: Readonly<Record<SettingGroupId, z.ZodType<SettingValues>>> = 
     enabled: z.boolean(),
     sireneKey: token,
     priorityActivities: optionalText(500).refine((value) => parseActivityList(value).invalid.length === 0),
+    // Optional: a page opened before P9e does not send it.
+    accountantDepartments: optionalText(500).refine((value) => parseDepartments(value).invalid.length === 0).optional(),
   }),
   prospection_email: z.object({
     ...smtpFields,

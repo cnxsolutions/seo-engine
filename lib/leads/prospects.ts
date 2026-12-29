@@ -10,23 +10,40 @@
 // R14: an error carries the database's message, never an address.
 
 import { createServiceClient } from '@/lib/supabase'
+import { parisDay } from '@/src/core/domain/leads/collection-days'
 import type { CompanyToQualify, Prospect } from '@/src/core/domain/leads/qualification'
 import { siteHost } from '@/src/core/domain/leads/site'
+import type { CompanySource } from './companies'
 import { readPaged } from './paged'
+
+interface CompanyRow {
+  siren: string
+  activity: string | null
+  created_on: string
+  reviewed_on: string | null
+  source: CompanySource
+  created_at: string
+}
 
 /** The companies whose domains were looked for and whose prospect is not computed yet, by SIREN after `after`. */
 export async function companiesToQualify(after: string | null, limit: number): Promise<CompanyToQualify[]> {
   const supabase = createServiceClient()
-  const rows = await readPaged<{ siren: string; activity: string | null; created_on: string; reviewed_on: string | null }>(limit, 'entreprises', (from, to) => {
+  const rows = await readPaged<CompanyRow>(limit, 'entreprises', (from, to) => {
     let query = supabase
       .from('lead_companies')
-      .select('siren,activity,created_on,reviewed_on')
+      .select('siren,activity,created_on,reviewed_on,source,created_at')
       .is('qualified_at', null)
       .not('domains_checked_at', 'is', null)
     if (after) query = query.gt('siren', after)
     return query.order('siren', { ascending: true }).range(from, to)
   })
-  return rows.map((row) => ({ siren: row.siren, activity: row.activity, createdOn: row.created_on, reviewedOn: row.reviewed_on }))
+  return rows.map((row) => ({
+    siren: row.siren,
+    activity: row.activity,
+    createdOn: row.created_on,
+    reviewedOn: row.reviewed_on,
+    establishedOn: row.source === 'sirene_stock' ? parisDay(new Date(row.created_at)) : null,
+  }))
 }
 
 /**

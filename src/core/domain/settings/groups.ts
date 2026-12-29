@@ -77,6 +77,7 @@ export const SETTING_GROUPS: Readonly<Record<SettingGroupId, SettingGroup>> = {
       { key: 'enabled', kind: 'boolean', required: false },
       { key: 'sireneKey', kind: 'secret', required: true },
       { key: 'priorityActivities', kind: 'text', required: false },
+      { key: 'accountantDepartments', kind: 'text', required: false },
     ],
   },
   // docs/cadrage-leads.md § 4.2, MAIL-5, MAIL-6 (P5): the Brevo SMTP of the
