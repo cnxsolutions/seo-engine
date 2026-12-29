@@ -21,12 +21,13 @@
 //
 // Version 2 (P9b, docs/cadrage-leads.md § P9) adds what the owner asked for:
 // the prospect's place on Google Maps, who is first and what they have more, and
-// Google's own test of the site on a phone. Each may be missing: its block then
+// Google's own test of the site on a phone; P9d, how often the search is made. Each may be missing: its block then
 // does not exist, and nothing is guessed. src/core/domain/leads/comparison.ts
 // says what comes out of it. A version 1 report still opens.
 //
 // Pure: no network, no database.
 
+import type { Demand } from './demand'
 import { publicName } from './person-name'
 import type { Competitor, RankedPlace, SeenPlace, StandingOutcome } from './standing'
 
@@ -125,6 +126,8 @@ export interface AuditReport {
   /** Null: not looked for yet, or a business nobody looks for in a town. */
   place: AuditPlace | null
   rival: AuditRival | null
+  /** How often the search of `place` is made; null when Google gave no figure (A7). */
+  demand: Demand | null
   test: PhoneTest | null
 }
 
@@ -178,14 +181,15 @@ export interface ReadPlace extends Omit<AuditPlace, 'own' | 'leaders'> {
 /** Besides the site itself: each part is null when it could not be read. */
 export interface AuditFindings {
   place: ReadPlace | null
+  demand: Demand | null
   rivalPages: number | null
   rivalTest: PhoneTest | null
   test: PhoneTest | null
 }
 
-const NO_FINDINGS: AuditFindings = { place: null, rivalPages: null, rivalTest: null, test: null }
+const NO_FINDINGS: AuditFindings = { place: null, demand: null, rivalPages: null, rivalTest: null, test: null }
 
-export function buildReport(site: SiteObservation, readOn: string, { place, rivalPages, rivalTest, test }: AuditFindings = NO_FINDINGS): AuditReport {
+export function buildReport(site: SiteObservation, readOn: string, { place, demand, rivalPages, rivalTest, test }: AuditFindings = NO_FINDINGS): AuditReport {
   const seen: SeenHome = {
     title: site.title.trim().slice(0, QUOTE_MAX),
     description: site.metaDescription.trim().slice(0, QUOTE_MAX),
@@ -206,6 +210,7 @@ export function buildReport(site: SiteObservation, readOn: string, { place, riva
       leaders: place.leaders.map(leaderOf),
     },
     rival: place?.competitor ? { ...leaderOf(place.competitor), pages: rivalPages, test: rivalTest } : null,
+    demand: place && demand,
     test,
   }
 }
@@ -240,13 +245,15 @@ export function readReport(value: unknown): AuditReport | null {
     read.push({ id: id as CheckId, verdict: verdict as Verdict, value: figure })
   }
   const base = { siteUrl, readOn, seen, checks: sortChecks(read) }
-  if (value.version === 1) return { version: 1, ...base, place: null, rival: null, test: null }
+  if (value.version === 1) return { version: 1, ...base, place: null, rival: null, demand: null, test: null }
 
   const place = readOptional(value.place, readPlace)
   const rival = readOptional(value.rival, readRival)
+  // Not in a report built before P9d.
+  const demand = readOptional(value.demand ?? null, readDemand)
   const test = readOptional(value.test, readTest)
-  if (place === undefined || rival === undefined || test === undefined) return null
-  return { version: 2, ...base, place, rival, test }
+  if (place === undefined || rival === undefined || demand === undefined || test === undefined) return null
+  return { version: 2, ...base, place, rival, demand, test }
 }
 
 /** Null stays null; undefined: there is something, but not what it should be. */
@@ -261,6 +268,11 @@ const isRank = (value: unknown): value is number => Number.isInteger(value) && (
 function readTest({ speed, accessibility, quality, seo, mainContentMs }: Record<string, unknown>): PhoneTest | undefined {
   if (!isFigure(speed) || !isFigure(accessibility) || !isFigure(quality) || !isFigure(seo) || !isFigure(mainContentMs)) return undefined
   return { speed, accessibility, quality, seo, mainContentMs }
+}
+
+function readDemand({ low, high, readOn }: Record<string, unknown>): Demand | undefined {
+  if (!isFigure(low) || !isFigure(high) || low === null || high === null || low > high) return undefined
+  return typeof readOn === 'string' && DAY.test(readOn) ? { low, high, readOn } : undefined
 }
 
 function readLeader(value: unknown): Leader | undefined {

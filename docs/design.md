@@ -403,11 +403,13 @@ Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN »
   de titre, sa place en grand ; puis les trois premiers et lui, en barres selon leurs avis ; le tableau « Vous / Concurrent »
   (rouge : son retard ; vert : l'avance, de l'un ou de l'autre ; gris : égalité, ou inconnu ; jamais de rouge chez le
   concurrent) ; « Pourquoi on l'appelle avant vous » ; les quatre notes de Google en anneaux, aux couleurs de Google (90,
-  50) ; ce que dit son site ; trois gestes au plus. Barres et anneaux sont des SVG dont la taille est un attribut : la CSP
+  50) ; ce que dit son site ; trois gestes au plus. P9d y ajoute, après « Pourquoi on l'appelle avant vous », le nombre de clients : le
+  résultat en grand sur vert, puis chaque terme du calcul sur sa ligne, et « Une estimation, pas une promesse ». Barres et anneaux sont des SVG dont la taille est un attribut : la CSP
   de la page refuse un `style`. `components/leads/AuditRival.tsx`, `lib/leads/audit-rival-text.ts`.
 - **E-mail au prospect** (P9c, `lib/leads/email.ts`, `email-blocks.ts`) : le cadre bleu nuit de tous les e-mails. En titre, le
   premier écart (« On ne vous trouve pas »). Puis deux cases côte à côte, « Vous » en rouge et le premier en vert : la
-  place en grand, les avis dessous ; deux lignes de chiffres sur les sites, mêmes couleurs que l'audit ; un bouton, un
+  place en grand, les avis dessous ; deux lignes de chiffres sur les sites, mêmes couleurs que l'audit ; le nombre de clients sur vert, avec son calcul en petit
+  dessous (P9d) ; un bouton, un
   lien, un geste à faire, la signature. Tient à 375 px, sans image. Un chiffre dit toujours la même chose que sa couleur.
 - **Désinscription** (`/desinscription/<lien>`, P4) : la coquille `AuthShell` de la désinscription de l'espace
   client. Un bouton, une confirmation, rien d'autre. Elle ne change rien à l'ouverture : un bouton poste.

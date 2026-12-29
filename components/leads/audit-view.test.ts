@@ -100,6 +100,7 @@ describe('AuditView — face au premier concurrent (P9b)', () => {
       query: 'plombier Troyes', outcome: 'absent', rank: null, resultsRead: 57, readOn: '2026-12-30', own: null, competitor: alpha,
       leaders: [alpha, { name: 'Marie Exemple', rating: 4.9, reviews: 38, website: 'https://marie-exemple.test/', rank: 2 }],
     },
+    demand: { low: 100, high: 1_000, readOn: '2026-12-29' },
     rivalPages: 55, rivalTest: { ...TEST, mainContentMs: 2_100 }, test: TEST,
   }
   const page = (findings: Partial<AuditFindings> = {}, site = FINE) => render({ report: buildReport(site, '2026-12-31', { ...FOUND, ...findings }) })
@@ -117,8 +118,31 @@ describe('AuditView — face au premier concurrent (P9b)', () => {
   it('tout se verifie d un clic : son site, le concurrent, la recherche, le test', () => {
     for (const href of [
       'https://plomberie-du-lac.fr/', 'https://alpha.test/', 'https://www.google.com/maps/search/plombier%20Troyes?hl=fr',
+      'https://firstpagesage.com/reports/google-click-through-rates-ctrs-by-ranking-position/',
       'https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fplomberie-du-lac.fr%2F&amp;form_factor=mobile&amp;hl=fr',
     ]) expect(html).toContain(`href="${href}"`)
+  })
+
+  it('dit combien de clients, avec de quoi refaire le calcul (A7)', () => {
+    const plain = html.replace(/[\u00a0\u202f]/g, ' ')
+    expect(plain).toContain('Avec une des trois premières places pour « plombier Troyes », par mois<strong>1 à 15 clients</strong>')
+    for (const term of ['100 à 1 000', '12 à 15 %', '1 sur 10']) expect(plain).toContain(`<dd>${term}</dd>`)
+    expect(plain).toContain('Une estimation, pas une promesse.')
+    expect(plain).toContain('Google donne les recherches par tranche')
+    expect(plain).toContain('Recherches relevées le 29 décembre 2026 dans Google Ads.')
+  })
+
+  it('un chiffre exact n est pas dit « par tranche », et un petit volume se compte par an', () => {
+    const exact = page({ demand: { low: 40, high: 40, readOn: '2026-12-29' } })
+    expect(exact).toContain(', par an<strong>5 à 7 clients</strong>')
+    expect(exact).toContain('<dd>40</dd>')
+    expect(exact).toContain('<dd>12</dd>')
+    expect(exact).not.toContain('par tranche')
+  })
+
+  it('sans volume, ou deja parmi les trois premiers : aucun nombre de clients (A7)', () => {
+    const shown = { ...FOUND.place!, outcome: 'ranked' as const, rank: 3, own: { name: 'x', rating: 5, reviews: 9, website: null } }
+    for (const other of [page({ demand: null }), page({ place: shown }), page({ place: null })]) expect(other).not.toMatch(/clients peuvent vous appeler|\d clients?</)
   })
 
   it('ne nomme pas une personne, ni ne mene a son site (A8)', () => {

@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Prospecting — the two blocks of figures of an e-mail: you, and the first one
-// docs/cadrage-leads.md § P9 (P9c); docs/design.md § 9.7
+// Prospecting — the blocks of figures of an e-mail: you, the first one, the gain
+// docs/cadrage-leads.md § P9 (P9c, P9d); docs/design.md § 9.7
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // Tables and inline styles, the only thing every mail client reads. The colours
@@ -59,6 +59,14 @@ function figureLine({ label, own, rival }: FigureRow): string {
   const cell = ({ text, tone }: FigureRow['own']) =>
     `<td align="center" style="padding:6px 3px;border-top:1px solid ${LINE};"><span style="display:block;padding:8px 4px;border-radius:8px;background:${TONES[tone].wash};color:${TONES[tone].ink};font-size:15px;font-weight:700;">${escapeHtml(text)}</span></td>`
   return `<tr><th scope="row" align="left" style="padding:6px 6px 6px 0;border-top:1px solid ${LINE};font-size:14px;line-height:1.35;font-weight:400;color:${INK};">${escapeHtml(label)}</th>${cell(own)}${cell(rival)}</tr>`
+}
+
+/** What there is to gain, in green: one figure, and what it stands for. */
+export function gainCard(figure: string, sentence: string): string {
+  const { ink, wash } = TONES.good
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px;"><tr><td style="background:${wash};border-radius:14px;padding:16px;">
+<p style="margin:0 0 4px;font-size:21px;line-height:1.2;font-weight:800;color:${ink};">${escapeHtml(figure)}</p>
+<p style="margin:0;font-size:14px;line-height:1.45;color:${INK};">${escapeHtml(sentence)}</p></td></tr></table>`
 }
 
 /** A line of small print under the figures. */

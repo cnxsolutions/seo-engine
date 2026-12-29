@@ -98,7 +98,7 @@ describe('le rapport', () => {
       ],
       subjects: ['a', 'b', 'c'],
     }
-    expect(readReport(old)).toEqual({ version: 1, siteUrl: old.siteUrl, readOn: old.readOn, seen: null, checks: [{ id: 'https', verdict: 'ok', value: null }], place: null, rival: null, test: null })
+    expect(readReport(old)).toEqual({ version: 1, siteUrl: old.siteUrl, readOn: old.readOn, seen: null, checks: [{ id: 'https', verdict: 'ok', value: null }], place: null, rival: null, demand: null, test: null })
   })
 
   it('refuse ce qui n est pas un rapport', () => {
@@ -121,6 +121,7 @@ describe('la place et le premier concurrent (P9b)', () => {
       leaders: [alpha, { name: 'Marie Exemple, plombier', rating: 5, reviews: 12, website: 'https://marie-exemple.test/', rank: 2 }],
       competitor: alpha,
     },
+    demand: { low: 100, high: 1_000, readOn: '2026-12-30' },
     rivalPages: 55,
     rivalTest: { ...TEST, speed: 72 },
     test: TEST,
@@ -132,6 +133,12 @@ describe('la place et le premier concurrent (P9b)', () => {
     expect(report.rival).toEqual({ ...alpha, pages: 55, test: { ...TEST, speed: 72 } })
     expect(report.place).toMatchObject({ rank: 4, own: { rating: 4.2, reviews: 9 } })
     expect(readReport(stored())).toEqual(report)
+  })
+
+  it('un rapport d avant P9d s ouvre encore, sans nombre de recherches', () => {
+    const { demand, ...before } = stored()
+    expect(demand).toEqual(FINDINGS.demand)
+    expect(readReport(before)).toEqual({ ...report, demand: null })
   })
 
   it('n ecrit ni le nom ni le site d une personne (A8)', () => {
@@ -148,6 +155,9 @@ describe('la place et le premier concurrent (P9b)', () => {
       { rival: { ...stored().rival, reviews: 'beaucoup' } },
       { rival: { ...stored().rival, test: 'rapide' } },
       { test: { ...TEST, speed: 'x' } },
+      { demand: { low: 1_000, high: 100, readOn: '2026-12-30' } },
+      { demand: { low: 100, high: null, readOn: '2026-12-30' } },
+      { demand: { low: 100, high: 1_000, readOn: 'hier' } },
     ]
     for (const part of broken) expect(readReport({ ...stored(), ...part })).toBeNull()
   })

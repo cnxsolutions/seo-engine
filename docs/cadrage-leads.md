@@ -314,6 +314,8 @@ Ordre : le risque d'abord (légal, réputation d'envoi), puis la valeur.
 | **P9e** | Les cabinets comptables déjà installés, un département par jour (§ P9, migration 051) | SRC-1, R6 | P9a | 0,5 j |
 | **P9b** | Le nouvel audit : la place du prospect, le premier concurrent et ce qu'il a de plus, le test de Google sur téléphone (§ P9, migration 052) | A2, A5, A6, A8 | P9a | 1,5 j |
 | **P9c** | Le nouvel e-mail : la place du prospect face au premier concurrent, en chiffres ; sans écart prouvé, pas d'e-mail (§ P9, migration 053) | A5, A6, A8, MAIL-1, MAIL-7, R8, R9, R13 | P9b | 1 j |
+| **P9d** | Le nombre de clients qu'une des premières places peut amener, avec son calcul, dans l'audit et l'e-mail (§ P9, migration 054) | A6, A7 | P9c | 0,5 j |
+| **P9f** | Les entreprises sans clientèle locale : la recherche Google au lieu de Google Maps | A2 à A7 | P9d | à estimer |
 
 Chaque lot a sa branche, sa PR (lot, identifiants couverts, écarts assumés, tests avant → après), sa CI verte et sa
 recette. **Aucun e-mail réel ne part avant P5**, et alors seulement depuis la file de validation.
@@ -401,6 +403,7 @@ e-mail**, et ne touche pas à la pause d'envoi.
 | A4 | « Absent » ne se dit que si vingt résultats au moins montrent un site ou un téléphone, si la recherche par son nom ne le trouve pas, et si aucune fiche ne porte ce nom. Sinon : « pas vu » |
 | A5 | Un écart avec le concurrent se dit seulement s'il est prouvé par un chiffre lu, et s'il se voit. **Sans écart prouvé, pas d'e-mail** (P9c) |
 | A6 | Chaque chiffre a sa date et, quand c'est possible, un lien pour le refaire |
+| A7 | Le nombre de clients est une estimation, dite comme telle, avec son calcul. Sans volume donné par Google, il n'existe pas (P9d) |
 | A8 | Sur un concurrent, des faits publics seulement, jamais en rouge. Une enseigne qui est le nom d'une personne ne se montre pas, ni son lien |
 | A9 | Une entreprise qui vend des sites, du référencement ou de la publicité est signalée « à écarter » |
 
@@ -454,7 +457,7 @@ réponse sur 54 envois. Le nouveau montre une seule chose : où est le prospect,
 
 - **Pas d'écart prouvé, pas d'e-mail** (A5, `emailGaps`, `comparison.ts`). Ne donnent donc pas d'e-mail : un prospect sans
   place lue ou sans concurrent, celui qui est déjà premier, et le deuxième ou troisième que rien d'autre ne sépare du
-  premier. Conséquence assumée : les entreprises sans clientèle locale n'en reçoivent plus avant P9d.
+  premier. Conséquence assumée : les entreprises sans clientèle locale n'en reçoivent plus avant P9f.
 - **La règle n'est écrite qu'une fois**, en TypeScript. L'audit enregistré garde le nombre d'écarts (`lead_audits.gaps`), et
   la nuit ne lit que lui. Vide (audit d'avant P9c) : l'audit est refait. Zéro : ce qui attendait expire. L'e-mail revient
   la nuit où un écart est prouvé, sauf s'il avait été écarté, ou expiré pour un motif (client, opposition).
@@ -469,6 +472,26 @@ réponse sur 54 envois. Le nouveau montre une seule chose : où est le prospect,
 - **Relance** (J+6) : les deux cases, l'audit, la promesse de ne plus écrire. Même règle A5. Les prospects écrits avant P9
   n'ont pas de place lue : ils n'ont donc pas de relance.
 - **Les e-mails validés avant** sont revenus « À valider » avec la migration : leur texte figé était l'ancien.
+
+### P9d. Le nombre de clients
+
+« Quantifier le nombre de clients » (CNX, 29/12/2026), avec les outils en place. Le calcul s'affiche avec le résultat :
+**recherches par mois × 12 à 15 % de clics × 1 visiteur sur 10 qui appelle**, arrondi vers le bas (`demand.ts`).
+
+- **Recherches** : le volume de « métier ville » dans le planificateur de Google Ads. Une seule recherche par jour, après
+  le dernier passage sur Google Maps, dix prospects au plus, à la suite de la file des campagnes et sous son plafond
+  (`lib/leads/volumes.ts`, `lead_volumes_due`, 054). Le volume se lit dans le cache des campagnes (`keyword_metrics`).
+- **Des tranches, pas des chiffres** : sans campagne active, le compte Google Ads ne donne que « 100 à 1 000 ». L'écart
+  passe dans le résultat (1 à 15 clients par mois). Le jour où Google donne un chiffre exact, il se resserre sans rien changer.
+- **Clics** : 14,8, 12,6 et 11,9 % pour les trois places (First Page Sage, septembre 2026, États-Unis ; lien dans l'audit).
+  L'étude de BrightLocal, prévue au départ, donne 2,9 % à la troisième : ses 12 à 17 % ne valent pas pour « une des trois ».
+- **1 visiteur sur 10 qui appelle** : une hypothèse, affichée « notre estimation ». Aucune étude sérieuse trouvée ; à valider
+  par CNX, puis à remplacer par ses propres chiffres.
+- **Par an** quand un mois donne moins d'un client : 10 à 100 recherches font 1 à 18 clients par an. Moins d'un par an :
+  rien ne s'affiche.
+- **Pas de bloc** sans volume, ni pour un prospect déjà parmi les trois premiers (`customersAtStake`). Le nombre de
+  clients n'est pas un écart : il ne décide pas d'un e-mail (A5).
+- **Volume arrivé après l'audit** : l'audit est refait la nuit suivante, sauf si son e-mail est validé ou parti.
 
 ---
 

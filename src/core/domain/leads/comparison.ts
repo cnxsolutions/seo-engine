@@ -16,6 +16,7 @@
 // Pure: no network, no database.
 
 import type { AuditPlace, AuditReport, CheckId } from './audit'
+import { customersFrom, type Customers } from './demand'
 
 export type Side = 'behind' | 'even' | 'ahead' | 'unknown'
 export type RowId = 'place' | 'reviews' | 'rating' | 'pages' | 'display'
@@ -95,6 +96,15 @@ export function emailGaps(report: AuditReport): ComparedRow[] {
   const rank = report.place?.rank ?? null
   if (rank === 1) return []
   return provenGaps(report).filter((row) => row.id !== 'place' || rank === null || rank > SHOWN_FIRST)
+}
+
+/**
+ * The customers one of the first three places can bring (A7). Null without a
+ * figure from Google, and for whoever already has one of them.
+ */
+export function customersAtStake({ place, demand }: AuditReport): Customers | null {
+  const shown = place?.rank != null && place.rank <= SHOWN_FIRST
+  return place && demand && !shown ? customersFrom(demand) : null
 }
 
 // ─── What to say first ───────────────────────────────────────────────────────

@@ -11,7 +11,7 @@
 
 import { BrandMark } from '@/components/BrandMark'
 import { AUDIT_PAGE_TEXT as TEXT, checkText, CNX_CONTACT } from '@/lib/leads/audit-text'
-import { LeadersCard, OutsideLink, PhoneTestCard, PlaceHeadline, StepsCard, VersusCard } from './AuditRival'
+import { CustomersCard, LeadersCard, OutsideLink, PhoneTestCard, PlaceHeadline, StepsCard, VersusCard } from './AuditRival'
 import type { AuditReport, SeenHome } from '@/src/core/domain/leads/audit'
 
 /** About what Google shows of a title and of a description, in characters. */
@@ -44,6 +44,7 @@ export function AuditView({ domain, report, privacyHref, unsubscribeHref }: Audi
             <PlaceHeadline domain={domain} report={report} place={place} />
             <LeadersCard place={place} rival={rival} />
             {rival && <VersusCard report={report} rival={rival} />}
+            <CustomersCard report={report} place={place} />
           </>
         ) : (
           <section className="prospect__card" aria-labelledby="audit-title">

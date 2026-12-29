@@ -329,6 +329,11 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   prepare que sur un nombre positif. La signature (prenom, telephone) se saisit
   dans Parametres > Envoi de la prospection, jamais dans le code : sans elle,
   aucun e-mail ne se rend.
+  **Le nombre de clients** (P9d, 054, `src/core/domain/leads/demand.ts`) :
+  recherches par mois x clics x appels, le calcul toujours affiche avec le
+  resultat. Sans volume donne par Google, pas de nombre : jamais une valeur
+  devinee. Les volumes passent par la file et le cache des campagnes
+  (`lib/leads/volumes.ts`), une recherche par jour au plus.
 - **L'envoi** (P5, `lib/leads/send.ts`, `lib/leads/messages.ts`) : la nuit, a
   1 h 30, la fonction SQL `lead_prepare_messages` (038) met dans
   `lead_messages` le premier e-mail de chaque prospect audite et joignable, et
