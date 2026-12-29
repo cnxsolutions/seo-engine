@@ -80,7 +80,7 @@ export const GROUP_TEXT: Readonly<Record<SettingGroupId, GroupText>> = {
       },
       accountantDepartments: {
         label: 'Cabinets comptables déjà installés',
-        hint: 'Numéros de département séparés par des virgules (10, 33, 2A), lus dans cet ordre, un par jour à 11 h. Vide : aucun n’est collecté',
+        hint: 'Numéros de département séparés par des virgules (10, 33, 2A), lus dans cet ordre, un par jour à 11 h. Vide : pas de cabinets déjà installés, les nouvelles entreprises continuent d’arriver',
       },
     },
     check: 'Vérifier la clé',
