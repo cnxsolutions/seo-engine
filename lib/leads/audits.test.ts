@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type { PhoneTestResult } from '@/src/adapters/leads/pagespeed'
 import type { SiteObservation } from '@/src/core/domain/leads/audit'
 import { AUDIT_SAVE_BATCH, buildAudits, type AuditDeps, type LeadToAudit, type NewAudit } from './audits'
+import type { LeadStanding } from './standing-store'
 
 // The run of the 20/12 at 1 h 30 in Paris.
 const NOW = new Date('2026-12-20T00:30:00Z')
@@ -26,6 +28,10 @@ const lead = (n: number, siteUrl = `https://site-${n}.fr/`): LeadToAudit => ({
   siteUrl,
 })
 
+const ALPHA = { name: 'Alpha', rating: 5, reviews: 130, website: 'https://alpha.test/?utm_source=gmb&ville=3#avis', rank: 1 }
+const ABSENT: LeadStanding = { outcome: 'absent', trade: 'plombier', town: 'Troyes', query: 'plombier Troyes', rank: null, resultsRead: 57, own: null, competitor: ALPHA, leaders: [ALPHA], readOn: '2026-12-19' }
+const phone = (speed: number): PhoneTestResult => ({ ok: true, test: { speed, accessibility: 100, quality: 100, seo: 100, mainContentMs: 2_000 } })
+
 function stub(overrides: Partial<AuditDeps> = {}) {
   const saved: NewAudit[][] = []
   const asked: Array<{ today: string; limit: number }> = []
@@ -35,6 +41,11 @@ function stub(overrides: Partial<AuditDeps> = {}) {
     leadsToAudit: async (today, limit) => {
       asked.push({ today, limit })
       return [lead(1), lead(2, 'https://ferme.fr/')]
+    },
+    standingsOf: async () => new Map(),
+    pageSpeedKey: async () => null,
+    testOnPhone: async () => {
+      throw new Error('aucun test sans cle')
     },
     auditSite: async (siteUrl) => (siteUrl === 'https://ferme.fr/' ? null : { ...OBSERVATION, siteUrl }),
     saveAudits: async (audits) => {
@@ -60,12 +71,12 @@ describe('buildAudits — l interrupteur', () => {
 describe('buildAudits — les audits de la nuit (AUD-1)', () => {
   it('fige le rapport de chaque site lu, avec deux jetons distincts', async () => {
     const { deps, saved, asked } = stub()
-    expect(await buildAudits(deps)).toEqual({ status: 'done', audited: 1, unreadable: 1 })
+    expect(await buildAudits(deps)).toEqual({ status: 'done', audited: 1, unreadable: 1, tested: 0, testProblem: null })
     expect(asked).toEqual([{ today: '2026-12-20', limit: expect.any(Number) }])
     expect(saved).toHaveLength(1)
     const [audit] = saved[0]
     expect(audit).toMatchObject({ leadId: 'lead-1', domain: 'site-1.fr', token: 'jeton-1', unsubscribeToken: 'jeton-2' })
-    expect(audit.report).toMatchObject({ version: 1, siteUrl: 'https://site-1.fr/', readOn: '2026-12-20' })
+    expect(audit.report).toMatchObject({ version: 2, siteUrl: 'https://site-1.fr/', readOn: '2026-12-20', place: null, rival: null, test: null })
     expect(audit.report.seen).toEqual({ title: 'Plombier à Troyes — Plomberie du Lac', description: '' })
     expect(audit.report.checks.find((check) => check.id === 'description')?.verdict).toBe('warn')
   })
@@ -79,7 +90,7 @@ describe('buildAudits — les audits de la nuit (AUD-1)', () => {
         return { ...OBSERVATION, siteUrl }
       },
     })
-    expect(await buildAudits(deps)).toEqual({ status: 'done', audited: AUDIT_SAVE_BATCH + 2, unreadable: 1 })
+    expect(await buildAudits(deps)).toMatchObject({ status: 'done', audited: AUDIT_SAVE_BATCH + 2, unreadable: 1 })
     expect(saved.map((batch) => batch.length)).toEqual([AUDIT_SAVE_BATCH - 1, 3])
   })
 
@@ -90,5 +101,47 @@ describe('buildAudits — les audits de la nuit (AUD-1)', () => {
       },
     })
     expect(await buildAudits(deps)).toEqual({ status: 'failed', audited: 0, message: 'audits non enregistrés : connexion perdue' })
+  })
+})
+
+describe('buildAudits — le concurrent et le test de Google (P9b)', () => {
+  const placed = (standing: LeadStanding, overrides: Partial<AuditDeps> = {}) =>
+    stub({ leadsToAudit: async () => [lead(1)], standingsOf: async () => new Map([['lead-1', standing]]), pageSpeedKey: async () => 'CLE', ...overrides })
+
+  it('lit et teste les deux sites, sans les marques de campagne', async () => {
+    const read: string[] = []
+    const tested: string[] = []
+    const { deps, saved } = placed(ABSENT, {
+      auditSite: async (siteUrl) => {
+        read.push(siteUrl)
+        return { ...OBSERVATION, siteUrl, sitemapPages: siteUrl.includes('alpha') ? 55 : null }
+      },
+      testOnPhone: async (siteUrl, apiKey) => {
+        tested.push(`${apiKey} ${siteUrl}`)
+        return phone(siteUrl.includes('alpha') ? 72 : 86)
+      },
+    })
+    expect(await buildAudits(deps)).toEqual({ status: 'done', audited: 1, unreadable: 0, tested: 1, testProblem: null })
+    expect(read).toEqual(['https://site-1.fr/', 'https://alpha.test/?ville=3'])
+    expect(tested).toEqual(['CLE https://site-1.fr/', 'CLE https://alpha.test/?ville=3'])
+    expect(saved[0][0].report).toMatchObject({ place: { outcome: 'absent', query: 'plombier Troyes' }, rival: { name: 'Alpha', pages: 55, test: { speed: 72 } }, test: { speed: 86 } })
+  })
+
+  it('un concurrent illisible ou un test refuse ne coute que son bloc, et la raison se dit', async () => {
+    const { deps, saved } = placed(ABSENT, {
+      auditSite: async (siteUrl) => {
+        if (siteUrl.includes('alpha')) throw new Error('bogue')
+        return { ...OBSERVATION, siteUrl }
+      },
+      testOnPhone: async () => ({ ok: false, reason: 'Quota de PageSpeed atteint' }),
+    })
+    expect(await buildAudits(deps)).toEqual({ status: 'done', audited: 1, unreadable: 0, tested: 0, testProblem: 'Quota de PageSpeed atteint' })
+    expect(saved[0][0].report).toMatchObject({ rival: { name: 'Alpha', pages: null, test: null }, test: null })
+  })
+
+  it('sans recherche sur Google Maps, pas de place ni de concurrent', async () => {
+    const { deps, saved } = placed({ ...ABSENT, outcome: 'online', query: null, competitor: null, leaders: [] }, { testOnPhone: async () => phone(90) })
+    await buildAudits(deps)
+    expect(saved[0][0].report).toMatchObject({ place: null, rival: null, test: { speed: 90 } })
   })
 })

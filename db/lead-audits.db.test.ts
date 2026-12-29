@@ -22,6 +22,7 @@ import { saveCandidateDomains } from '@/lib/leads/domains'
 import { renderProspectEmail } from '@/lib/leads/email'
 import { newLeadToken, prospectLinks } from '@/lib/leads/links'
 import { saveReadings } from '@/lib/leads/sites'
+import { saveStanding } from '@/lib/leads/standing-store'
 import { emailFingerprint } from '@/lib/leads/suppressions'
 import { buildReport, type SiteObservation } from '@/src/core/domain/leads/audit'
 import type { CreatedCompany } from '@/src/core/domain/leads/intake'
@@ -176,9 +177,9 @@ describe('les prospects a auditer', () => {
     expect(await dueSirens()).toEqual([])
   })
 
-  it('un audit d avant P8 est a refaire, et garde ses jetons (045)', async () => {
+  it('un audit d avant P9b est a refaire, garde ses jetons et s ouvre toujours (045, 052)', async () => {
     const before = await tokensOf(CASES.due.siren)
-    await db.query("update public.lead_audits set report = report - 'seen' where lead_id = $1", [leadIds.get(CASES.due.siren)])
+    await db.query(`update public.lead_audits set report = (report - 'seen' - 'place' - 'rival' - 'test') || '{"version": 1}' where lead_id = $1`, [leadIds.get(CASES.due.siren)])
     expect(await dueSirens()).toEqual([CASES.due.siren])
     // En attendant, le lien d'un e-mail deja parti ouvre toujours l'ancien.
     expect((await publicAudit(before.token))?.report.seen).toBeNull()
@@ -187,6 +188,47 @@ describe('les prospects a auditer', () => {
     await saveAudits([audit(CASES.due.siren, D('nouveau'))])
     expect(await tokensOf(CASES.due.siren)).toEqual(before)
     expect(await dueSirens()).toEqual([])
+  })
+
+  it('un audit dont la place a ete lue depuis est a refaire, une fois (052)', async () => {
+    const leadId = leadIds.get(CASES.due.siren) as string
+    const standing = { outcome: 'absent' as const, trade: 'plombier', town: 'Troyes', query: 'plombier Troyes', rank: null, resultsRead: 40, own: null, competitor: null, leaders: [], readOn: TODAY }
+    const place = (outcome: 'absent' | 'online') =>
+      saveStanding({ leadId, domain: D('nouveau'), siteUrl: '', name: '', attempts: 0 }, outcome === 'online' ? { outcome } : standing, TODAY)
+    await place('online')
+    expect(await dueSirens()).toEqual([])
+    await place('absent')
+    expect(await dueSirens()).toEqual([CASES.due.siren])
+
+    const { competitor, ...read } = standing
+    const report = buildReport(OBSERVATION, TODAY, { place: { ...read, competitor }, rivalPages: null, rivalTest: null, test: null })
+    await saveAudits([{ ...audit(CASES.due.siren, D('nouveau')), report }])
+    expect(await dueSirens()).toEqual([])
+    const { token } = await tokensOf(CASES.due.siren)
+    expect((await publicAudit(token, { dated: false }))?.report).toEqual(report)
+    expect((await tokensOf(CASES.due.siren)).viewed).toBe(false)
+  })
+
+  it('un audit sans test de vitesse se retente trois jours apres, sauf si son e-mail est valide (052)', async () => {
+    const leadId = leadIds.get(CASES.due.siren)
+    const auditedOn = (day: string) => db.query('update public.lead_audits set audited_at = $2::timestamptz where lead_id = $1', [leadId, `${day}T01:30:00+01:00`])
+    await auditedOn('2026-12-18')
+    expect(await dueSirens()).toEqual([])
+    await auditedOn('2026-12-17')
+    expect(await dueSirens()).toEqual([CASES.due.siren])
+    await db.query(
+      `insert into public.lead_messages (lead_id, step, status, domain, subject, html, body_text, headers, validated_at)
+       values ($1, 1, 'validated', $2, 'Objet', '<p>x</p>', 'x', '{}', now())`,
+      [leadId, D('nouveau')],
+    )
+    expect(await dueSirens()).toEqual([])
+    await db.query('delete from public.lead_messages where lead_id = $1', [leadId])
+    await auditedOn(TODAY)
+  })
+
+  it('refuse un rapport d une version inconnue (052)', async () => {
+    const wrong = { ...audit(CASES.due.siren), report: { ...buildReport(OBSERVATION, TODAY), version: 3 as unknown as 2 } }
+    await expect(saveAudits([wrong])).rejects.toThrow(/lead_audits_report_check/)
   })
 
   it('refuse un jeton qui n a pas la forme attendue', async () => {

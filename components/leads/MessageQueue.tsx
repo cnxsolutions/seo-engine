@@ -20,7 +20,7 @@ import { Ban, Check, ExternalLink, Handshake, MailCheck, PenLine, ThumbsDown } f
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { LeadStanding } from '@/components/leads/LeadStanding'
 import { Button, formatDay, formatMoment } from '@/components/ui'
-import { MESSAGE_STATUS_LABELS, OUTCOME_LABELS, SENDING_TEXT, SITE_CLASS_LABELS } from '@/lib/leads/labels'
+import { MESSAGE_STATUS_LABELS, OUTCOME_LABELS, SENDING_TEXT, SITE_CLASS_LABELS, STANDING_TEXT } from '@/lib/leads/labels'
 import type { QueueMessage } from '@/lib/leads/messages'
 import { CORRECTION_CHARS } from '@/src/core/domain/leads/sending'
 
@@ -155,6 +155,15 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
                 {item.error && <p className="request-queue__why">{item.error}</p>}
 
                 {(item.standing || item.status === 'ready' || item.status === 'validated') && <LeadStanding standing={item.standing} />}
+
+                {item.auditUrl && (
+                  <p>
+                    <a href={item.auditUrl} target="_blank" rel="noopener noreferrer">
+                      {SENDING_TEXT.auditOpen} <ExternalLink size={13} aria-hidden="true" />
+                      <span className="sr-only">{STANDING_TEXT.newTab}</span>
+                    </a>
+                  </p>
+                )}
 
                 <details className="lead-message__fold">
                   <summary>{SENDING_TEXT.auditTitle}</summary>

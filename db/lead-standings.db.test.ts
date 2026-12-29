@@ -14,7 +14,7 @@ import { saveCompanies } from '@/lib/leads/companies'
 import { saveCandidateDomains } from '@/lib/leads/domains'
 import { readMessageQueue } from '@/lib/leads/messages'
 import { saveReadings } from '@/lib/leads/sites'
-import { leadsToPlace, saveStanding, type LeadToPlace, type NewStanding } from '@/lib/leads/standing-store'
+import { leadsToPlace, saveStanding, standingsOf, type LeadToPlace, type NewStanding } from '@/lib/leads/standing-store'
 
 const TODAY = '2026-12-29'
 const TOMORROW = '2026-12-30'
@@ -31,7 +31,7 @@ type Case = keyof typeof CASES
 const SIRENS = Object.values(CASES).map(({ siren }) => siren)
 const domainOf = (siren: string) => `site-${siren}.example-p9.fr`
 const COMPETITOR = { name: 'Alpha', rating: 4.9, reviews: null, website: 'https://alpha.test/', rank: 1 }
-const ABSENT: NewStanding = { outcome: 'absent', trade: 'plombier', town: 'Brest', query: 'plombier Brest', rank: null, resultsRead: 40, own: null, competitor: COMPETITOR }
+const ABSENT: NewStanding = { outcome: 'absent', trade: 'plombier', town: 'Brest', query: 'plombier Brest', rank: null, resultsRead: 40, own: null, competitor: COMPETITOR, leaders: [COMPETITOR, { ...COMPETITOR, website: null, rank: 2 }] }
 
 let db: Client
 const leadIds = new Map<Case, string>()
@@ -127,6 +127,16 @@ describe('ce qui est garde', () => {
     const { items } = await readMessageQueue('ready', 1)
     const item = items.find(({ leadId }) => leadId === leadIds.get('plumber'))
     expect(item?.standing).toEqual({ ...ABSENT, readOn: TODAY })
+  })
+
+  it('se relit pour l audit, sauf si le prospect a change de site ; une place d avant P9b n a pas les trois premiers (052)', async () => {
+    await place('plumber', ABSENT)
+    const leadId = leadIds.get('plumber') as string
+    const domain = domainOf(CASES.plumber.siren)
+    expect(await standingsOf([{ leadId, domain }])).toEqual(new Map([[leadId, { ...ABSENT, readOn: TODAY }]]))
+    expect(await standingsOf([{ leadId, domain: 'autre.example-p9.fr' }])).toEqual(new Map())
+    await db.query('update public.lead_standings set leaders = null where lead_id = $1', [leadId])
+    expect((await standingsOf([{ leadId, domain }])).get(leadId)?.leaders).toEqual([])
   })
 
   it('la base refuse une place sans rang, et une recherche sans metier', async () => {

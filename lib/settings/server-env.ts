@@ -25,6 +25,7 @@ const VARIABLES: Readonly<Record<SettingGroupId, Readonly<Record<string, string>
   google_oauth: { clientId: 'GOOGLE_CLIENT_ID', clientSecret: 'GOOGLE_CLIENT_SECRET' },
   google_indexing: { credentials: 'GOOGLE_INDEXING_CREDENTIALS' },
   prospection: { enabled: 'LEADS_ENABLED', sireneKey: 'SIRENE_API_KEY' },
+  pagespeed: { apiKey: 'PAGESPEED_API_KEY' },
   prospection_email: {
     host: 'LEADS_SMTP_HOST',
     port: 'LEADS_SMTP_PORT',

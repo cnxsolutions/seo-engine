@@ -7,7 +7,7 @@ import { DEFAULT_PRIORITY_ACTIVITIES, parseActivityList } from '@/src/core/domai
 import { hasValue, type SettingValues } from '@/src/core/domain/settings/groups'
 import { settingsOf } from './store'
 
-async function secretOf(group: 'openai' | 'anthropic' | 'serpapi'): Promise<string | null> {
+async function secretOf(group: 'openai' | 'anthropic' | 'serpapi' | 'pagespeed'): Promise<string | null> {
   const { values } = await settingsOf(group)
   return hasValue(values.apiKey) ? String(values.apiKey) : null
 }
@@ -15,6 +15,7 @@ async function secretOf(group: 'openai' | 'anthropic' | 'serpapi'): Promise<stri
 export const openAiKey = (): Promise<string | null> => secretOf('openai')
 export const anthropicKey = (): Promise<string | null> => secretOf('anthropic')
 export const serpApiKey = (): Promise<string | null> => secretOf('serpapi')
+export const pageSpeedKey = (): Promise<string | null> => secretOf('pagespeed')
 
 export async function googleOAuthClient(): Promise<{ clientId: string; clientSecret: string } | null> {
   const { values } = await settingsOf('google_oauth')

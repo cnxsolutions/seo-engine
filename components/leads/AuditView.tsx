@@ -1,15 +1,17 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// The mini-audit, as a prospect sees it — docs/design.md § 9.7 (P4, P8)
+// The mini-audit, as a prospect sees it — docs/design.md § 9.7 (P4, P8, P9b)
 // Mobile first (375 px), no client script, styles: app/(prospect)/prospect.css.
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// Pure: it renders the audit it is given. It opens on what the site itself
-// says to Google, quoted: the prospect recognizes their own words before
-// reading a single remark. Every value comes through React's escaping, the
-// domain and the quotes included (R13).
+// Pure: it renders the audit it is given. It opens on the prospect's place on
+// Google Maps and on who is first (AuditRival.tsx, P9b), then on what the site
+// itself says to Google, quoted. A prospect nobody looks for in a town, or whose
+// place is not read yet, and a report from before P9b, open on that quote. Every
+// value comes through React's escaping, the domain and the quotes included (R13).
 
 import { BrandMark } from '@/components/BrandMark'
 import { AUDIT_PAGE_TEXT as TEXT, checkText, CNX_CONTACT } from '@/lib/leads/audit-text'
+import { LeadersCard, OutsideLink, PhoneTestCard, PlaceHeadline, StepsCard, VersusCard } from './AuditRival'
 import type { AuditReport, SeenHome } from '@/src/core/domain/leads/audit'
 
 /** About what Google shows of a title and of a description, in characters. */
@@ -25,7 +27,9 @@ export interface AuditViewProps {
 
 export function AuditView({ domain, report, privacyHref, unsubscribeHref }: AuditViewProps) {
   const findings = report.checks.filter((check) => check.verdict !== 'ok')
-  const good = report.checks.filter((check) => check.verdict === 'ok')
+  const { place, rival, test } = report
+  // Google's test says more of the speed than our one read: the two must not disagree on the page.
+  const good = report.checks.filter((check) => check.verdict === 'ok' && !(check.id === 'speed' && test))
 
   return (
     <main id="contenu" className="prospect">
@@ -35,12 +39,29 @@ export function AuditView({ domain, report, privacyHref, unsubscribeHref }: Audi
           <span>CNX Solutions</span>
         </p>
 
-        <section className="prospect__card" aria-labelledby="audit-title">
-          <p className="eyebrow">{TEXT.eyebrow}</p>
-          <h1 id="audit-title" className="prospect__title">{domain}</h1>
-          <p className="prospect__meta">{TEXT.readOn(report.readOn)}</p>
-          {report.seen && <GooglePreview domain={domain} seen={report.seen} />}
-        </section>
+        {place ? (
+          <>
+            <PlaceHeadline domain={domain} report={report} place={place} />
+            <LeadersCard place={place} rival={rival} />
+            {rival && <VersusCard report={report} rival={rival} />}
+          </>
+        ) : (
+          <section className="prospect__card" aria-labelledby="audit-title">
+            <p className="eyebrow">{TEXT.eyebrow}</p>
+            <h1 id="audit-title" className="prospect__title"><OutsideLink href={report.siteUrl}>{domain}</OutsideLink></h1>
+            <p className="prospect__meta">{TEXT.readOn(report.readOn)}</p>
+            {report.seen && <GooglePreview domain={domain} seen={report.seen} />}
+          </section>
+        )}
+
+        {test && <PhoneTestCard report={report} test={test} />}
+
+        {place && report.seen && (
+          <section className="prospect__card" aria-label={TEXT.eyebrow}>
+            <GooglePreview domain={domain} seen={report.seen} />
+            <p className="prospect__note">{TEXT.readOn(report.readOn)}</p>
+          </section>
+        )}
 
         <section className="prospect__card" aria-labelledby="audit-findings">
           <h2 id="audit-findings" className="prospect__heading">{findings.length > 0 ? TEXT.findingsTitle : TEXT.cleanTitle}</h2>
@@ -69,6 +90,8 @@ export function AuditView({ domain, report, privacyHref, unsubscribeHref }: Audi
             </>
           )}
         </section>
+
+        <StepsCard report={report} />
 
         <section className="prospect__card prospect__card--action" aria-labelledby="audit-action">
           <h2 id="audit-action" className="prospect__heading">{TEXT.actionTitle}</h2>

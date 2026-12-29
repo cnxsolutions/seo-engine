@@ -11,17 +11,24 @@
 // same robot as the qualification (CNXBot, robots.txt respected); the report
 // is frozen in lead_audits with two tokens, the page's and the unsubscribe's.
 //
+// Since P9b, the report also carries the prospect's place on Google Maps when it
+// was read (lib/leads/standings.ts), its first competitor's site counted the same
+// way, and Google's test of both on a phone. A place read after the audit has it
+// built again the next night (`lead_audits_due`, migration 052).
+//
 // A site that cannot be audited tonight (closed, down, not open yet) gets none, and comes
 // back tomorrow while its window lasts. Same switch as the collection (§ 4.6);
 // nothing here sends anything, and the outcome is figures (R14).
 
+import { testOnPhone, type PhoneTestResult } from '@/src/adapters/leads/pagespeed'
 import { auditSite } from '@/src/adapters/leads/site-reader'
-import { buildReport, type AuditReport, type SiteObservation } from '@/src/core/domain/leads/audit'
+import { buildReport, pagesOf, type AuditReport, type ReadPlace, type SiteObservation } from '@/src/core/domain/leads/audit'
 import { parisDay } from '@/src/core/domain/leads/collection-days'
 import { createServiceClient } from '@/lib/supabase'
-import { prospectionSettings, type ProspectionSettings } from '@/lib/settings/values'
+import { pageSpeedKey, prospectionSettings, type ProspectionSettings } from '@/lib/settings/values'
 import { newLeadToken } from './links'
 import { inPool } from './pool'
+import { standingsOf, type LeadStanding } from './standing-store'
 
 /** Audits per night: a day brings a few dozen prospects with an address; a first night after a stop, more. */
 export const AUDITS_PER_RUN = 500
@@ -46,12 +53,17 @@ export interface NewAudit {
 
 export type AuditOutcome =
   | { status: 'off'; reason: 'disabled' | 'no_key' }
-  | { status: 'done'; audited: number; unreadable: number }
+  /** `tested`: audits with Google's test; `testProblem`: why the first one without it has none. */
+  | { status: 'done'; audited: number; unreadable: number; tested: number; testProblem: string | null }
   | { status: 'failed'; audited: number; message: string }
 
 export interface AuditDeps {
   settings(): Promise<ProspectionSettings>
   leadsToAudit(today: string, limit: number): Promise<LeadToAudit[]>
+  standingsOf(leads: readonly LeadToAudit[]): Promise<Map<string, LeadStanding>>
+  /** Null: no key, no test. */
+  pageSpeedKey(): Promise<string | null>
+  testOnPhone(siteUrl: string, apiKey: string): Promise<PhoneTestResult>
   auditSite(siteUrl: string): Promise<SiteObservation | null>
   saveAudits(audits: readonly NewAudit[]): Promise<void>
   newToken(): string
@@ -97,6 +109,9 @@ export async function saveAudits(audits: readonly NewAudit[]): Promise<void> {
 const defaultDeps: AuditDeps = {
   settings: prospectionSettings,
   leadsToAudit,
+  standingsOf,
+  pageSpeedKey,
+  testOnPhone: (siteUrl, apiKey) => testOnPhone(siteUrl, apiKey),
   auditSite: (siteUrl) => auditSite(siteUrl),
   saveAudits,
   newToken: newLeadToken,
@@ -111,32 +126,83 @@ export async function buildAudits(deps: AuditDeps = defaultDeps): Promise<AuditO
   const today = parisDay(deps.now())
   let audited = 0
   let unreadable = 0
+  let tested = 0
+  let testProblem: string | null = null
   try {
+    const apiKey = await deps.pageSpeedKey()
     const leads = await deps.leadsToAudit(today, AUDITS_PER_RUN)
     for (let start = 0; start < leads.length; start += AUDIT_SAVE_BATCH) {
       const chunk = leads.slice(start, start + AUDIT_SAVE_BATCH)
-      // auditSite answers null for what it cannot read; a throw is a bug, kept to its site.
-      const observations = await inPool(chunk, AUDIT_CONCURRENCY, (lead) => deps.auditSite(lead.siteUrl).catch(() => null))
+      const standings = await deps.standingsOf(chunk)
+      const built = await inPool(chunk, AUDIT_CONCURRENCY, (lead) => reportOn(lead, standings.get(lead.leadId) ?? null, apiKey, today, deps))
       const audits: NewAudit[] = []
       chunk.forEach((lead, index) => {
-        const observation = observations[index]
-        if (!observation) {
+        const done = built[index]
+        if (!done) {
           unreadable += 1
           return
         }
+        if (done.report.test) tested += 1
+        else testProblem ??= done.testProblem
         audits.push({
           leadId: lead.leadId,
           domain: lead.domain,
           token: deps.newToken(),
           unsubscribeToken: deps.newToken(),
-          report: buildReport(observation, today),
+          report: done.report,
         })
       })
       await deps.saveAudits(audits)
       audited += audits.length
     }
-    return { status: 'done', audited, unreadable }
+    return { status: 'done', audited, unreadable, tested, testProblem }
   } catch (error) {
     return { status: 'failed', audited, message: error instanceof Error ? error.message : String(error) }
   }
+}
+
+/** One prospect's report, or null when its site cannot be audited tonight. */
+async function reportOn(
+  lead: LeadToAudit,
+  standing: LeadStanding | null,
+  apiKey: string | null,
+  today: string,
+  deps: AuditDeps,
+): Promise<{ report: AuditReport; testProblem: string | null } | null> {
+  // auditSite answers null for what it cannot read; a throw is a bug, kept to its site.
+  const read = (siteUrl: string) => deps.auditSite(siteUrl).catch(() => null)
+  const site = await read(lead.siteUrl)
+  if (!site) return null
+
+  const place = placeOf(standing)
+  const rivalUrl = place?.competitor ? bareUrl(place.competitor.website) : null
+  const test = async (siteUrl: string): Promise<PhoneTestResult | null> => (apiKey ? deps.testOnPhone(siteUrl, apiKey) : null)
+  const [own, rivalSite, rival] = await Promise.all([test(site.siteUrl), rivalUrl ? read(rivalUrl) : null, rivalUrl ? test(rivalUrl) : null])
+  return {
+    report: buildReport(site, today, {
+      place,
+      rivalPages: rivalSite && pagesOf(rivalSite),
+      rivalTest: rival?.ok ? rival.test : null,
+      test: own?.ok ? own.test : null,
+    }),
+    testProblem: own && !own.ok ? own.reason : null,
+  }
+}
+
+/** Only a search that was made says something of a place. */
+function placeOf(standing: LeadStanding | null): ReadPlace | null {
+  if (!standing || standing.query === null) return null
+  const { outcome, query, rank, resultsRead, readOn, own, leaders, competitor } = standing
+  if (outcome !== 'ranked' && outcome !== 'unranked' && outcome !== 'absent' && outcome !== 'unsure') return null
+  return { outcome, query, rank, resultsRead, readOn, own, leaders, competitor }
+}
+
+const CAMPAIGN_TAG = /^(?:utm_|gclid$|fbclid$)/
+
+/** A profile links to its site with the tags of a campaign: the page is the same without them. */
+function bareUrl(website: string): string {
+  const url = new URL(website)
+  for (const tag of [...url.searchParams.keys()].filter((key) => CAMPAIGN_TAG.test(key))) url.searchParams.delete(tag)
+  url.hash = ''
+  return url.toString()
 }

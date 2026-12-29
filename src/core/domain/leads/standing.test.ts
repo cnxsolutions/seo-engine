@@ -54,6 +54,12 @@ describe('sa place, et le premier concurrent', () => {
     expect(standingOf([place(1, { website: null })], [], LAC).competitor).toBeNull()
   })
 
+  it('garde les trois premiers que voit un client, sans le prospect (P9b)', () => {
+    const list = [LIST[0], place(2, { website: 'https://plomberie-du-lac.fr/' }), place(3, { website: null }), LIST[3], LIST[4]]
+    expect(standingOf(list, null, LAC)).toMatchObject({ rank: 2, leaders: [{ name: 'Plombier 1', rank: 1 }, { name: 'Plombier 3', rank: 3, website: null }, { name: 'Plombier 4', rank: 4 }] })
+    expect(standingOf(list, null, LAC).leaders).toHaveLength(3)
+  })
+
   it('absent se dit seulement apres vingt resultats et une recherche par son nom (A4)', () => {
     expect(standingOf(LIST, [place(90)], LAC)).toMatchObject({ outcome: 'absent', rank: null, own: null, resultsRead: 25 })
     expect(standingOf(LIST, null, LAC).outcome).toBe('unsure')

@@ -114,7 +114,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `051`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `052`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`). Une
@@ -322,6 +322,10 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   se rendre sans ses trois mentions (R8) ; une desinscription met l'empreinte
   de l'adresse et le SIREN sur la liste d'opposition et efface l'adresse sur-le-
   champ (`lib/leads/audit-pages.ts`, seule porte des pages publiques vers la base).
+  Depuis P9b (052), il porte aussi la place du prospect sur Google Maps, son
+  premier concurrent et le test PageSpeed des deux sites (cle dans Parametres,
+  facultative) : `comparison.ts` dit ce qui est un ecart, et une enseigne qui
+  est le nom d'une personne ne se montre jamais (`person-name.ts`).
 - **L'envoi** (P5, `lib/leads/send.ts`, `lib/leads/messages.ts`) : la nuit, a
   1 h 30, la fonction SQL `lead_prepare_messages` (038) met dans
   `lead_messages` le premier e-mail de chaque prospect audite et joignable, et

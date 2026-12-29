@@ -36,6 +36,10 @@ export function leadsOrigin(appPublicUrl: string): string {
   return url.origin
 }
 
+/** On the operator's own link to an audit: opening it is not the prospect opening it. */
+export const AUDIT_PREVIEW_PARAM = 'apercu'
+export const auditPreviewUrl = (auditUrl: string): string => `${auditUrl}?${AUDIT_PREVIEW_PARAM}=1`
+
 export interface ProspectLinks {
   audit: string
   /** The page that asks for a click (the link at the foot of the e-mail). */

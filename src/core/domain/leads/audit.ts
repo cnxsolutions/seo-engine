@@ -19,7 +19,16 @@
 // new crawl at the prospect's click (§ 4.5). `readReport` checks a stored
 // report before anything renders it — a row is data, not a promise.
 //
+// Version 2 (P9b, docs/cadrage-leads.md § P9) adds what the owner asked for:
+// the prospect's place on Google Maps, who is first and what they have more, and
+// Google's own test of the site on a phone. Each may be missing: its block then
+// does not exist, and nothing is guessed. src/core/domain/leads/comparison.ts
+// says what comes out of it. A version 1 report still opens.
+//
 // Pure: no network, no database.
+
+import { publicName } from './person-name'
+import type { Competitor, RankedPlace, SeenPlace, StandingOutcome } from './standing'
 
 /** Most costly first: the order the checks are listed in, within one verdict. */
 export const CHECK_IDS = ['indexable', 'https', 'mobile', 'title', 'content', 'pages', 'phone', 'description', 'speed'] as const
@@ -68,8 +77,44 @@ export interface SeenHome {
   description: string
 }
 
+/** Google's test of a home on a phone (PageSpeed Insights), each out of 100; null where it gave no score. */
+export interface PhoneTest {
+  speed: number | null
+  accessibility: number | null
+  quality: number | null
+  seo: number | null
+  /** Until the main content shows, in milliseconds. */
+  mainContentMs: number | null
+}
+
+/** An establishment as the prospect reads it; without a name, nor a link, when the sign is a person's (A8). */
+export interface Leader {
+  rank: number
+  name: string | null
+  website: string | null
+  rating: number | null
+  reviews: number | null
+}
+
+/** Where the prospect stands on Google Maps, for the search a customer types. */
+export interface AuditPlace {
+  query: string
+  outcome: StandingOutcome
+  rank: number | null
+  resultsRead: number
+  readOn: string
+  own: { rating: number | null; reviews: number | null } | null
+  leaders: Leader[]
+}
+
+/** The first with a site of its own: the one the prospect is compared with (A2). */
+export interface AuditRival extends Leader {
+  pages: number | null
+  test: PhoneTest | null
+}
+
 export interface AuditReport {
-  version: 1
+  version: 1 | 2
   siteUrl: string
   /** The day the site was read, Paris time (YYYY-MM-DD). */
   readOn: string
@@ -77,6 +122,10 @@ export interface AuditReport {
   seen: SeenHome | null
   /** Worst first. */
   checks: AuditCheck[]
+  /** Null: not looked for yet, or a business nobody looks for in a town. */
+  place: AuditPlace | null
+  rival: AuditRival | null
+  test: PhoneTest | null
 }
 
 /** Shorter, a description says nothing worth a click. Longer than Google shows is no fault. */
@@ -93,8 +142,7 @@ const QUOTE_MAX = 300
 export function auditChecks(site: SiteObservation): AuditCheck[] {
   const title = site.title.trim()
   const description = site.metaDescription.trim().length
-  // The home counts: a site whose home links nowhere has one page, not none.
-  const pages = Math.max(site.internalPages + 1, site.sitemapPages ?? 0)
+  const pages = pagesOf(site)
 
   const checks: AuditCheck[] = [
     { id: 'indexable', verdict: site.robotsNoindex ? 'bad' : 'ok', value: null },
@@ -110,6 +158,9 @@ export function auditChecks(site: SiteObservation): AuditCheck[] {
   return sortChecks(checks)
 }
 
+/** The home counts: a site whose home links nowhere has one page, not none. */
+export const pagesOf = (site: Pick<SiteObservation, 'internalPages' | 'sitemapPages'>): number => Math.max(site.internalPages + 1, site.sitemapPages ?? 0)
+
 /** Worst first, then in the order of CHECK_IDS. */
 export function sortChecks(checks: readonly AuditCheck[]): AuditCheck[] {
   return [...checks].sort(
@@ -117,12 +168,51 @@ export function sortChecks(checks: readonly AuditCheck[]): AuditCheck[] {
   )
 }
 
-export function buildReport(site: SiteObservation, readOn: string): AuditReport {
+/** What the prospect's place on Google Maps says, once read (lib/leads/standing-store.ts). */
+export interface ReadPlace extends Omit<AuditPlace, 'own' | 'leaders'> {
+  own: SeenPlace | null
+  leaders: readonly RankedPlace[]
+  competitor: Competitor | null
+}
+
+/** Besides the site itself: each part is null when it could not be read. */
+export interface AuditFindings {
+  place: ReadPlace | null
+  rivalPages: number | null
+  rivalTest: PhoneTest | null
+  test: PhoneTest | null
+}
+
+const NO_FINDINGS: AuditFindings = { place: null, rivalPages: null, rivalTest: null, test: null }
+
+export function buildReport(site: SiteObservation, readOn: string, { place, rivalPages, rivalTest, test }: AuditFindings = NO_FINDINGS): AuditReport {
   const seen: SeenHome = {
     title: site.title.trim().slice(0, QUOTE_MAX),
     description: site.metaDescription.trim().slice(0, QUOTE_MAX),
   }
-  return { version: 1, siteUrl: site.siteUrl, readOn, seen, checks: auditChecks(site) }
+  return {
+    version: 2,
+    siteUrl: site.siteUrl,
+    readOn,
+    seen,
+    checks: auditChecks(site),
+    place: place && {
+      query: place.query,
+      outcome: place.outcome,
+      rank: place.rank,
+      resultsRead: place.resultsRead,
+      readOn: place.readOn,
+      own: place.own && { rating: place.own.rating, reviews: place.own.reviews },
+      leaders: place.leaders.map(leaderOf),
+    },
+    rival: place?.competitor ? { ...leaderOf(place.competitor), pages: rivalPages, test: rivalTest } : null,
+    test,
+  }
+}
+
+function leaderOf({ rank, name, website, rating, reviews }: RankedPlace): Leader {
+  const shown = publicName(name)
+  return { rank, name: shown, website: shown === null ? null : website, rating, reviews }
 }
 
 /** The checks to name first — in the e-mail, the worst few. */
@@ -133,12 +223,13 @@ export function headlineChecks(report: AuditReport, count = 3): AuditCheck[] {
 // ─── A stored report ─────────────────────────────────────────────────────────
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
+const WEB_ADDRESS = /^https?:\/\//
 
 /** A report read back from the database, checked field by field; null when it is not one. */
 export function readReport(value: unknown): AuditReport | null {
-  if (!isRecord(value) || value.version !== 1) return null
+  if (!isRecord(value) || (value.version !== 1 && value.version !== 2)) return null
   const { siteUrl, readOn, checks } = value
-  if (typeof siteUrl !== 'string' || !/^https?:\/\//.test(siteUrl)) return null
+  if (typeof siteUrl !== 'string' || !WEB_ADDRESS.test(siteUrl)) return null
   if (typeof readOn !== 'string' || !DAY.test(readOn)) return null
   if (!Array.isArray(checks)) return null
   const seen = readSeen(value.seen)
@@ -153,7 +244,56 @@ export function readReport(value: unknown): AuditReport | null {
     if (figure !== null && (typeof figure !== 'number' || !Number.isFinite(figure))) return null
     read.push({ id: id as CheckId, verdict: verdict as Verdict, value: figure })
   }
-  return { version: 1, siteUrl, readOn, seen, checks: sortChecks(read) }
+  const base = { siteUrl, readOn, seen, checks: sortChecks(read) }
+  if (value.version === 1) return { version: 1, ...base, place: null, rival: null, test: null }
+
+  const place = readOptional(value.place, readPlace)
+  const rival = readOptional(value.rival, readRival)
+  const test = readOptional(value.test, readTest)
+  if (place === undefined || rival === undefined || test === undefined) return null
+  return { version: 2, ...base, place, rival, test }
+}
+
+/** Null stays null; undefined: there is something, but not what it should be. */
+function readOptional<T>(value: unknown, read: (value: Record<string, unknown>) => T | undefined): T | null | undefined {
+  if (value === null) return null
+  return isRecord(value) ? read(value) : undefined
+}
+
+const isFigure = (value: unknown): value is number | null => value === null || (typeof value === 'number' && Number.isFinite(value) && value >= 0)
+const isRank = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0
+
+function readTest({ speed, accessibility, quality, seo, mainContentMs }: Record<string, unknown>): PhoneTest | undefined {
+  if (!isFigure(speed) || !isFigure(accessibility) || !isFigure(quality) || !isFigure(seo) || !isFigure(mainContentMs)) return undefined
+  return { speed, accessibility, quality, seo, mainContentMs }
+}
+
+function readLeader(value: unknown): Leader | undefined {
+  if (!isRecord(value)) return undefined
+  const { rank, name, website, rating, reviews } = value
+  if (!isRank(rank) || !isFigure(rating) || !isFigure(reviews)) return undefined
+  if (name !== null && typeof name !== 'string') return undefined
+  if (website !== null && (typeof website !== 'string' || !WEB_ADDRESS.test(website))) return undefined
+  return { rank, name, website, rating, reviews }
+}
+
+function readRival(value: Record<string, unknown>): AuditRival | undefined {
+  const leader = readLeader(value)
+  const test = readOptional(value.test, readTest)
+  if (!leader || test === undefined || !isFigure(value.pages)) return undefined
+  return { ...leader, pages: value.pages, test }
+}
+
+const PLACE_OUTCOMES: readonly StandingOutcome[] = ['ranked', 'unranked', 'absent', 'unsure']
+
+function readPlace({ query, outcome, rank, resultsRead, readOn, own, leaders }: Record<string, unknown>): AuditPlace | undefined {
+  if (typeof query !== 'string' || !PLACE_OUTCOMES.includes(outcome as StandingOutcome)) return undefined
+  if ((outcome === 'ranked') !== isRank(rank) || !isFigure(resultsRead) || resultsRead === null) return undefined
+  if (typeof readOn !== 'string' || !DAY.test(readOn) || !Array.isArray(leaders)) return undefined
+  const ownFigures = readOptional(own, ({ rating, reviews }) => (isFigure(rating) && isFigure(reviews) ? { rating, reviews } : undefined))
+  const readLeaders = leaders.map(readLeader)
+  if (ownFigures === undefined || readLeaders.includes(undefined)) return undefined
+  return { query, outcome: outcome as StandingOutcome, rank: isRank(rank) ? rank : null, resultsRead, readOn, own: ownFigures, leaders: readLeaders as Leader[] }
 }
 
 /** Null when the report has none (built before P8); undefined when it is not one. */
