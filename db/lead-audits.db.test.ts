@@ -156,6 +156,14 @@ describe('les prospects a auditer', () => {
     expect(await dueSirens()).toEqual([CASES.due.siren, CASES.leaving.siren])
   })
 
+  it('aucun cabinet deja installe, tant que le nouvel audit n existe pas (051) : donc aucun e-mail', async () => {
+    const setSource = (source: string) => db.query('update public.lead_companies set source = $2 where siren = $1', [CASES.due.siren, source])
+    await setSource('sirene_stock')
+    expect(await dueSirens()).toEqual([CASES.leaving.siren])
+    await setSource('sirene')
+    expect(await dueSirens()).toEqual([CASES.due.siren, CASES.leaving.siren])
+  })
+
   it('un audit enregistre les sort de la liste ; refait pour un autre domaine, il garde ses jetons', async () => {
     await saveAudits([audit(CASES.due.siren), audit(CASES.leaving.siren)])
     expect(await dueSirens()).toEqual([])

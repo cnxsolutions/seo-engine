@@ -23,6 +23,7 @@
 
 import { shiftDay } from './collection-days'
 import type { DnsResult } from './domains'
+import { establishedWindow } from './established'
 import { hasSite, type SiteClass } from './site'
 
 export type MatchLevel = 'siren' | 'indice'
@@ -53,6 +54,8 @@ export interface CompanyToQualify {
   createdOn: string
   /** The day of its last review at J+30 or J+60 (QUAL-5), null before any. */
   reviewedOn: string | null
+  /** The day it was read, for a firm already in business (P9e); null for a company read as it was being created. */
+  establishedOn: string | null
 }
 
 export interface Prospect {
@@ -111,7 +114,9 @@ export function qualify(
   const siteClass = best ? siteClassOf(best.reading) : 'aucun'
   // Only companies without a site are reviewed: one they have now opened since.
   const appearedOn = company.reviewedOn && hasSite(siteClass) ? company.reviewedOn : null
-  const window = contactWindow(company.createdOn, best?.reading.registeredOn ?? null, appearedOn)
+  const window = company.establishedOn
+    ? establishedWindow(company.establishedOn)
+    : contactWindow(company.createdOn, best?.reading.registeredOn ?? null, appearedOn)
   return {
     status: 'prospect',
     prospect: {

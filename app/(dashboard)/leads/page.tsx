@@ -111,7 +111,7 @@ export default async function LeadsPage() {
                       return (
                         <tr key={`${collection.source}-${collection.day}`}>
                           <td>{formatDay(collection.day)}</td>
-                          <td>{COLLECTION_SOURCE_LABELS[collection.source]}</td>
+                          <td>{COLLECTION_SOURCE_LABELS[collection.source]}{collection.department && ` (${collection.department})`}</td>
                           <td className="cell-num">{collection.readCount}</td>
                           <td className="cell-num">{collection.keptCount}</td>
                           <td>

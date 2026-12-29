@@ -26,10 +26,13 @@ interface CompanyRow {
   city: string | null
   city_code: string | null
   created_on: string
-  source: 'sirene'
+  source: CompanySource
 }
 
-function rowOf(company: CreatedCompany): CompanyRow {
+/** `sirene`: read as it was being created; `sirene_stock`: already in business (P9e). */
+export type CompanySource = 'sirene' | 'sirene_stock'
+
+function rowOf(company: CreatedCompany, source: CompanySource): CompanyRow {
   return {
     siren: company.siren,
     siret: company.siret,
@@ -43,16 +46,21 @@ function rowOf(company: CreatedCompany): CompanyRow {
     city: company.address.city,
     city_code: company.address.cityCode,
     created_on: company.createdOn,
-    source: 'sirene',
+    source,
   }
 }
 
 /** Saves the kept companies. `created_at` is left alone on a company already known: it is when it was first seen. */
-export async function saveCompanies(companies: readonly CreatedCompany[]): Promise<void> {
+export const saveCompanies = (companies: readonly CreatedCompany[]): Promise<void> => upsertCompanies(companies, 'sirene', false)
+
+/** Saves firms already in business (P9e). One already known keeps everything it has: its source, its window, its history. */
+export const saveEstablished = (companies: readonly CreatedCompany[]): Promise<void> => upsertCompanies(companies, 'sirene_stock', true)
+
+async function upsertCompanies(companies: readonly CreatedCompany[], source: CompanySource, ignoreDuplicates: boolean): Promise<void> {
   const supabase = createServiceClient()
   for (let start = 0; start < companies.length; start += UPSERT_BATCH) {
-    const batch = companies.slice(start, start + UPSERT_BATCH).map(rowOf)
-    const { error } = await supabase.from('lead_companies').upsert(batch, { onConflict: 'siren' })
+    const batch = companies.slice(start, start + UPSERT_BATCH).map((company) => rowOf(company, source))
+    const { error } = await supabase.from('lead_companies').upsert(batch, { onConflict: 'siren', ignoreDuplicates })
     if (error) throw new Error(`entreprises non enregistrées : ${error.message}`)
   }
 }

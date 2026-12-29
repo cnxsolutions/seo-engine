@@ -8,7 +8,9 @@ import {
   checkSireneKey,
   companyOf,
   creationsQuery,
+  establishedQuery,
   readCreations,
+  readEstablished,
   searchUrl,
   SIRENE_KEY_HEADER,
   SireneUnavailableError,
@@ -59,6 +61,21 @@ describe('creationsQuery', () => {
     expect(url.searchParams.get('q')).toBe(creationsQuery(DAY))
     expect(url.searchParams.get('nombre')).toBe('1000')
     expect(url.searchParams.get('curseur')).toBe('*')
+  })
+})
+
+describe('les cabinets deja installes (P9e)', () => {
+  it('lit les sieges actifs d une activite dans un departement, sans la lettre du code, qui change en 2027', () => {
+    expect(establishedQuery('69.20', '2A', '2026-09-30')).toBe(
+      'etablissementSiege:true AND etatAdministratifUniteLegale:A AND activitePrincipaleUniteLegale:69.20* AND codeCommuneEtablissement:2A* AND dateCreationUniteLegale:[* TO 2026-09-30]',
+    )
+  })
+
+  it('suit le curseur comme les creations', async () => {
+    const given = deps(json(200, fixture), json(200, LAST_PAGE))
+    const companies = await readEstablished({ activity: '69.20', department: '10', createdBefore: '2026-09-30' }, 'cle-sirene', given)
+    expect(companies).toHaveLength(3)
+    expect(new URL(given.calls[0]).searchParams.get('q')).toBe(establishedQuery('69.20', '10', '2026-09-30'))
   })
 })
 

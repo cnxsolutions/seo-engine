@@ -50,6 +50,7 @@ import { followProduction } from '@/lib/keyword-requests/progress'
 import { sendDueEmails } from '@/lib/email/send-due'
 import { collectCreations } from '@/lib/leads/collect'
 import { collectDomains } from '@/lib/leads/collect-domains'
+import { collectEstablished } from '@/lib/leads/collect-established'
 import { reviewCompanies } from '@/lib/leads/review'
 import { qualifyProspects } from '@/lib/leads/qualify'
 import { buildAudits } from '@/lib/leads/audits'
@@ -396,6 +397,8 @@ export function initScheduler(): void {
   // A 11 h et non la nuit : l'Insee publie chaque matin les traitements de la
   // veille, et conseille de verifier a 10 h. Quelques requetes a Sirene, rien
   // de lourd ; le crawl des sites des prospects, lui, tournera la nuit (P3).
+  // Puis un departement de cabinets comptables deja installes, s'il en reste a
+  // lire dans la liste des Parametres (P9e).
   // Les domaines ensuite, dans le meme passage : ceux des entreprises qu'on
   // vient de garder, et la liste AFNIC de la veille (publiee dans la nuit).
   // Enfin la revue (QUAL-5) : les entreprises toujours sans site a J+30 et
@@ -407,6 +410,9 @@ export function initScheduler(): void {
     await runWithConcurrencyControl('leadsCollect', async () => {
       await runLeadCollection().catch((error) =>
         log('ERROR', 'leadsCollect', 'Lead collection failed', undefined, error instanceof Error ? error : new Error(String(error)))
+      )
+      await runEstablishedCollection().catch((error) =>
+        log('ERROR', 'leadsCollect', 'Established firms collection failed', undefined, error instanceof Error ? error : new Error(String(error)))
       )
       await runDomainCollection().catch((error) =>
         log('ERROR', 'leadsCollect', 'Domain collection failed', undefined, error instanceof Error ? error : new Error(String(error)))
@@ -503,6 +509,14 @@ async function runLeadCollection(): Promise<void> {
       log('WARN', 'leadsCollect', 'Day not collected', { day: day.day, reason: day.message, stopsRun: day.stopsRun })
     }
   }
+}
+
+async function runEstablishedCollection(): Promise<void> {
+  const collected = await collectEstablished()
+  if (collected.status === 'off') return
+  const { department, outcome } = collected
+  if (outcome.status === 'done') log('INFO', 'leadsCollect', 'Department collected', { department, ...outcome.summary })
+  else log('WARN', 'leadsCollect', 'Department not collected', { department, reason: outcome.message })
 }
 
 async function runDomainCollection(): Promise<void> {

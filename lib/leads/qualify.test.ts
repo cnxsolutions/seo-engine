@@ -34,7 +34,7 @@ function owned(domain: string, overrides: Partial<OwnedReading> = {}): OwnedRead
   }
 }
 
-const company = (siren: string, activity = '43.22A'): CompanyToQualify => ({ siren, activity, createdOn: '2026-12-16', reviewedOn: null })
+const company = (siren: string, activity = '43.22A'): CompanyToQualify => ({ siren, activity, createdOn: '2026-12-16', reviewedOn: null, establishedOn: null })
 
 function stub(overrides: Partial<QualifyDeps> = {}): Stub {
   const stubbed: Stub = {

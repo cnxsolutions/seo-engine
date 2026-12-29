@@ -70,13 +70,17 @@ export const GROUP_TEXT: Readonly<Record<SettingGroupId, GroupText>> = {
   prospection: {
     title: 'Prospection',
     description:
-      'La collecte, chaque nuit, des entreprises créées la veille, depuis la base Sirene de l’Insee. Aucun e-mail ne part d’ici.',
+      'La collecte, chaque jour, des entreprises créées la veille et des cabinets comptables choisis, depuis la base Sirene de l’Insee. Aucun e-mail ne part d’ici.',
     fields: {
       enabled: { label: 'Collecte en service', hint: 'Décochée, toute la prospection s’arrête, sans redéployer' },
       sireneKey: { label: 'Clé de l’API Sirene', hint: 'Sur portail-api.insee.fr, celle d’une application abonnée à l’API Sirene 3.11 (pas seulement la V4)' },
       priorityActivities: {
         label: 'Activités prioritaires',
         hint: 'Codes NAF séparés par des virgules : une division (43) ou un code précis (71.11Z). Vide : les comptables, le BTP, les architectes et les paysagistes',
+      },
+      accountantDepartments: {
+        label: 'Cabinets comptables déjà installés',
+        hint: 'Numéros de département séparés par des virgules (10, 33, 2A), lus dans cet ordre, un par jour à 11 h. Vide : pas de cabinets déjà installés, les nouvelles entreprises continuent d’arriver',
       },
     },
     check: 'Vérifier la clé',

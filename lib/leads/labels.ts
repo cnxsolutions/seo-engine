@@ -16,7 +16,7 @@ export const LEADS_TEXT = {
   navLabel: 'Prospection',
   eyebrow: 'Prospection',
   title: 'Prospection',
-  subtitle: 'Les entreprises qui viennent de se créer, ce que vaut leur site, et l’e-mail qu’on leur prépare.',
+  subtitle: 'Les entreprises qui viennent de se créer et les cabinets comptables, ce que vaut leur site, et l’e-mail qu’on leur prépare.',
   emptyTitle: 'Aucune collecte pour l’instant',
   emptyBody:
     'Chaque jour à 11 h, la collecte lit les entreprises que l’Insee a enregistrées la veille, puis cherche leurs noms de domaine. Aucun e-mail ne part sans votre validation.',
@@ -61,6 +61,7 @@ export const LEADS_TEXT = {
 export const COLLECTION_SOURCE_LABELS: Readonly<Record<CollectionSource, string>> = {
   sirene: 'Entreprises (Insee)',
   afnic: 'Domaines .fr (AFNIC)',
+  sirene_stock: 'Cabinets comptables installés',
 }
 
 /** Why a company or a name was not kept, in the order of the rules (R1 to R3), then the AFNIC list's. */

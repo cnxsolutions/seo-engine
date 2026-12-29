@@ -17,6 +17,18 @@ describe('parseGroupInput — Prospection', () => {
   })
 })
 
+describe('parseGroupInput — les cabinets comptables installés (P9e)', () => {
+  const values = { enabled: true, sireneKey: '', priorityActivities: '' }
+
+  it('garde les départements saisis, et refuse ce qui n en est pas un', () => {
+    expect(parseGroupInput('prospection', { values: { ...values, accountantDepartments: '10, 2A' } })).toEqual({
+      ok: true,
+      values: { ...values, accountantDepartments: '10, 2A' },
+    })
+    expect(parseGroupInput('prospection', { values: { ...values, accountantDepartments: '10, Marne' } })).toEqual({ ok: false, field: 'accountantDepartments' })
+  })
+})
+
 describe('parseGroupInput — Envoi de la prospection', () => {
   const values = {
     host: 'smtp-relay.brevo.com',

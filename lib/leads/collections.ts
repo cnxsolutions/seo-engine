@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // One row per day and per source — the companies read in Sirene, the .fr
-// listed by AFNIC: whether it ran, and its figures — read, kept, excluded per
+// listed by AFNIC, the firms in business of one department: whether it ran, and its figures — read, kept, excluded per
 // reason. The recettes read exactly these numbers, and the screen shows them. The scheduler runs in ONE process (CLAUDE.md), and its
 // job guard keeps two collections from overlapping: no claim protocol is needed
 // beyond the uniqueness of the day.
@@ -15,8 +15,8 @@ import { INTAKE_EXCLUSIONS, type IntakeExclusion } from '@/src/core/domain/leads
 
 export type CollectionStatus = 'running' | 'done' | 'failed'
 
-/** Sirene: the companies processed that day. AFNIC: the .fr registered that day. */
-export type CollectionSource = 'sirene' | 'afnic'
+/** Sirene: the companies processed that day. AFNIC: the .fr registered that day. Stock: the firms in business of a department, read that day (P9e). */
+export type CollectionSource = 'sirene' | 'afnic' | 'sirene_stock'
 
 export type CollectionExclusion = IntakeExclusion | DomainListExclusion
 
@@ -35,6 +35,8 @@ export interface CollectionSummary {
 export interface CollectionRecord {
   source: CollectionSource
   day: string
+  /** `sirene_stock` only. */
+  department: string | null
   status: CollectionStatus
   readCount: number
   keptCount: number
@@ -47,6 +49,7 @@ export interface CollectionRecord {
 interface CollectionRow {
   source: CollectionSource
   day: string
+  department: string | null
   status: CollectionStatus
   read_count: number
   kept_count: number
@@ -56,7 +59,7 @@ interface CollectionRow {
   finished_at: string | null
 }
 
-const COLUMNS = 'source,day,status,read_count,kept_count,excluded,error_message,started_at,finished_at'
+const COLUMNS = 'source,day,department,status,read_count,kept_count,excluded,error_message,started_at,finished_at'
 
 /** An error message as the screen may show it: the source's words, bounded. */
 const MAX_ERROR_LENGTH = 500
@@ -65,6 +68,7 @@ function recordOf(row: CollectionRow): CollectionRecord {
   return {
     source: row.source,
     day: row.day,
+    department: row.department,
     status: row.status,
     readCount: row.read_count,
     keptCount: row.kept_count,
@@ -87,14 +91,26 @@ export async function doneDaysSince(source: CollectionSource, since: string): Pr
   return new Set((data ?? []).map((row: { day: string }) => row.day))
 }
 
+/** The departments whose firms in business were read to the end (P9e). */
+export async function doneDepartments(): Promise<Set<string>> {
+  const { data, error } = await createServiceClient()
+    .from('lead_collections')
+    .select('department')
+    .eq('source', 'sirene_stock')
+    .eq('status', 'done')
+  if (error) throw new Error(`collectes illisibles : ${error.message}`)
+  return new Set((data ?? []).map((row: { department: string }) => row.department))
+}
+
 /** Opens (or reopens, after a failure or a restart) the collection of a day. */
-export async function startCollection(source: CollectionSource, day: string): Promise<void> {
+export async function startCollection(source: CollectionSource, day: string, department: string | null = null): Promise<void> {
   const { error } = await createServiceClient()
     .from('lead_collections')
     .upsert(
       {
         source,
         day,
+        department,
         status: 'running',
         read_count: 0,
         kept_count: 0,
@@ -131,8 +147,8 @@ async function closeCollection(source: CollectionSource, day: string, values: Pa
   if (error) throw new Error(`collecte non refermée : ${error.message}`)
 }
 
-/** The latest collections, newest first (a week of both sources by default), for the screen. Bounded: a list always grows. */
-export async function latestCollections(limit = 14): Promise<CollectionRecord[]> {
+/** The latest collections, newest first (a week of the three sources by default), for the screen. Bounded: a list always grows. */
+export async function latestCollections(limit = 21): Promise<CollectionRecord[]> {
   const { data, error } = await createServiceClient()
     .from('lead_collections')
     .select(COLUMNS)
