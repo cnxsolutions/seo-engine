@@ -11,4 +11,4 @@ export const ABSENT_PLACE: ReadPlace = {
 
 const test = (mainContentMs: number) => ({ speed: 70, accessibility: 90, quality: 90, seo: 90, mainContentMs })
 
-export const BEHIND: AuditFindings = { place: ABSENT_PLACE, rivalPages: 55, rivalTest: test(7_700), test: test(2_400) }
+export const BEHIND: AuditFindings = { place: ABSENT_PLACE, demand: { low: 100, high: 1_000, readOn: '2026-12-19' }, rivalPages: 55, rivalTest: test(7_700), test: test(2_400) }

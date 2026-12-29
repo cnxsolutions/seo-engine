@@ -209,12 +209,53 @@ describe('les prospects a auditer', () => {
     expect(await dueSirens()).toEqual([CASES.due.siren])
 
     const { competitor, ...read } = standing
-    const report = buildReport(OBSERVATION, TODAY, { place: { ...read, competitor }, rivalPages: null, rivalTest: null, test: null })
+    const report = buildReport(OBSERVATION, TODAY, { place: { ...read, competitor }, demand: null, rivalPages: null, rivalTest: null, test: null })
     await saveAudits([{ ...audit(CASES.due.siren, D('nouveau')), report }])
     expect(await dueSirens()).toEqual([])
     const { token } = await tokensOf(CASES.due.siren)
     expect((await publicAudit(token, { dated: false }))?.report).toEqual(report)
     expect((await tokensOf(CASES.due.siren)).viewed).toBe(false)
+  })
+
+  it('un audit dont le volume est arrive depuis est a refaire, une fois, sauf si son e-mail est valide (054)', async () => {
+    const leadId = leadIds.get(CASES.due.siren) as string
+    // Fait le 20/12 sur une place, sans volume.
+    const query = 'plombier Troyes-l’Essai'
+    const place = { outcome: 'absent' as const, query, rank: null, resultsRead: 40, own: null, competitor: null, leaders: [], readOn: TODAY }
+    await saveStanding({ leadId, domain: D('nouveau'), siteUrl: '', name: '', attempts: 0 }, { ...place, trade: 'plombier', town: 'Troyes-l’Essai' }, TODAY)
+    const saved = (demand: { low: number; high: number; readOn: string } | null) =>
+      saveAudits([{ ...audit(CASES.due.siren, D('nouveau')), report: buildReport(OBSERVATION, TODAY, { place, demand, rivalPages: null, rivalTest: null, test: null }) }])
+    const answered = (low: number | null, high: number | null) =>
+      db.query(
+        `insert into public.keyword_metrics (keyword_normalized, keyword, volume_low, volume_high) values ('plombier troyes l essai', $1, $2, $3)
+         on conflict (keyword_normalized, zone, language) do update set volume_low = excluded.volume_low, volume_high = excluded.volume_high`,
+        [query, low, high],
+      )
+    try {
+      await saved(null)
+      expect(await dueSirens()).toEqual([])
+      await answered(null, null)
+      expect(await dueSirens()).toEqual([])
+      await answered(100, 1_000)
+      expect(await dueSirens()).toEqual([CASES.due.siren])
+      // Un rapport d'avant P9d n'a pas la cle du tout.
+      await db.query("update public.lead_audits set report = report - 'demand' where lead_id = $1", [leadId])
+      expect(await dueSirens()).toEqual([CASES.due.siren])
+
+      await db.query(
+        `insert into public.lead_messages (lead_id, step, status, domain, subject, html, body_text, headers, validated_at)
+         values ($1, 1, 'validated', $2, 'Objet', '<p>x</p>', 'x', '{}', now())`,
+        [leadId, D('nouveau')],
+      )
+      expect(await dueSirens()).toEqual([])
+      await db.query('delete from public.lead_messages where lead_id = $1', [leadId])
+
+      await saved({ low: 100, high: 1_000, readOn: TODAY })
+      expect(await dueSirens()).toEqual([])
+    } finally {
+      await db.query('delete from public.lead_messages where lead_id = $1', [leadId])
+      await db.query("delete from public.keyword_metrics where keyword_normalized = 'plombier troyes l essai'")
+    }
   })
 
   it('un audit sans test de vitesse se retente trois jours apres, sauf si son e-mail est valide (052)', async () => {

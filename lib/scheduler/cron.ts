@@ -56,6 +56,7 @@ import { qualifyProspects } from '@/lib/leads/qualify'
 import { buildAudits } from '@/lib/leads/audits'
 import { prepareMessages, sendProspectEmails } from '@/lib/leads/send'
 import { placeProspects } from '@/lib/leads/standings'
+import { askVolumes } from '@/lib/leads/volumes'
 import { purgeProspects } from '@/lib/leads/tracking'
 import {
   claimEditorialSlot,
@@ -460,10 +461,13 @@ export function initScheduler(): void {
   // Meme Chrome et meme verrou que les demandes d'indexation, a des heures ou il
   // est libre et ou les entreprises sont ouvertes. Cinq prospects par passage :
   // une dizaine de minutes. Sans effet sans l'interrupteur de la prospection.
+  // Apres le dernier passage du jour, les volumes de leurs recherches rejoignent
+  // la file du planificateur de mots-cles, en une seule recherche (P9d).
   for (const pass of STANDING_PASSES) {
     cron.schedule(`${pass % 60} ${Math.floor(pass / 60)} * * 1-5`, async () => {
       await runWithConcurrencyControl('leadsPlace', async () => {
         await runProspectPlacing()
+        if (pass === STANDING_PASSES.at(-1)) await runVolumeAsking()
       })
     })
   }
@@ -584,6 +588,12 @@ async function runProspectPlacing(): Promise<void> {
   const { status, read, placed } = outcome
   if (status === 'done') log('INFO', 'leadsPlace', 'Prospects placed on Maps', { read, placed })
   else log('WARN', 'leadsPlace', 'Prospect placing stopped', { status, read, placed, reason: status === 'failed' ? outcome.message : undefined })
+}
+
+async function runVolumeAsking(): Promise<void> {
+  const outcome = await askVolumes()
+  if (outcome.status === 'done' && outcome.asked > 0) log('INFO', 'leadsPlace', 'Search volumes asked', { asked: outcome.asked })
+  if (outcome.status === 'failed') log('WARN', 'leadsPlace', 'Search volumes not asked', { reason: outcome.message })
 }
 
 async function runLeadPurge(): Promise<void> {

@@ -29,7 +29,7 @@ const lead = (n: number, siteUrl = `https://site-${n}.fr/`): LeadToAudit => ({
 })
 
 const ALPHA = { name: 'Alpha', rating: 5, reviews: 130, website: 'https://alpha.test/?utm_source=gmb&ville=3#avis', rank: 1 }
-const ABSENT: LeadStanding = { outcome: 'absent', trade: 'plombier', town: 'Troyes', query: 'plombier Troyes', rank: null, resultsRead: 57, own: null, competitor: ALPHA, leaders: [ALPHA], readOn: '2026-12-19' }
+const ABSENT: LeadStanding = { outcome: 'absent', trade: 'plombier', town: 'Troyes', query: 'plombier Troyes', searchKey: 'plombier troyes', rank: null, resultsRead: 57, own: null, competitor: ALPHA, leaders: [ALPHA], readOn: '2026-12-19' }
 const phone = (speed: number): PhoneTestResult => ({ ok: true, test: { speed, accessibility: 100, quality: 100, seo: 100, mainContentMs: 2_000 } })
 
 function stub(overrides: Partial<AuditDeps> = {}) {
@@ -43,6 +43,7 @@ function stub(overrides: Partial<AuditDeps> = {}) {
       return [lead(1), lead(2, 'https://ferme.fr/')]
     },
     standingsOf: async () => new Map(),
+    demandOf: async () => new Map(),
     pageSpeedKey: async () => null,
     testOnPhone: async () => {
       throw new Error('aucun test sans cle')
@@ -137,6 +138,25 @@ describe('buildAudits — le concurrent et le test de Google (P9b)', () => {
     })
     expect(await buildAudits(deps)).toEqual({ status: 'done', audited: 1, unreadable: 0, tested: 0, testProblem: 'Quota de PageSpeed atteint' })
     expect(saved[0][0].report).toMatchObject({ rival: { name: 'Alpha', pages: null, test: null }, test: null })
+  })
+
+  it('garde le nombre de recherches lu pour la sienne, et pas celui d une autre (P9d)', async () => {
+    const demand = { low: 100, high: 1_000, readOn: '2026-12-19' }
+    const asked: string[][] = []
+    const { deps, saved } = placed(ABSENT, {
+      testOnPhone: async () => phone(90),
+      demandOf: async (keys) => {
+        asked.push([...keys])
+        return new Map([['plombier troyes', demand], ['plombier brest', { ...demand, high: 10_000 }]])
+      },
+    })
+    await buildAudits(deps)
+    expect(asked).toEqual([['plombier troyes']])
+    expect(saved[0][0].report.demand).toEqual(demand)
+
+    const other = placed({ ...ABSENT, searchKey: 'couvreur troyes' }, { testOnPhone: async () => phone(90), demandOf: async () => new Map([['plombier troyes', demand]]) })
+    await buildAudits(other.deps)
+    expect(other.saved[0][0].report.demand).toBeNull()
   })
 
   it('sans recherche sur Google Maps, pas de place ni de concurrent', async () => {

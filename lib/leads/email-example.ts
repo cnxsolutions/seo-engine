@@ -35,6 +35,7 @@ export function exampleEmail({ to, signature, origin, today }: { to: string; sig
     today,
     {
       place: { query: 'plombier Troyes', outcome: 'absent', rank: null, resultsRead: 60, readOn: today, own: null, leaders: [RIVAL], competitor: RIVAL },
+      demand: { low: 100, high: 1_000, readOn: today },
       rivalPages: 55,
       rivalTest: { speed: 41, accessibility: 80, quality: 78, seo: 92, mainContentMs: 7_700 },
       test: { speed: 88, accessibility: 95, quality: 96, seo: 100, mainContentMs: 2_400 },

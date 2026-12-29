@@ -3,7 +3,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // One card per question: where am I, who is seen first, what do they have more,
-// why are they called, how does my site do, where do I start. Red is only ever
+// why are they called, how many customers is that, how does my site do, where do I start. Red is only ever
 // the prospect's own gap; the first one is green or grey (A8).
 //
 // No client script, no style attribute (the page's CSP refuses both): the bars and
@@ -13,6 +13,10 @@
 import type { ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 import {
+  CUSTOMERS_TEXT,
+  customersCount,
+  customersPeriod,
+  customersTerms,
   headlineText,
   mapsSearchUrl,
   phoneTestUrl,
@@ -30,7 +34,8 @@ import {
   testSentence,
 } from '@/lib/leads/audit-rival-text'
 import type { AuditPlace, AuditReport, AuditRival, PhoneTest } from '@/src/core/domain/leads/audit'
-import { comparedRows, firstSteps, headlineOf, more, ownReviews, provenGaps, type ComparedRow } from '@/src/core/domain/leads/comparison'
+import { CLICKS_STUDY_URL } from '@/src/core/domain/leads/demand'
+import { comparedRows, customersAtStake, firstSteps, headlineOf, more, ownReviews, provenGaps, type ComparedRow } from '@/src/core/domain/leads/comparison'
 
 export function OutsideLink({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -169,6 +174,38 @@ export function VersusCard({ report, rival }: { report: AuditReport; rival: Audi
         </Card>
       )}
     </>
+  )
+}
+
+// ─── How many customers that is ──────────────────────────────────────────────
+
+/** Nothing without a figure from Google, nor for whoever is already among the first (A7). */
+export function CustomersCard({ report, place }: { report: AuditReport; place: AuditPlace }) {
+  const customers = customersAtStake(report)
+  const { demand } = report
+  if (!customers || !demand) return null
+  return (
+    <Card id="audit-customers" title={CUSTOMERS_TEXT.title}>
+      <p className="prospect-verdict prospect-tone--good">
+        {CUSTOMERS_TEXT.verdictLabel(place.query, customersPeriod(customers))}
+        <strong>{customersCount(customers)}</strong>
+      </p>
+      <dl className="prospect-sum">
+        {customersTerms(demand, customers).map(({ id, label, value }) => (
+          <div key={id}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="prospect__note">
+        {CUSTOMERS_TEXT.estimate} {demand.low < demand.high && CUSTOMERS_TEXT.range}
+        <br />
+        {CUSTOMERS_TEXT.readOn(demand.readOn)}
+        <br />
+        <OutsideLink href={CLICKS_STUDY_URL}>{CUSTOMERS_TEXT.study}</OutsideLink>
+      </p>
+    </Card>
   )
 }
 

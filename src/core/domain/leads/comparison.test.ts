@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AuditPlace, AuditReport, AuditRival, PhoneTest } from './audit'
-import { comparedRows, emailGaps, firstSteps, headlineOf, provenGaps } from './comparison'
+import { comparedRows, customersAtStake, emailGaps, firstSteps, headlineOf, provenGaps } from './comparison'
 
 const phone = (speed: number | null, mainContentMs: number | null): PhoneTest => ({ speed, accessibility: 90, quality: 90, seo: 90, mainContentMs })
 const PLACE: AuditPlace = { query: 'plombier Brest', outcome: 'ranked', rank: 14, resultsRead: 57, readOn: '2026-12-30', own: { rating: 4.8, reviews: 100 }, leaders: [] }
@@ -11,7 +11,7 @@ function report(overrides: Partial<AuditReport> = {}): AuditReport {
   return {
     version: 2, siteUrl: 'https://site.test/', readOn: '2026-12-31', seen: null,
     checks: [{ id: 'pages', verdict: 'ok', value: 40 }],
-    place: PLACE, rival: RIVAL, test: phone(86, 2_400), ...overrides,
+    place: PLACE, rival: RIVAL, demand: null, test: phone(86, 2_400), ...overrides,
   }
 }
 const sides = (overrides: Partial<AuditReport> = {}) => Object.fromEntries(comparedRows(report(overrides)).map(({ id, side }) => [id, side]))
@@ -95,5 +95,23 @@ describe('firstSteps — trois gestes au plus', () => {
 
   it('rien a faire, rien de dit', () => {
     expect(firstSteps(report({ place: { ...PLACE, rank: 1 } }))).toEqual([])
+  })
+})
+
+describe('customersAtStake — ce qu une des premieres places peut amener (A7)', () => {
+  const demand = { low: 100, high: 1_000, readOn: '2026-12-30' }
+  const at = (overrides: Partial<AuditReport>) => customersAtStake(report({ demand, ...overrides }))
+
+  it('se dit a qui n est pas parmi les trois premiers, meme sans fiche ou de place incertaine', () => {
+    const customers = { low: 1, high: 15, per: 'month' }
+    expect(at({ place: { ...PLACE, rank: 4 } })).toEqual(customers)
+    expect(at({ place: ABSENT })).toEqual(customers)
+    expect(at({ place: { ...ABSENT, outcome: 'unsure' } })).toEqual(customers)
+  })
+
+  it('jamais a qui y est deja, ni sans recherche, ni sans volume', () => {
+    expect(at({ place: { ...PLACE, rank: 3 } })).toBeNull()
+    expect(at({ place: null })).toBeNull()
+    expect(at({ demand: null })).toBeNull()
   })
 })

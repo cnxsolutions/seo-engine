@@ -5,7 +5,7 @@ import type { LeadStanding as Standing } from '@/lib/leads/standing-store'
 import { LeadStanding } from './LeadStanding'
 
 const STANDING: Standing = {
-  outcome: 'unranked', trade: 'plombier', town: 'Brest', query: 'plombier Brest', rank: null, resultsRead: 57,
+  outcome: 'unranked', trade: 'plombier', town: 'Brest', query: 'plombier Brest', searchKey: 'plombier brest', rank: null, resultsRead: 57,
   own: { name: 'Plomberie du Lac', rating: null, reviews: 0, website: 'https://plomberie-du-lac.fr/' },
   competitor: { name: 'Alpha Plomberie', rating: 4.9, reviews: 38, website: 'https://alpha.test/', rank: 2 },
   leaders: [],

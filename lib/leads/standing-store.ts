@@ -8,6 +8,7 @@
 
 import { z } from 'zod'
 import { createServiceClient } from '@/lib/supabase'
+import { normalizeKeyword } from '@/src/core/domain/keywords/planner'
 import type { Business, Standing, StandingOutcome } from '@/src/core/domain/leads/standing'
 
 /**
@@ -36,6 +37,8 @@ export interface LeadStanding {
   trade: string | null
   town: string | null
   query: string | null
+  /** The search as the volumes know it (P9d). */
+  searchKey: string | null
   rank: number | null
   resultsRead: number
   own: Standing['own']
@@ -67,6 +70,9 @@ export async function saveStanding(lead: LeadToPlace, standing: NewStanding, tod
     trade: standing.trade ?? null,
     town: standing.town ?? null,
     query: standing.query ?? null,
+    search_key: standing.query ? normalizeKeyword(standing.query) : null,
+    // Another search, perhaps: its volume is to ask for.
+    volume_asked_on: null,
     rank: standing.rank ?? null,
     results_read: standing.resultsRead ?? 0,
     own: standing.own ?? null,
@@ -80,7 +86,7 @@ export async function saveStanding(lead: LeadToPlace, standing: NewStanding, tod
 
 // ─── A stored row ────────────────────────────────────────────────────────────
 
-export const STANDING_COLUMNS = 'outcome, trade, town, query, rank, results_read, own, competitor, leaders, read_on'
+export const STANDING_COLUMNS = 'outcome, trade, town, query, search_key, rank, results_read, own, competitor, leaders, read_on'
 
 const PLACE = z.object({ name: z.string(), rating: z.number().nullable(), reviews: z.number().nullable(), website: z.url({ protocol: /^https?$/ }).nullable() })
 const ROW = z.object({
@@ -88,6 +94,7 @@ const ROW = z.object({
   trade: z.string().nullable(),
   town: z.string().nullable(),
   query: z.string().nullable(),
+  search_key: z.string().nullable(),
   rank: z.number().nullable(),
   results_read: z.number(),
   own: PLACE.nullable(),
@@ -101,8 +108,8 @@ const ROW = z.object({
 export function readStanding(value: unknown): LeadStanding | null {
   const row = ROW.safeParse(value)
   if (!row.success) return null
-  const { results_read: resultsRead, read_on: readOn, leaders, ...rest } = row.data
-  return { ...rest, leaders: leaders ?? [], resultsRead, readOn }
+  const { results_read: resultsRead, read_on: readOn, search_key: searchKey, leaders, ...rest } = row.data
+  return { ...rest, searchKey, leaders: leaders ?? [], resultsRead, readOn }
 }
 
 /** The places of these prospects, each for the site it was read for (P9b). */

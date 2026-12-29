@@ -8,6 +8,7 @@
 // « aucun ». Nothing unkind about the first one: public facts, that is all (A8).
 
 import type { AuditPlace, AuditReport, AuditRival, Leader, PhoneTest } from '@/src/core/domain/leads/audit'
+import { FIRST_PLACES_CLICKS, VISITORS_PER_CALL, type Customers, type Demand } from '@/src/core/domain/leads/demand'
 import { ownReviews, type ComparedRow, type Headline, type RowId, type StepId } from '@/src/core/domain/leads/comparison'
 import { frenchDate } from './audit-text'
 
@@ -124,6 +125,42 @@ export function reasonText({ id, own, rival }: ComparedRow, { place }: AuditRepo
       return { title: `Son site s’affiche plus vite : ${seconds(rival)} contre ${seconds(own ?? 0)}.`, detail: 'Sur un téléphone, une longue attente fait partir des visiteurs.' }
   }
 }
+
+// ─── How many customers (A7) ─────────────────────────────────────────────────
+
+const between = (low: number, high: number): string => (low === high ? count(low) : `${count(low)} à ${count(high)}`)
+
+/** « 1 à 15 clients » */
+export const customersCount = ({ low, high }: Customers): string => `${between(low, high)} client${high > 1 ? 's' : ''}`
+export const customersPeriod = ({ per }: Customers): string => (per === 'month' ? 'par mois' : 'par an')
+
+export type TermId = 'searches' | 'clicks' | 'calls' | 'months'
+
+/** Each term of the sum, so that anyone can do it again. */
+export function customersTerms({ low, high }: Demand, { per }: Customers): Array<{ id: TermId; label: string; value: string }> {
+  return [
+    { id: 'searches', label: 'Recherches par mois sur Google', value: between(low, high) },
+    { id: 'clicks', label: 'Clics sur une des trois premières places', value: `${between(FIRST_PLACES_CLICKS.low, FIRST_PLACES_CLICKS.high)} %` },
+    { id: 'calls', label: 'Visiteurs qui appellent, notre estimation', value: `1 sur ${VISITORS_PER_CALL}` },
+    ...(per === 'year' ? [{ id: 'months' as const, label: 'Mois dans l’année', value: '12' }] : []),
+  ]
+}
+
+/** The same on one line, for the e-mail. */
+export function customersSum({ low, high }: Demand, { per }: Customers): string {
+  const year = per === 'year' ? ' × 12 mois' : ''
+  return `Calcul : ${between(low, high)} recherches par mois${year} × ${between(FIRST_PLACES_CLICKS.low, FIRST_PLACES_CLICKS.high)} % de clics × 1 appel pour ${VISITORS_PER_CALL} visiteurs. ${CUSTOMERS_TEXT.estimate}`
+}
+
+export const CUSTOMERS_TEXT = {
+  title: 'Combien de clients peuvent vous appeler',
+  verdictLabel: (query: string, period: string) => `Avec une des trois premières places pour «\u00a0${query}\u00a0», ${period}`,
+  gain: 'Ce que peut vous amener une des trois premières places sur Google.',
+  study: 'Voir l’étude sur les clics',
+  estimate: 'Une estimation, pas une promesse.',
+  range: 'Google donne les recherches par tranche, d’où l’écart entre les deux chiffres.',
+  readOn: (day: string) => `Recherches relevées le ${frenchDate(day)} dans Google Ads.`,
+} as const
 
 // ─── Google's test ───────────────────────────────────────────────────────────
 

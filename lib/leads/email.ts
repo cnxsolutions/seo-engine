@@ -5,7 +5,7 @@
 //
 // A fixed template filled with the audit's figures (decision 11: no AI, so
 // nothing invented): where the prospect stands on Google Maps, beside the first
-// one, then the audit, then one thing to do. Short on purpose: the reasons are
+// one, how many customers that is worth, then the audit, then one thing to do. Short on purpose: the reasons are
 // on the audit page.
 //
 // It REFUSES to render without a proven gap (A5), without someone who signs it,
@@ -24,10 +24,10 @@
 import { ACCENT, actionButton, emailFrame, escapeHtml, INK, MUTED, paragraph, safeHref } from '@/lib/email/layout'
 import type { OutgoingEmail } from '@/lib/email/templates'
 import type { AuditPlace, AuditReport, AuditRival } from '@/src/core/domain/leads/audit'
-import { comparedRows, emailGaps, firstSteps, headlineOf, type ComparedRow, type Side } from '@/src/core/domain/leads/comparison'
+import { comparedRows, customersAtStake, emailGaps, firstSteps, headlineOf, type ComparedRow, type Side } from '@/src/core/domain/leads/comparison'
 import type { Signature } from '@/src/core/domain/leads/signature'
-import { headlineText, mapsSearchUrl, ordinal, placeSentence, placeVerdict, reviewsText, RIVAL_TEXT, rowText, STEP_TEXT } from './audit-rival-text'
-import { figureTable, smallPrint, versusCards, type CellTone, type FigureRow, type VersusCard } from './email-blocks'
+import { CUSTOMERS_TEXT, customersCount, customersPeriod, customersSum, headlineText, mapsSearchUrl, ordinal, placeSentence, placeVerdict, reviewsText, RIVAL_TEXT, rowText, STEP_TEXT } from './audit-rival-text'
+import { figureTable, gainCard, smallPrint, versusCards, type CellTone, type FigureRow, type VersusCard } from './email-blocks'
 import { EMAIL_TEXT, emailSign, gapPhrase } from './email-text'
 import type { ProspectLinks } from './links'
 
@@ -169,6 +169,15 @@ function sites(report: AuditReport): Block {
   }
 }
 
+/** How many customers a first place can bring, and the sum behind it (A7); empty without a figure from Google. */
+function gain({ report }: Checked): Block {
+  const customers = customersAtStake(report)
+  if (!customers || !report.demand) return { html: '', lines: [] }
+  const figure = `${customersCount(customers)} ${customersPeriod(customers)}`
+  const sum = customersSum(report.demand, customers)
+  return { html: gainCard(figure, CUSTOMERS_TEXT.gain) + smallPrint(sum), lines: ['', `${figure}. ${CUSTOMERS_TEXT.gain}`, sum] }
+}
+
 /** « Votre site est bon » — unless a figure just above says otherwise. */
 function soundSite({ report, place }: Checked): string | null {
   const headline = headlineOf(report)
@@ -181,6 +190,7 @@ export function renderProspectEmail(input: ProspectEmailInput): OutgoingEmail {
   const intro = placeSentence(place)
   const compared = versus(checked)
   const figures = sites(report)
+  const customers = gain(checked)
   const readOn = RIVAL_TEXT.readOn(place.readOn)
   const sound = soundSite(checked)
   const auditIntro = EMAIL_TEXT.auditIntro(domain)
@@ -197,6 +207,7 @@ export function renderProspectEmail(input: ProspectEmailInput): OutgoingEmail {
       compared.html,
       figures.html,
       smallPrint(readOn),
+      customers.html,
       sound ? paragraph(`<strong>${escapeHtml(sound)}</strong>`) : '',
       paragraph(escapeHtml(auditIntro)),
       actionButton(EMAIL_TEXT.auditAction, checked.audit, '0 0 12px'),
@@ -212,6 +223,7 @@ export function renderProspectEmail(input: ProspectEmailInput): OutgoingEmail {
       ...compared.lines,
       ...figures.lines,
       readOn,
+      ...customers.lines,
       '',
       ...(sound ? [sound] : []),
       `${auditIntro} ${EMAIL_TEXT.auditAction} : ${input.links.audit}`,
@@ -228,6 +240,7 @@ export function renderReminderEmail(input: ProspectEmailInput): OutgoingEmail {
   const checked = checkedInput(input)
   const intro = EMAIL_TEXT.reminderIntro(checked.place.query)
   const compared = versus(checked)
+  const customers = gain(checked)
 
   return outgoing(input, checked, {
     phrase: EMAIL_TEXT.reminderTitle,
@@ -235,9 +248,10 @@ export function renderReminderEmail(input: ProspectEmailInput): OutgoingEmail {
       paragraph(escapeHtml(EMAIL_TEXT.greeting)),
       paragraph(escapeHtml(intro)),
       compared.html,
+      customers.html,
       actionButton(EMAIL_TEXT.auditAction, checked.audit, '0 0 24px'),
       paragraph(escapeHtml(EMAIL_TEXT.reminderOutro)),
     ].join(''),
-    lines: [EMAIL_TEXT.greeting, '', intro, '', ...compared.lines, '', `${EMAIL_TEXT.auditAction} : ${input.links.audit}`, '', EMAIL_TEXT.reminderOutro],
+    lines: [EMAIL_TEXT.greeting, '', intro, '', ...compared.lines, ...customers.lines, '', `${EMAIL_TEXT.auditAction} : ${input.links.audit}`, '', EMAIL_TEXT.reminderOutro],
   })
 }

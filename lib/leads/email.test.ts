@@ -54,6 +54,26 @@ describe('renderProspectEmail — le gabarit (MAIL-1, P9c)', () => {
     for (const figure of ['Absent', 'aucun avis', '1er', '130 avis · 4,9', '55', '2,4 s']) expect(email.html).toContain(`>${figure}<`)
   })
 
+  it('dit combien de clients, et le calcul qui le donne (A7)', () => {
+    const text = email.text.replace(/[\u00a0\u202f]/g, ' ')
+    expect(text).toContain('1 à 15 clients par mois. Ce que peut vous amener une des trois premières places sur Google.')
+    expect(text).toContain('Calcul : 100 à 1 000 recherches par mois × 12 à 15 % de clics × 1 appel pour 10 visiteurs. Une estimation, pas une promesse.')
+    expect(email.html).toContain('>1 à 15 clients par mois<')
+    expect(renderReminderEmail(input()).text).toContain('1 à 15 clients par mois.')
+  })
+
+  it('un petit volume se compte par an', () => {
+    const { text } = renderProspectEmail(placed({}, { demand: { low: 10, high: 100, readOn: '2026-12-19' } }))
+    expect(text).toContain('1 à 18 clients par an.')
+    expect(text).toContain('10 à 100 recherches par mois × 12 mois')
+  })
+
+  it('sans volume, ou deja parmi les trois premiers : pas un mot sur les clients (A7)', () => {
+    for (const other of [placed({}, { demand: null }), placed({ ...RANKED, rank: 2 })]) {
+      for (const sent of [renderProspectEmail(other), renderReminderEmail(other)]) expect(sent.html + sent.text).not.toMatch(/clients? par (mois|an)|Calcul/)
+    }
+  })
+
   it('mene a l audit, et a la recherche pour la refaire (A6)', () => {
     expect(email.text).toContain(`Voir mon audit : ${LINKS.audit}`)
     expect(email.html).toContain(`href="${LINKS.audit}"`)
@@ -70,8 +90,8 @@ describe('renderProspectEmail — le gabarit (MAIL-1, P9c)', () => {
     expect(red).toEqual(['Absent', 'aucun avis', '4'])
   })
 
-  it('reste court : moins de 170 mots, liens et mentions compris', () => {
-    expect(email.text.split(/\s+/).length).toBeLessThan(170)
+  it('reste court : moins de 215 mots, liens et mentions compris', () => {
+    expect(email.text.split(/\s+/).length).toBeLessThan(215)
   })
 
   it('ne dit rien de la facon dont CNX prospecte', () => {

@@ -14,7 +14,8 @@
 // Since P9b, the report also carries the prospect's place on Google Maps when it
 // was read (lib/leads/standings.ts), its first competitor's site counted the same
 // way, and Google's test of both on a phone. A place read after the audit has it
-// built again the next night (`lead_audits_due`, migration 052).
+// built again the next night (`lead_audits_due`, migration 052). Since P9d, how
+// often the search is made too, under the same rule (migration 054).
 //
 // A site that cannot be audited tonight (closed, down, not open yet) gets none, and comes
 // back tomorrow while its window lasts. Same switch as the collection (§ 4.6);
@@ -25,11 +26,13 @@ import { auditSite } from '@/src/adapters/leads/site-reader'
 import { buildReport, pagesOf, type AuditReport, type ReadPlace, type SiteObservation } from '@/src/core/domain/leads/audit'
 import { parisDay } from '@/src/core/domain/leads/collection-days'
 import { emailGaps } from '@/src/core/domain/leads/comparison'
+import type { Demand } from '@/src/core/domain/leads/demand'
 import { createServiceClient } from '@/lib/supabase'
 import { pageSpeedKey, prospectionSettings, type ProspectionSettings } from '@/lib/settings/values'
 import { newLeadToken } from './links'
 import { inPool } from './pool'
 import { standingsOf, type LeadStanding } from './standing-store'
+import { demandOf } from './volumes'
 
 /** Audits per night: a day brings a few dozen prospects with an address; a first night after a stop, more. */
 export const AUDITS_PER_RUN = 500
@@ -62,6 +65,8 @@ export interface AuditDeps {
   settings(): Promise<ProspectionSettings>
   leadsToAudit(today: string, limit: number): Promise<LeadToAudit[]>
   standingsOf(leads: readonly LeadToAudit[]): Promise<Map<string, LeadStanding>>
+  /** How often these searches are made, by their key. */
+  demandOf(searchKeys: readonly string[]): Promise<Map<string, Demand>>
   /** Null: no key, no test. */
   pageSpeedKey(): Promise<string | null>
   testOnPhone(siteUrl: string, apiKey: string): Promise<PhoneTestResult>
@@ -116,6 +121,7 @@ const defaultDeps: AuditDeps = {
   settings: prospectionSettings,
   leadsToAudit,
   standingsOf,
+  demandOf,
   pageSpeedKey,
   testOnPhone: (siteUrl, apiKey) => testOnPhone(siteUrl, apiKey),
   auditSite: (siteUrl) => auditSite(siteUrl),
@@ -140,7 +146,11 @@ export async function buildAudits(deps: AuditDeps = defaultDeps): Promise<AuditO
     for (let start = 0; start < leads.length; start += AUDIT_SAVE_BATCH) {
       const chunk = leads.slice(start, start + AUDIT_SAVE_BATCH)
       const standings = await deps.standingsOf(chunk)
-      const built = await inPool(chunk, AUDIT_CONCURRENCY, (lead) => reportOn(lead, standings.get(lead.leadId) ?? null, apiKey, today, deps))
+      const demands = await deps.demandOf([...standings.values()].flatMap(({ searchKey }) => searchKey ?? []))
+      const built = await inPool(chunk, AUDIT_CONCURRENCY, (lead) => {
+        const standing = standings.get(lead.leadId) ?? null
+        return reportOn(lead, { standing, demand: demands.get(standing?.searchKey ?? '') ?? null }, apiKey, today, deps)
+      })
       const audits: NewAudit[] = []
       chunk.forEach((lead, index) => {
         const done = built[index]
@@ -170,7 +180,7 @@ export async function buildAudits(deps: AuditDeps = defaultDeps): Promise<AuditO
 /** One prospect's report, or null when its site cannot be audited tonight. */
 async function reportOn(
   lead: LeadToAudit,
-  standing: LeadStanding | null,
+  { standing, demand }: { standing: LeadStanding | null; demand: Demand | null },
   apiKey: string | null,
   today: string,
   deps: AuditDeps,
@@ -187,6 +197,7 @@ async function reportOn(
   return {
     report: buildReport(site, today, {
       place,
+      demand,
       rivalPages: rivalSite && pagesOf(rivalSite),
       rivalTest: rival?.ok ? rival.test : null,
       test: own?.ok ? own.test : null,
