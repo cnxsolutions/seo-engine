@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Google Maps, as a stranger sees it — addresses and readings, pure (F2)
+// Google Maps, as a stranger sees it — addresses and readings, pure (F2, P9a)
 // SEO Engine indexer - What the list of results says, in the order it says it.
 // ─────────────────────────────────────────────────────────────────────────────
 //
@@ -45,6 +45,33 @@ export interface ResultRow {
   sponsored: boolean
 }
 
+/** What a result says besides, as the page writes it. */
+export interface PlaceRow extends ResultRow {
+  /** « 4,9 étoiles 38 avis », or « 4,9 étoiles » where Google keeps the count to itself. */
+  stars: string | null
+  website: string | null
+  text: string
+}
+
+/** One establishment of a search (P9a), adverts and duplicates left out: its index is its rank. */
+export interface Place {
+  feature: string
+  name: string
+  rating: number | null
+  /** Null: Google did not show it, which is not « none ». */
+  reviews: number | null
+  website: string | null
+  /** Ten digits: « 0612345678 ». */
+  phone: string | null
+}
+
+export interface PlacesAnswer {
+  outcome: MapsOutcome | 'unreadable'
+  detail: string | null
+  /** Empty with `ok`: Maps knows nothing by that name. */
+  places: Place[]
+}
+
 /** Two searches in one go keep Chrome under a minute: whoever waits for it gets it. */
 export const MAX_KEYWORDS_PER_CALL = 2
 export const MAX_KEYWORD_LENGTH = 80
@@ -54,6 +81,9 @@ const LEADERS = 3
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.trim().length > 1 && value.length <= max && !/[\p{Cc}]/u.test(value)
 
 export const isPlace = (value: unknown): value is string => isText(value, MAX_PLACE_LENGTH)
+
+/** A trade and its town, or the name of a company and its town. */
+export const isQuery = (value: unknown): value is string => isText(value, MAX_PLACE_LENGTH)
 
 export const isKeywordList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.length >= 1 && value.length <= MAX_KEYWORDS_PER_CALL && value.every((keyword) => isText(keyword, MAX_KEYWORD_LENGTH))
@@ -85,15 +115,17 @@ export function featureOf(href: string): string | null {
 }
 
 /** Adverts are paid places: they are not ranks, and do not push anyone down. */
-export function readPosition(keyword: string, rows: readonly ResultRow[], feature: string): Position {
-  const ranked: Array<{ name: string; feature: string }> = []
-  const seen = new Set<string>()
-  for (const { name, href, sponsored } of rows) {
-    const id = featureOf(href)
-    if (sponsored || !id || seen.has(id)) continue
-    seen.add(id)
-    ranked.push({ name, feature: id })
+function rankedRows<Row extends ResultRow>(rows: readonly Row[]): Array<Row & { feature: string }> {
+  const ranked = new Map<string, Row & { feature: string }>()
+  for (const row of rows) {
+    const feature = featureOf(row.href)
+    if (!row.sponsored && feature && !ranked.has(feature)) ranked.set(feature, { ...row, feature })
   }
+  return [...ranked.values()]
+}
+
+export function readPosition(keyword: string, rows: readonly ResultRow[], feature: string): Position {
+  const ranked = rankedRows(rows)
   if (ranked.length === 0) return unreadable(keyword)
   const index = ranked.findIndex((result) => result.feature === feature)
   return {
@@ -103,6 +135,34 @@ export function readPosition(keyword: string, rows: readonly ResultRow[], featur
 }
 
 export const unreadable = (keyword: string): Position => ({ keyword, outcome: 'unreadable', rank: null, read: 0, leaders: [] })
+
+// ─── The establishments of a search (P9a) ────────────────────────────────────
+
+const STARS = /^(\d)[.,](\d)\s*(?:étoiles?|stars?)(?:\s+(\d[\d\s.,]*)\s*(?:avis|reviews?))?/iu
+/** « Aucun avis » is a fact; a card that says nothing is not. */
+const NO_REVIEW = /aucun avis|no reviews/i
+const FRENCH_PHONE = /(?<![\d.])(?:\+33[\s.]?|0)([1-9])((?:[\s.]?\d{2}){4})(?!\d)/
+
+function readStars(stars: string | null, text: string): Pick<Place, 'rating' | 'reviews'> {
+  const found = STARS.exec(stars ?? '')
+  if (!found) return { rating: null, reviews: NO_REVIEW.test(text) ? 0 : null }
+  const count = found[3]?.replace(/\D/g, '')
+  return { rating: Number(`${found[1]}.${found[2]}`), reviews: count ? Number(count) : null }
+}
+
+/** Only an address of the web: an advert's or Google's own link leads elsewhere. */
+function readWebsite(href: string | null): string | null {
+  if (!href || href.length > 2_000 || !URL.canParse(href)) return null
+  const { protocol, hostname } = new URL(href)
+  return /^https?:$/.test(protocol) && !/(^|\.)google\.[a-z.]+$/.test(hostname) ? href : null
+}
+
+export function readPlaces(rows: readonly PlaceRow[]): Place[] {
+  return rankedRows(rows).map(({ feature, name, stars, website, text }) => {
+    const phone = FRENCH_PHONE.exec(text)
+    return { feature, name: name.slice(0, 200), ...readStars(stars, text), website: readWebsite(website), phone: phone && `0${phone[1]}${phone[2].replace(/\D/g, '')}` }
+  })
+}
 
 export const CONSENT_HOST = 'consent.google.com'
 export const REFUSE_COOKIES = /tout refuser|reject all/i

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { mapsBrowserFromEnv, postBrowserFromEnv, profileBrowserFromEnv } from './browser'
+import { mapsBrowserFromEnv, placeFinderFromEnv, postBrowserFromEnv, profileBrowserFromEnv } from './browser'
 
 const ENV = { INDEXER_URL: 'http://indexer:8080/', INDEXER_TOKEN: 'jeton' }
 const LISTED = { listing: '1234567890', feature: '9876543210', name: 'Plomberie Martin', address: null, verified: true }
@@ -111,5 +111,34 @@ describe('the posts of a profile', () => {
     expect(await poster(answering(200, { outcome: 'ok', posts: 'x' })).publish('1', DRAFT)).toMatchObject({ outcome: 'failed', clicked: true })
     expect(await poster(answering(409, {})).publish('1', DRAFT)).toMatchObject({ outcome: 'busy', clicked: false })
     expect(await poster(answering(200, { outcome: 'failed', detail: 'x', posts: [], clicked: false })).publish('1', DRAFT)).toMatchObject({ clicked: false })
+  })
+})
+
+describe('whoever Maps shows for a search (P9a)', () => {
+  const PLACE = { feature: '9876543210', name: 'Alpha', rating: 4.9, reviews: null, website: 'https://alpha.test/', phone: '0612345678' }
+  const finder = (fetchImpl: typeof fetch) => {
+    const opened = placeFinderFromEnv(ENV, fetchImpl)
+    if (!opened) throw new Error('expected a finder')
+    return opened
+  }
+
+  it('is off without its address and its token', () => expect(placeFinderFromEnv({})).toBeNull())
+
+  it('asks for the words as typed, and gives the places back', async () => {
+    const fetchImpl = answering(200, { outcome: 'ok', detail: null, places: [PLACE] })
+    expect(await finder(fetchImpl).search('plombier Brest')).toEqual({ outcome: 'ok', detail: null, places: [PLACE] })
+    expect(fetchImpl.mock.calls[0]).toMatchObject(['http://indexer:8080/map-search', { body: '{"query":"plombier Brest"}' }])
+  })
+
+  it('tells what could not be read from what holds nothing, and a Chrome that is taken from both', async () => {
+    expect(await finder(answering(200, { outcome: 'unreadable', detail: 'x', places: [] })).search('x')).toMatchObject({ outcome: 'unreadable' })
+    expect(await finder(answering(409, {})).search('x')).toMatchObject({ outcome: 'busy', places: [] })
+  })
+
+  it.each([
+    ['a site that is not one', { ...PLACE, website: 'javascript:alert(1)' }],
+    ['a telephone that is not one', { ...PLACE, phone: '12' }],
+  ])('believes nothing of %s', async (_what, place) => {
+    expect(await finder(answering(200, { outcome: 'ok', detail: null, places: [place] })).search('x')).toMatchObject({ outcome: 'failed', places: [] })
   })
 })

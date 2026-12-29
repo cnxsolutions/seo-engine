@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// The indexer's HTTP face — eight actions, on the Docker network only
+// The indexer's HTTP face — nine actions, on the Docker network only
 // SEO Engine indexer
 //   POST /request-indexing { link }    → { outcome, detail }              (L10)
 //   POST /keyword-ideas    { seeds }   → { outcome, detail, mode, ideas } (M3)
@@ -7,6 +7,7 @@
 //   POST /profile-reading  { listing } → { outcome, detail, reading }     (F1)
 //   POST /map-point        { place }   → { outcome, detail, point }       (F2)
 //   POST /map-positions    { keywords, point, feature } → { outcome, detail, positions } (F2)
+//   POST /map-search       { query }   → { outcome, detail, places }      (P9a)
 //   POST /posts            { listing } → { outcome, detail, posts }       (F3)
 //   POST /post-publish     { listing, text, link } → { outcome, detail, clicked, posts } (F3)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -24,8 +25,8 @@ import { bearerMatches, isUsableToken } from './auth.ts'
 import { listPosts, publishPost } from './business-posts.ts'
 import { listProfiles, readProfile } from './business-profile.ts'
 import { findKeywordIdeas } from './keyword-planner.ts'
-import { findPoint, readPositions } from './maps.ts'
-import { isKeywordList, isPlace, isPoint } from './maps-screen.ts'
+import { findPoint, readPositions, searchPlaces } from './maps.ts'
+import { isKeywordList, isPlace, isPoint, isQuery } from './maps-screen.ts'
 import { isSeedList } from './planner-screen.ts'
 import { isPostDraft } from './post-screen.ts'
 import { isListing } from './profile-screen.ts'
@@ -53,7 +54,7 @@ const server = createServer((req, res) => {
   })
 })
 
-const ACTIONS = new Set(['/request-indexing', '/keyword-ideas', '/profiles', '/profile-reading', '/map-point', '/map-positions', '/posts', '/post-publish'])
+const ACTIONS = new Set(['/request-indexing', '/keyword-ideas', '/profiles', '/profile-reading', '/map-point', '/map-positions', '/map-search', '/posts', '/post-publish'])
 
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, configured: isUsableToken(TOKEN), busy })
@@ -96,6 +97,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const { keywords, point, feature } = body ?? {}
     if (!isKeywordList(keywords) || !isPoint(point) || !isListing(feature)) return send(res, 400, { error: 'mots-clés, point et numéro de fiche attendus' })
     return exclusive(res, 'place sur Maps', () => readPositions(keywords, point, feature, DRIVER))
+  }
+
+  if (req.url === '/map-search') {
+    const query = body?.query
+    if (!isQuery(query)) return send(res, 400, { error: 'recherche attendue' })
+    return exclusive(res, 'recherche sur Maps', () => searchPlaces(query, DRIVER))
   }
 
   const seeds = body?.seeds

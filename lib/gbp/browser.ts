@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// The Google profiles, their posts and Google Maps, through the server's Chrome (F1 to F3)
+// The Google profiles, their posts and Google Maps, through the server's Chrome (F1 to F3, P9a)
 // SEO Engine - No Google API: the `indexer` container opens the owner's screens.
 // ─────────────────────────────────────────────────────────────────────────────
 //
@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { PROFILE_OUTCOMES, type ListedProfile, type ProfileOutcome, type ProfileReading } from '@/src/core/domain/gbp/profile'
 import type { OnlinePost } from '@/src/core/domain/gbp/posting'
 import { MAPS_OUTCOMES, type MapsOutcome, type Point, type Position } from '@/src/core/domain/gbp/ranking'
+import type { Place } from '@/src/core/domain/leads/standing'
 
 /** A reading takes 20 to 40 s, and waits a minute at most for Chrome to be free. */
 const REQUEST_TIMEOUT_MS = 4 * 60 * 1000
@@ -144,6 +145,29 @@ export function mapsBrowserFromEnv(env: Env = process.env, fetchImpl: typeof fet
     point: async (place) => ({ point: null, ...(await ask('/map-point', { place }, POINT)) }),
     positions: async (keywords, point, feature) => ({ positions: [], ...(await ask('/map-positions', { keywords, point, feature }, POSITIONS)) }),
   }
+}
+
+// ─── Whoever Maps shows for a search (P9a) ───────────────────────────────────
+
+export interface PlaceFinder {
+  /** The establishments in their order, adverts left out. `unreadable`: nothing was read, which is not « none ». */
+  search(query: string): Promise<{ outcome: MapsBrowserOutcome | 'unreadable'; detail: string | null; places: Place[] }>
+}
+
+const PLACES = z.object({
+  outcome: z.enum([...MAPS_OUTCOMES, 'unreadable']),
+  detail: z.string().max(2_000).nullable(),
+  places: z
+    .array(z.object({
+      feature: digits, name: z.string().max(200), rating: z.number().min(0).max(5).nullable(), reviews: count.nullable(),
+      website: z.url({ protocol: /^https?$/ }).max(2_000).nullable(), phone: z.string().regex(/^0\d{9}$/).nullable(),
+    }))
+    .max(200),
+})
+
+export function placeFinderFromEnv(env: Env = process.env, fetchImpl: typeof fetch = fetch): PlaceFinder | null {
+  const ask = indexerFromEnv(env, fetchImpl)
+  return ask && { search: async (query) => ({ places: [], ...(await ask('/map-search', { query }, PLACES)) }) }
 }
 
 // ─── The posts of a profile (F3) ─────────────────────────────────────────────

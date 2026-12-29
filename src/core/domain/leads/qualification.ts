@@ -141,8 +141,8 @@ export function leadScore(siteClass: SiteClass | null, priority: boolean): numbe
   return Math.round(100 * (siteClass ? NEED[siteClass] : UNKNOWN_NEED) * (priority ? 1 : OTHER_ACTIVITY_WEIGHT))
 }
 
-/** R2b: building and renovation (NAF division F), architects and landscapers. */
-export const DEFAULT_PRIORITY_ACTIVITIES: readonly string[] = ['41', '42', '43', '71.11Z', '81.30Z']
+/** R2b: accountants (CNX, 29/12/2026), building and renovation (NAF division F), architects and landscapers. */
+export const DEFAULT_PRIORITY_ACTIVITIES: readonly string[] = ['69.20', '41', '42', '43', '71.11Z', '81.30Z']
 
 /** A division (`43`), a group (`43.2`), a class (`43.22`) or a subclass (`43.22A`). */
 const ACTIVITY_PREFIX = /^\d{2}(?:\.\d{1,2}[A-Z]?)?$/

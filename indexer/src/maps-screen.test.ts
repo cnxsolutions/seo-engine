@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  END_OF_LIST, featureOf, isKeywordList, isPlace, isPoint, isTrafficCheck, NOTHING_FOUND, placeAddress, readPoint, readPosition, searchAddress, type ResultRow,
+  END_OF_LIST, featureOf, isKeywordList, isPlace, isPoint, isQuery, isTrafficCheck, NOTHING_FOUND, placeAddress, readPlaces, readPoint, readPosition, searchAddress, type PlaceRow, type ResultRow,
 } from './maps-screen.ts'
 
 /** Numeros inventes : 0x2a vaut 42. */
@@ -66,6 +66,39 @@ describe('la place', () => {
   it('une liste ou rien ne se lit n’est pas une absence', () => {
     expect(readPosition('x', [], '4')).toMatchObject({ outcome: 'unreadable', read: 0 })
     expect(readPosition('x', [{ name: 'Alpha', href: '/maps/place/x', sponsored: false }], '4')).toMatchObject({ outcome: 'unreadable' })
+  })
+})
+
+describe('les etablissements d’une recherche (P9a)', () => {
+  const card = (name: string, feature: number, overrides: Partial<PlaceRow> = {}): PlaceRow => ({ ...place(name, feature), stars: null, website: null, text: '', ...overrides })
+  const one = (overrides: Partial<PlaceRow>) => readPlaces([card('Alpha', 0x1234567, overrides)])[0]
+
+  it('dans l’ordre, sans les publicites ni les doublons', () => {
+    const rows = [card('Pub', 1, { sponsored: true }), card('Alpha', 2), card('Alpha', 2), card('Beta', 3)]
+    expect(readPlaces(rows).map(({ name, feature }) => [name, feature])).toEqual([['Alpha', '2'], ['Beta', '3']])
+  })
+
+  it('la note et les avis, comme Google les ecrit', () => {
+    expect(one({ stars: '5,0\u00a0étoiles 1\u202f130\u00a0avis' })).toMatchObject({ rating: 5, reviews: 1130 })
+    expect(one({ stars: '4,9 étoiles' })).toMatchObject({ rating: 4.9, reviews: null })
+    expect(one({ text: 'Alpha | Aucun avis | Plombier' })).toMatchObject({ rating: null, reviews: 0 })
+    expect(one({})).toMatchObject({ rating: null, reviews: null })
+  })
+
+  it('le telephone en dix chiffres, et rien d’un autre nombre', () => {
+    expect(one({ text: 'Ouvert | 03 25 75 66 00 | Site Web' }).phone).toBe('0325756600')
+    expect(one({ text: '+33 6 12 34 56 78' }).phone).toBe('0612345678')
+    expect(one({ text: '20 Rue Maupertuis | 1–800 €' }).phone).toBeNull()
+  })
+
+  it('un site du web, jamais un lien de Google ni autre chose', () => {
+    expect(one({ website: 'https://alpha.test/?utm_source=gmb' }).website).toBe('https://alpha.test/?utm_source=gmb')
+    for (const refused of ['/aclk?sa=L', 'javascript:alert(1)', 'https://www.google.com/aclk?x', null]) expect(one({ website: refused }).website).toBeNull()
+  })
+
+  it('une recherche est un texte court', () => {
+    expect(isQuery('plombier Brest')).toBe(true)
+    for (const refused of ['', 'x'.repeat(121), 'a\nb', 3, null]) expect(isQuery(refused)).toBe(false)
   })
 })
 

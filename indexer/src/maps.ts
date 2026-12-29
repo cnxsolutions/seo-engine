@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Where a profile stands on Google Maps, seen by a stranger (F2)
+// Where a profile stands on Google Maps, seen by a stranger (F2, P9a)
 // SEO Engine indexer - The Playwright driver, as walked in the F0 trial.
 // ─────────────────────────────────────────────────────────────────────────────
 //
@@ -12,10 +12,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
 import { keepScreenshot, openChrome, visibleText, type DriverOptions } from './chrome.ts'
-import { collectResults } from './maps-dom.ts'
+import { collectOpenPlace, collectResults } from './maps-dom.ts'
 import {
-  CONSENT_HOST, END_OF_LIST, isTrafficCheck, NOTHING_FOUND, placeAddress, readPoint, readPosition, REFUSE_COOKIES, searchAddress, unreadable,
-  type MapsOutcome, type Point, type PointAnswer, type Position, type PositionsAnswer,
+  CONSENT_HOST, END_OF_LIST, isTrafficCheck, NOTHING_FOUND, placeAddress, readPlaces, readPoint, readPosition, REFUSE_COOKIES, searchAddress, unreadable,
+  type MapsOutcome, type PlaceRow, type PlacesAnswer, type Point, type PointAnswer, type Position, type PositionsAnswer,
 } from './maps-screen.ts'
 import { excerpt, isChallenge } from './screen.ts'
 
@@ -26,6 +26,8 @@ const SCROLL_PAUSE_MS = 1_200
 /** Maps shows sixty results or a little more, and people stop long before. */
 const MAX_RESULTS = 60
 const MAX_SCROLLS = 25
+/** Shops and restaurants: how many places are opened to read the site their list does not show. */
+const OPENED_PLACES = 5
 
 class Stopped extends Error {
   readonly outcome: MapsOutcome
@@ -64,15 +66,56 @@ export function readPositions(keywords: readonly string[], point: Point, feature
 
 async function readOne(page: Page, keyword: string, point: Point, feature: string): Promise<Position> {
   await open(page, searchAddress(keyword, point))
-  const feed = page.locator('div[role="feed"]').first()
-  const listed = await feed.waitFor({ timeout: LIST_WAIT_MS }).then(() => true, () => false)
-  if (!listed) {
-    // One result only: Maps opens its place instead of a list.
-    if (/\/maps\/place\//.test(page.url())) return readPosition(keyword, [{ name: (await page.title()).replace(/ [-–] Google Maps$/, ''), href: page.url(), sponsored: false }], feature)
-    return NOTHING_FOUND.test(await visibleText(page)) ? { ...unreadable(keyword), outcome: 'absent' } : unreadable(keyword)
+  const rows = await readRows(page)
+  if (rows === null) return unreadable(keyword)
+  return rows.length === 0 ? { ...unreadable(keyword), outcome: 'absent' } : readPosition(keyword, rows, feature)
+}
+
+/** Whoever Maps shows for « plombier Brest », as typed: the town is in the words, Maps frames it by itself. */
+export const searchPlaces = (query: string, options: DriverOptions): Promise<PlacesAnswer> =>
+  asStranger<PlacesAnswer>(options, 'recherche', async (page) => {
+    await open(page, placeAddress(query))
+    const rows = await readRows(page)
+    const places = readPlaces(await withSites(page, rows ?? []))
+    if (rows === null || (rows.length > 0 && places.length === 0)) {
+      await keepScreenshot(page, options.screensDir, 'recherche-illisible')
+      return { outcome: 'unreadable', detail: 'Aucune liste de résultats lue.', places: [] }
+    }
+    return { outcome: 'ok', detail: null, places }
+  }, (outcome, detail) => ({ outcome, detail, places: [] }))
+
+/**
+ * The lists of shops and restaurants show no site at all, and no telephone for the
+ * second: only the place itself does. One that does not open stops the search: a
+ * place without a site and a place that was not read are not the same thing.
+ */
+async function withSites(page: Page, rows: readonly PlaceRow[]): Promise<PlaceRow[]> {
+  const listed = rows.filter(({ sponsored }) => !sponsored)
+  if (listed.some(({ website }) => website !== null)) return listed
+  const opened: PlaceRow[] = []
+  for (const row of listed.slice(0, OPENED_PLACES)) {
+    await open(page, row.href)
+    await page.locator('[role="main"] [data-item-id]').first().waitFor({ timeout: LIST_WAIT_MS })
+    const { stars, website, text } = await page.locator('body').evaluate(collectOpenPlace)
+    opened.push({ ...row, stars: row.stars ?? stars, website, text: `${text} | ${row.text}` })
   }
-  await scrollToTheEnd(page)
-  return readPosition(keyword, await feed.evaluate(collectResults), feature)
+  return [...opened, ...listed.slice(OPENED_PLACES)]
+}
+
+/** The results on the page; none when Maps says it finds nothing; null when nothing could be read. */
+async function readRows(page: Page): Promise<PlaceRow[] | null> {
+  const feed = page.locator('div[role="feed"]').first()
+  if (await feed.waitFor({ timeout: LIST_WAIT_MS }).then(() => true, () => false)) {
+    await scrollToTheEnd(page)
+    const rows = await feed.evaluate(collectResults)
+    return rows.length > 0 ? rows : null
+  }
+  // One result only: Maps opens its place instead of a list.
+  if (/\/maps\/place\//.test(page.url())) {
+    const said = await page.locator('body').evaluate(collectOpenPlace)
+    return [{ ...said, name: (await page.title()).replace(/\s[-–]\sGoogle\sMaps$/, ''), href: page.url(), sponsored: false }]
+  }
+  return NOTHING_FOUND.test(await visibleText(page)) ? [] : null
 }
 
 /** The list grows as it is scrolled: until its end, sixty results, or three turns that bring nothing. */
@@ -118,7 +161,13 @@ async function open(page: Page, address: string): Promise<void> {
   await page.goto(address, { waitUntil: 'domcontentloaded', timeout: NAVIGATION_TIMEOUT_MS })
   if (new URL(page.url()).hostname === CONSENT_HOST) {
     await page.getByRole('button', { name: REFUSE_COOKIES }).first().click()
-    await page.waitForURL((url) => url.hostname !== CONSENT_HOST, { timeout: NAVIGATION_TIMEOUT_MS, waitUntil: 'domcontentloaded' })
+    // Not `waitForURL`: Google sometimes cuts its own way back with a second redirect, and that throws.
+    const deadline = Date.now() + NAVIGATION_TIMEOUT_MS
+    while (new URL(page.url()).hostname === CONSENT_HOST) {
+      if (Date.now() > deadline) throw new Stopped('failed', 'La page des cookies de Google ne se ferme pas.')
+      await page.waitForTimeout(300)
+    }
+    await page.waitForLoadState('domcontentloaded', { timeout: NAVIGATION_TIMEOUT_MS })
   }
   if (isTrafficCheck(page.url())) {
     const text = await visibleText(page)

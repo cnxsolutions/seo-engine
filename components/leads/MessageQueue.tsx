@@ -6,9 +6,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // The page reads the rows (server side); this component acts on them. Each
-// e-mail shows the company, its site and how sure we are it is theirs (R5), the
-// audit's findings and the e-mail exactly as it will leave, folded. Its
-// gestures: [Valider] [Corriger] [Écarter…] while it waits; once sent,
+// e-mail shows the company, its site and how sure we are it is theirs (R5), its
+// place on Google Maps and its first competitor (P9a), the audit's findings and
+// the e-mail exactly as it will leave, folded. Its gestures:
+// [Valider] [Corriger] [Écarter…] while it waits; once sent,
 // [A répondu], then [Devenu client] — which opens the new site's form, filled
 // with what the prospect already told (SUIV-4) — or [A refusé]. A gesture
 // hides the row at once; a refusal brings it back with the server's own words.
@@ -17,6 +18,7 @@ import { useRouter } from 'next/navigation'
 import { useId, useState, useTransition } from 'react'
 import { Ban, Check, ExternalLink, Handshake, MailCheck, PenLine, ThumbsDown } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { LeadStanding } from '@/components/leads/LeadStanding'
 import { Button, formatDay, formatMoment } from '@/components/ui'
 import { MESSAGE_STATUS_LABELS, OUTCOME_LABELS, SENDING_TEXT, SITE_CLASS_LABELS } from '@/lib/leads/labels'
 import type { QueueMessage } from '@/lib/leads/messages'
@@ -151,6 +153,8 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
                   <span className="meta">{SENDING_TEXT.auditViewedOn(formatMoment(item.auditViewedAt))}</span>
                 )}
                 {item.error && <p className="request-queue__why">{item.error}</p>}
+
+                {(item.standing || item.status === 'ready' || item.status === 'validated') && <LeadStanding standing={item.standing} />}
 
                 <details className="lead-message__fold">
                   <summary>{SENDING_TEXT.auditTitle}</summary>

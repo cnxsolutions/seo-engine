@@ -22,6 +22,7 @@ import type { SiteClass } from '@/src/core/domain/leads/site'
 import { checkText } from './audit-text'
 import { renderProspectEmail, renderReminderEmail } from './email'
 import { leadsOrigin, prospectLinks } from './links'
+import { readStanding, STANDING_COLUMNS, type LeadStanding } from './standing-store'
 
 export type MessageStatus = 'ready' | 'validated' | 'sending' | 'sent' | 'discarded' | 'expired' | 'failed'
 export type MessageOutcome = 'replied' | 'bounced' | 'complained' | 'client' | 'declined'
@@ -70,6 +71,7 @@ export interface MessageRow {
   validated_by: ValidatedBy | null
   /** When the prospect first opened the audit page. */
   viewed_at: string | null
+  standing: LeadStanding | null
 }
 
 export interface QueueMessage {
@@ -102,6 +104,8 @@ export interface QueueMessage {
   sentAt: string | null
   outcomeAt: string | null
   auditViewedAt: string | null
+  /** Its place on Google Maps and who is first (P9a); null until it was looked for. */
+  standing: LeadStanding | null
 }
 
 export interface Corrections {
@@ -178,6 +182,7 @@ function toQueueMessage(row: MessageRow, origin: string | null): QueueMessage {
     sentAt: row.sent_at,
     outcomeAt: row.outcome_at,
     auditViewedAt: row.viewed_at,
+    standing: row.standing,
   }
 }
 
@@ -213,29 +218,33 @@ export async function readMessageQueue(view: QueueView, page: number): Promise<Q
   }
 }
 
-/** What the queue of 038 does not return (P6): who validated, when the audit was first opened. */
-type PageExtras = Pick<MessageRow, 'validated_by' | 'viewed_at'>
-const NO_EXTRAS: PageExtras = { validated_by: null, viewed_at: null }
+/** What the queue of 038 does not return: who validated, when the audit was first opened (P6), the place on Maps (P9a). */
+type PageExtras = Pick<MessageRow, 'validated_by' | 'viewed_at' | 'standing'>
+const NO_EXTRAS: PageExtras = { validated_by: null, viewed_at: null, standing: null }
 
 interface ExtrasRow {
   id: string
   validated_by: ValidatedBy | null
-  leads: { lead_audits: { viewed_at: string | null } | { viewed_at: string | null }[] | null }
+  leads: { lead_audits: { viewed_at: string | null } | { viewed_at: string | null }[] | null; lead_standings: unknown }
 }
+
+/** A one-to-one embedding comes as an object; an older API would send a list. */
+const embedded = <T>(value: T | T[] | null): T | null => (Array.isArray(value) ? (value[0] ?? null) : value)
 
 /** One read for the whole page, never one per message. */
 async function readPageExtras(ids: readonly string[]): Promise<Map<string, PageExtras>> {
   if (ids.length === 0) return new Map()
   const { data, error } = await createServiceClient()
     .from('lead_messages')
-    .select('id, validated_by, leads!inner(lead_audits(viewed_at))')
+    .select(`id, validated_by, leads!inner(lead_audits(viewed_at), lead_standings(${STANDING_COLUMNS}))`)
     .in('id', [...ids])
   if (error) throw new Error(`file d’envoi illisible : ${error.message}`)
   return new Map(
-    ((data ?? []) as unknown as ExtrasRow[]).map((row) => {
-      const audit = Array.isArray(row.leads.lead_audits) ? (row.leads.lead_audits[0] ?? null) : row.leads.lead_audits
-      return [row.id, { validated_by: row.validated_by, viewed_at: audit?.viewed_at ?? null }]
-    }),
+    ((data ?? []) as unknown as ExtrasRow[]).map((row) => [row.id, {
+      validated_by: row.validated_by,
+      viewed_at: embedded(row.leads.lead_audits)?.viewed_at ?? null,
+      standing: readStanding(embedded(row.leads.lead_standings)),
+    }]),
   )
 }
 
@@ -280,8 +289,7 @@ async function readMessage(id: string): Promise<MessageRow | null> {
   if (error) throw new Error(`message illisible : ${error.message}`)
   const row = data as EmbeddedMessage | null
   if (!row) return null
-  // A one-to-one embedding comes as an object; an older API would send a list.
-  const audit = Array.isArray(row.leads.lead_audits) ? (row.leads.lead_audits[0] ?? null) : row.leads.lead_audits
+  const audit = embedded(row.leads.lead_audits)
   return {
     id: row.id,
     step: row.step,
@@ -311,6 +319,7 @@ async function readMessage(id: string): Promise<MessageRow | null> {
     report: audit?.report ?? null,
     validated_by: null,
     viewed_at: null,
+    standing: null,
   }
 }
 

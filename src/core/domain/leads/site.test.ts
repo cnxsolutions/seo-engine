@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { classifySite, findSirens, findSiteEmails, hasSite, homeFacts, infoPageLinks, isAtSite, isOpenSite, phoneTappable, pickEmail, siteHost, SITE_CLASSES, titleSaysMore, visibleText, type HomePage } from './site'
+import {
+  classifySite,
+  findPhones,
+  findSirens,
+  findSiteEmails,
+  hasSite,
+  homeFacts,
+  infoPageLinks,
+  isAtSite,
+  isOpenSite,
+  isSocialPage,
+  phoneTappable,
+  pickEmail,
+  SITE_CLASSES,
+  siteHost,
+  titleSaysMore,
+  visibleText,
+  type HomePage,
+} from './site'
 
 // Fictitious numbers with a valid key: 912345675, 880000013. 123456789 has none.
 
@@ -199,5 +217,18 @@ describe('ce que l audit regarde (P8)', () => {
     expect(phoneTappable('<p>+33 (0)3.25.00.00.00</p>')).toBe(false)
     expect(phoneTappable('<a href="tel:+33325000000">03 25 00 00 00</a>')).toBe(true)
     expect(phoneTappable('<p>SIRET 912 345 675 00012, commande 20260325000000</p>')).toBeNull()
+  })
+})
+
+describe('comment Google Maps reconnaitrait le site (P9a)', () => {
+  it('ses telephones, affiches ou en lien, en dix chiffres et une fois chacun', () => {
+    const html = '<a href="tel:+33612345678">Appeler</a> <p>06 12 34 56 78 ou +33 (0)2 98 00 00 00</p><p>SIREN 912 345 675</p>'
+    expect(findPhones(html)).toEqual(['0612345678', '0298000000'])
+    expect(findPhones('<p>Sans numéro</p>')).toEqual([])
+  })
+
+  it('une page sur un reseau social n est pas un site a soi', () => {
+    expect(isSocialPage('fr-fr.facebook.com')).toBe(true)
+    expect(isSocialPage('plombier-facebook.com')).toBe(false)
   })
 })

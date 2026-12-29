@@ -57,6 +57,29 @@
   overflow-wrap: anywhere;
 }
 
+/* Its place on Google Maps and its first competitor (P9a). */
+.lead-standing {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  margin-top: var(--space-2);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.lead-standing p {
+  margin: 0;
+}
+
+.lead-standing a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 24px;
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
 .lead-message__fold {
   width: 100%;
   margin-top: var(--space-2);
