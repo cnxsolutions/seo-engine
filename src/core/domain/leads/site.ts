@@ -88,6 +88,11 @@ export function siteHost(hostname: string): string {
   return hostname.toLowerCase().replace(/\.$/, '').replace(/^www\./, '')
 }
 
+/** A page on one of these is not a site of one's own. */
+const SOCIAL_PAGES = ['facebook.com', 'fb.com', 'instagram.com', 'linkedin.com', 'x.com', 'twitter.com', 'tiktok.com', 'youtube.com', 'pagesjaunes.fr', 'linktr.ee']
+
+export const isSocialPage = (host: string): boolean => SOCIAL_PAGES.some((entry) => host === entry || host.endsWith(`.${entry}`))
+
 /**
  * Whether `email` is at one of `hosts` or at a subdomain of one. Never at a
  * parent: a site at `dulac.wixsite.com` does not make `@wixsite.com` its own.
@@ -372,6 +377,16 @@ export function titleSaysMore(title: string, hostname: string): boolean {
 /** `01 23 45 67 89`, `01.23.45.67.89`, `+33 1 23 45 67 89` — never inside a longer number. */
 const FRENCH_PHONE = /(?<![\d.])(?:\+33[ .\u00a0\u202f-]?(?:\(0\)[ .\u00a0\u202f]?)?|0)[1-9](?:[ .\u00a0\u202f-]?\d{2}){4}(?!\d)/
 const PHONE_LINK = /href\s*=\s*["']?\s*tel:/i
+
+/** Every French number a page shows or links to, as ten digits: « 0612345678 ». */
+export function findPhones(html: string): string[] {
+  const linked = [...html.matchAll(/href\s*=\s*["']?\s*tel:([^"'>]+)/gi)].map(([, number]) => decodeHtmlEntities(number).replace(/%20/g, ' '))
+  const found = new Set<string>()
+  for (const [number] of [...linked, visibleText(html)].join(' | ').matchAll(new RegExp(FRENCH_PHONE, 'g'))) {
+    found.add(`0${number.replace(/^\+33|\(0\)|\D/g, '').replace(/^0/, '')}`)
+  }
+  return [...found]
+}
 
 /** Whether a phone number shown on the page can be tapped to call; null when the page shows none. */
 export function phoneTappable(html: string): boolean | null {

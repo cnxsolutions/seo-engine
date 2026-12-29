@@ -310,6 +310,8 @@ Ordre : le risque d'abord (légal, réputation d'envoi), puis la valeur.
 | **P8** | Audit et e-mails refaits après la première nuit réelle : constats sûrs seulement, e-mail court, rien sur la façon de prospecter (migration 045) | AUD-1 à AUD-3, MAIL-1, MAIL-2 | P5 | 1 j |
 | **P8b** | Ne plus écrire à un homonyme : sans SIREN, le site doit montrer l'adresse du siège (migration 046) | QUAL-1, R5 | P8 | 0,5 j |
 
+| **P9a** | La place de chaque prospect sur Google Maps et son premier concurrent, dans la file d'envoi (§ P9, migration 050) | A1 à A4, A9 | P5 | 1 j |
+
 Chaque lot a sa branche, sa PR (lot, identifiants couverts, écarts assumés, tests avant → après), sa CI verte et sa
 recette. **Aucun e-mail réel ne part avant P5**, et alors seulement depuis la file de validation.
 
@@ -379,6 +381,29 @@ cadrage coché. La recette se fait contre le Supabase local ; quand elle lit la 
 | **Un domaine piégé fait lire au crawler le réseau interne** (l'indexer connecté au compte Google, l'autre application du VPS, les métadonnées de l'hébergeur), et le résultat s'affiche sur une page d'audit publique | Garde réseau R12, posée et testée en P3 avant tout crawl d'un domaine inconnu ; ne se coupe jamais |
 | Un site tiers glisse du code dans ses titres, et il ressort dans l'e-mail ou la page d'audit | Échappement R13 et son test d'injection |
 | Poser le vhost ou le certificat de leads fait tomber l'autre application | Nouveau fichier seulement, `nginx -t` avant tout rechargement, `certbot --nginx -d leads…` qui n'édite que ce vhost, contrôle des deux autres sites (`docs/deploiement.md` § 9) |
+
+---
+
+## P9. Un vrai audit : sa place, son concurrent
+
+Demandé par CNX le 29/12/2026 : l'audit ne disait rien du concurrent local, et restait trop général. P9a prépare la
+matière dans la file de l'opérateur ; la page d'audit et l'e-mail la reprendront ensuite. **P9a ne crée et n'envoie aucun
+e-mail**, et ne touche pas à la pause d'envoi.
+
+| # | Règle |
+|---|---|
+| A1 | Le métier et la ville se lisent **sur le site** du prospect, jamais dans son code NAF. Un modèle les lit, le code vérifie que le site les dit vraiment. Le modèle n'écrit aucune phrase qu'un prospect lira |
+| A2 | Le concurrent est le premier résultat de Google Maps pour « métier ville », hors publicité, qui a un site à lui (ni réseau social, ni annuaire) et qui n'est pas le prospect |
+| A3 | Une fiche est celle du prospect par son site ou son téléphone, jamais par son nom |
+| A4 | « Absent » ne se dit que si vingt résultats au moins montrent un site ou un téléphone, si la recherche par son nom ne le trouve pas, et si aucune fiche ne porte ce nom. Sinon : « pas vu » |
+| A9 | Une entreprise qui vend des sites, du référencement ou de la publicité est signalée « à écarter » |
+
+- **Google Maps ne sert jamais à trouver une entreprise ni une adresse** : seulement à situer un prospect venu de Sirene.
+- **Rythme** : cinq prospects à 13 h 20 et cinq à 18 h 10, les jours de semaine, les experts-comptables d'abord (décision
+  de CNX), puis le score. Une lecture ratée se retente deux fois. Si Google demande une vérification, plus aucune
+  recherche pendant sept jours.
+- **Le nombre d'avis manque souvent** : Google le cache à un visiteur sans compte. « Non affiché » n'est pas « aucun ».
+- Commerces et restaurants : la liste ne montre ni site ni téléphone, les cinq premières fiches sont donc ouvertes.
 
 ---
 

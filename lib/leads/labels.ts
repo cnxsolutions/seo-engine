@@ -205,6 +205,38 @@ export const SENDING_OFF_TEXT: Readonly<Record<SendOff, { title: string; body: s
   },
 }
 
+/** Where a prospect stands on Google Maps, and who is first (P9a): for the operator only, no prospect reads it. */
+export const STANDING_TEXT = {
+  title: 'Sur Google Maps',
+  pending: 'Sa place n’est pas encore lue : dix prospects par jour ouvré, les comptables d’abord.',
+  place: (rank: number, read: number) => `${ordinal(rank)} sur ${read} résultats lus`,
+  outcome: {
+    unranked: (read: number) => `Sa fiche existe, mais pas dans les ${read} résultats lus`,
+    absent: (read: number) => `Absent des ${read} résultats lus, et aucune fiche à son nom`,
+    unsure: (read: number) => `Pas vu parmi ${read} résultat${read > 1 ? 's' : ''}, sans pouvoir le dire absent : liste trop courte, ou une fiche porte le même nom`,
+    online: 'Pas de clientèle locale (logiciel, vente en ligne, conseil à distance) : aucune recherche faite',
+    agency: 'Vend des sites, du référencement ou du marketing, comme CNX : à écarter',
+    no_trade: 'Son site ne dit pas clairement son métier : aucune recherche faite',
+    no_town: 'Son site ne nomme aucune ville : aucune recherche faite',
+    unreadable: 'Lecture impossible cette fois (son site ou Google Maps)',
+    challenge: 'Google a demandé une vérification : aucune recherche pendant sept jours',
+  },
+  own: 'Sa fiche',
+  competitor: (rank: number) => `Premier concurrent (${ordinal(rank)})`,
+  noCompetitor: 'Aucun concurrent avec un site à lui parmi les premiers résultats',
+  rating: (rating: number) => `${rating.toFixed(1).replace('.', ',')} sur 5`,
+  reviews: (count: number) => (count === 0 ? 'aucun avis' : `${count} avis`),
+  reviewsUnknown: 'nombre d’avis non affiché par Google',
+  site: 'son site',
+  redo: 'Refaire la recherche',
+  readOn: (day: string) => `Lu le ${day}`,
+  newTab: ' (s’ouvre dans un nouvel onglet)',
+} as const
+
+function ordinal(rank: number): string {
+  return rank === 1 ? '1er' : `${rank}e`
+}
+
 export const PAUSE_REASON_TEXT: Readonly<Record<PauseReason, string>> = {
   manual: 'Mise en pause à la main',
   bounces: 'Pause automatique : les rebonds ont dépassé 3 % des envois des 30 derniers jours',

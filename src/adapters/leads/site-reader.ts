@@ -26,11 +26,13 @@ import { addressAppearsIn, nameAppearsIn } from '@/src/core/domain/leads/domains
 import { robotsAllows, robotsRules, type RobotsRule } from '@/src/core/domain/leads/robots'
 import {
   classifySite,
+  findPhones,
   findSirens,
   findSiteEmails,
   homeFacts,
   infoPageLinks,
   isOpenSite,
+  isSocialPage,
   phoneTappable,
   pickEmail,
   siteHost,
@@ -56,7 +58,6 @@ const MARKETPLACES = [
   'sedo.com', 'dan.com', 'afternic.com', 'hugedomains.com', 'parkingcrew.net', 'bodis.com', 'sav.com', 'atom.com',
   'undeveloped.com', 'godaddy.com', 'dynadot.com', 'premiumdomains.com', 'nicsell.com',
 ]
-const SOCIAL_PAGES = ['facebook.com', 'fb.com', 'instagram.com', 'linkedin.com', 'x.com', 'twitter.com', 'tiktok.com', 'youtube.com', 'pagesjaunes.fr', 'linktr.ee']
 
 /** The company a domain was tried for: what its site is searched for. */
 export interface SoughtCompany {
@@ -126,7 +127,7 @@ export async function readSite(
 
   const landed = siteHost(new URL(home.url).hostname)
   if (isOneOf(landed, MARKETPLACES)) return { ...NOTHING, siteClass: 'parking', siteUrl: home.url }
-  if (isOneOf(landed, SOCIAL_PAGES)) return { ...NOTHING, siteUrl: home.url }
+  if (isSocialPage(landed)) return { ...NOTHING, siteUrl: home.url }
 
   const siteClass = classifySite(homeFacts(home))
   const hosts = [...new Set([siteHost(domain), landed])]
@@ -176,13 +177,8 @@ const SITEMAPS = ['/sitemap.xml', '/sitemap_index.xml', '/wp-sitemap.xml']
  * page, or not open to the public yet.
  */
 export async function auditSite(siteUrl: string, deps: SiteReaderDeps = defaultDeps): Promise<SiteObservation | null> {
-  const get = (url: string, limits: Omit<GuardedFetchOptions, 'userAgent'>) => deps.fetch(url, { userAgent: READER_USER_AGENT, ...limits })
-  const robots = new Map<string, RobotsRule[] | 'closed' | 'unreachable'>()
-  const allowed = async (url: URL): Promise<boolean> => {
-    if (!robots.has(url.origin)) robots.set(url.origin, await robotsOf(url.origin, get))
-    const rules = robots.get(url.origin)
-    return Array.isArray(rules) && robotsAllows(rules, `${url.pathname}${url.search}`)
-  }
+  const get: Get = (url, limits) => deps.fetch(url, { userAgent: READER_USER_AGENT, ...limits })
+  const allowed = robotsGate(get)
 
   let start: URL
   try {
@@ -245,7 +241,60 @@ async function sitemapPages(origin: string, get: Get, allowed: (url: URL) => Pro
   return null
 }
 
+// ─── The words of a site (P9a) ───────────────────────────────────────────────
+
+/** What a site says of its business, and how Google Maps would recognise it. */
+export interface SiteWords {
+  /** Its title, its description and its text, the home first. */
+  text: string
+  hosts: string[]
+  phones: string[]
+}
+
+/** The home says the trade, the other pages the town: each has its share. */
+const HOME_CHARS = 5_000
+const INFO_PAGE_CHARS = 1_500
+
+/** The home and the pages that say who and where; null when the site cannot be read. */
+export async function readSiteWords(siteUrl: string, deps: SiteReaderDeps = defaultDeps): Promise<SiteWords | null> {
+  if (!URL.canParse(siteUrl)) return null
+  const get: Get = (url, limits) => deps.fetch(url, { userAgent: READER_USER_AGENT, ...limits })
+  const allowed = robotsGate(get)
+  const read = async (url: string): Promise<GuardedResponse | null> => {
+    if (!(await allowed(new URL(url)))) return null
+    const page = await get(url, PAGE_LIMITS).catch(() => null)
+    const readable = page !== null && page.status < 400 && /\b(?:text\/html|application\/xhtml)/i.test(page.contentType ?? '')
+    // A redirect to another site is checked against that site's robots.txt too.
+    return readable && (await allowed(new URL(page.url))) ? page : null
+  }
+
+  const home = await read(siteUrl)
+  if (!home) return null
+  const pages: GuardedResponse[] = []
+  for (const link of infoPageLinks(home.body, home.url, INFO_PAGES)) {
+    const page = await read(link)
+    if (page) pages.push(page)
+  }
+
+  const description = visibleText(parsePage(home.body, home.url, new URL(home.url).origin).metaDescription)
+  return {
+    text: [description, visibleText(home.body).slice(0, HOME_CHARS), ...pages.map((page) => visibleText(page.body).slice(0, INFO_PAGE_CHARS))].join('\n').trim(),
+    hosts: [...new Set([siteUrl, home.url].map((url) => siteHost(new URL(url).hostname)))],
+    phones: [...new Set([home, ...pages].flatMap((page) => findPhones(page.body)))],
+  }
+}
+
 type Get = (url: string, limits: Omit<GuardedFetchOptions, 'userAgent'>) => Promise<GuardedResponse>
+
+/** Whether robots.txt lets us read an address, each site's file asked once. */
+function robotsGate(get: Get): (url: URL) => Promise<boolean> {
+  const robots = new Map<string, RobotsRule[] | 'closed' | 'unreachable'>()
+  return async (url) => {
+    if (!robots.has(url.origin)) robots.set(url.origin, await robotsOf(url.origin, get))
+    const rules = robots.get(url.origin)
+    return Array.isArray(rules) && robotsAllows(rules, `${url.pathname}${url.search}`)
+  }
+}
 
 /** The rules of an origin; `unreachable` when nothing answers there at all. */
 async function robotsOf(origin: string, get: Get): Promise<RobotsRule[] | 'closed' | 'unreachable'> {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GuardedFetchOptions, GuardedResponse } from '@/src/adapters/infrastructure/http/guarded-fetch'
 import { BlockedRequestError } from '@/src/adapters/infrastructure/http/guarded-fetch'
-import { auditSite, READER_USER_AGENT, readSite, type SiteReaderDeps } from './site-reader'
+import { auditSite, READER_USER_AGENT, readSite, readSiteWords, type SiteReaderDeps } from './site-reader'
 
 // The network of these tests: a URL answers what the table says; anything else
 // is a connection that never answers. Each request is recorded.
@@ -208,5 +208,29 @@ describe('auditSite — la lecture du mini-audit (AUD-1)', () => {
     expect(await auditSite('https://dulac.fr/', deps)).toBeNull()
     const refused = network({ 'https://interne.fr/robots.txt': ROBOTS_OPEN, 'https://interne.fr/': new BlockedRequestError('adresse interne', 'address') })
     expect(await auditSite('https://interne.fr/', refused.deps)).toBeNull()
+  })
+})
+
+describe('readSiteWords (P9a)', () => {
+  it('lit l accueil et les pages qui disent qui et ou, avec les telephones', async () => {
+    const { deps } = network({
+      'https://plomberie-dulac.fr/robots.txt': ROBOTS_OPEN,
+      'https://plomberie-dulac.fr/': { url: 'https://www.plomberie-dulac.fr/', body: `<meta name="description" content="Dépannage 7j/7">${HOME}` },
+      'https://www.plomberie-dulac.fr/robots.txt': ROBOTS_OPEN,
+      'https://www.plomberie-dulac.fr/contact': { body: '<p>Atelier à Sainte-Savine, 03 25 00 00 00</p>' },
+    })
+    const site = await readSiteWords('https://plomberie-dulac.fr/', deps)
+    expect(site?.text).toMatch(/^Dépannage 7j\/7\nPlomberie Dulac à Troyes/)
+    expect(site?.text).toContain('Sainte-Savine')
+    expect(site).toMatchObject({ hosts: ['plomberie-dulac.fr'], phones: ['0325000000'] })
+  })
+
+  it('ne lit pas un site ferme aux robots, absent, ou renvoye vers un site ferme', async () => {
+    const closed = { status: 200, contentType: 'text/plain', body: 'User-agent: *\nDisallow: /' }
+    expect(await readSiteWords('https://ferme.fr/', network({ 'https://ferme.fr/robots.txt': closed, 'https://ferme.fr/': { body: HOME } }).deps)).toBeNull()
+    expect(await readSiteWords('https://absent.fr/', network({}).deps)).toBeNull()
+    expect(await readSiteWords('pas une adresse', network({}).deps)).toBeNull()
+    const moved = network({ 'https://a.fr/robots.txt': ROBOTS_OPEN, 'https://a.fr/': { url: 'https://ferme.fr/', body: HOME }, 'https://ferme.fr/robots.txt': closed })
+    expect(await readSiteWords('https://a.fr/', moved.deps)).toBeNull()
   })
 })

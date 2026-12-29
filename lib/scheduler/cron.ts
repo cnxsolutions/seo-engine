@@ -27,6 +27,7 @@ import { indexerFromEnv } from '@/lib/indexing/requester'
 import { buildReadyResearches, refreshOldestResearch } from '@/lib/keywords/campaign-research'
 import { processKeywordResearchQueue } from '@/lib/keywords/research-queue'
 import { POSTING_PASSES } from '@/src/core/domain/gbp/posting'
+import { STANDING_PASSES } from '@/src/core/domain/leads/standing'
 import { PLANNER_PASSES } from '@/src/core/domain/keywords/queue'
 import {
   countHtmlWords,
@@ -53,6 +54,7 @@ import { reviewCompanies } from '@/lib/leads/review'
 import { qualifyProspects } from '@/lib/leads/qualify'
 import { buildAudits } from '@/lib/leads/audits'
 import { prepareMessages, sendProspectEmails } from '@/lib/leads/send'
+import { placeProspects } from '@/lib/leads/standings'
 import { purgeProspects } from '@/lib/leads/tracking'
 import {
   claimEditorialSlot,
@@ -446,6 +448,20 @@ export function initScheduler(): void {
     })
   })
 
+  // Prospection : la place de quelques prospects sur Google Maps, et leur premier
+  // concurrent, en semaine aux heures de STANDING_PASSES (P9a)
+  //
+  // Meme Chrome et meme verrou que les demandes d'indexation, a des heures ou il
+  // est libre et ou les entreprises sont ouvertes. Cinq prospects par passage :
+  // une dizaine de minutes. Sans effet sans l'interrupteur de la prospection.
+  for (const pass of STANDING_PASSES) {
+    cron.schedule(`${pass % 60} ${Math.floor(pass / 60)} * * 1-5`, async () => {
+      await runWithConcurrencyControl('leadsPlace', async () => {
+        await runProspectPlacing()
+      })
+    })
+  }
+
   // Prospection : l'envoi des e-mails valides, toutes les dix minutes, en
   // semaine de 9 h a 18 h (docs/cadrage-leads.md P5, MAIL-5, R10)
   //
@@ -541,6 +557,14 @@ async function runAudits(): Promise<void> {
   if (outcome.status === 'off') return
   if (outcome.status === 'done') log('INFO', 'leadsQualify', 'Audits built', { audited: outcome.audited, unreadable: outcome.unreadable })
   else log('WARN', 'leadsQualify', 'Audits stopped', { audited: outcome.audited, reason: outcome.message })
+}
+
+async function runProspectPlacing(): Promise<void> {
+  const outcome = await placeProspects()
+  if (outcome.status === 'off') return
+  const { status, read, placed } = outcome
+  if (status === 'done') log('INFO', 'leadsPlace', 'Prospects placed on Maps', { read, placed })
+  else log('WARN', 'leadsPlace', 'Prospect placing stopped', { status, read, placed, reason: status === 'failed' ? outcome.message : undefined })
 }
 
 async function runLeadPurge(): Promise<void> {

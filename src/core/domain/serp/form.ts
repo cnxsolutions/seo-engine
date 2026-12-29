@@ -88,7 +88,7 @@ export function classifyResult(result: { title: string; url: string }): SerpForm
 
   const title = normalizeForMatch(result.title ?? '')
 
-  if (DIRECTORY_HOSTS.some((known) => isHost(host, known)) || segments.some((segment) => segment.includes('annuaire'))) {
+  if (isDirectoryHost(host) || segments.some((segment) => segment.includes('annuaire'))) {
     return 'annuaire'
   }
   if (isProductPage(host, segments, title)) return 'produit'
@@ -115,8 +115,10 @@ const DIRECTORY_HOSTS = [
   'hoodspot.fr', 'mappy.com', 'thefork.fr', 'lafourchette.com', 'doctolib.fr', 'trustpilot.com', 'malt.fr',
   'codeur.com', 'sortlist.fr', 'sortlist.com', 'clutch.co', 'goodfirms.co', 'allovoisins.com', 'kompass.com',
   'europages.fr', 'societe.com', 'pappers.fr', 'infogreffe.fr', 'verif.com', 'manageo.fr', 'ootravaux.fr',
-  'mesdepanneurs.fr', 'trouver-un-artisan.fr', 'lesbonsartisans.fr', 'hellopro.fr', 'leboncoin.fr',
+  'proximeca.fr', 'fleuristes-et-fleurs.com', 'mesdepanneurs.fr', 'trouver-un-artisan.fr', 'lesbonsartisans.fr', 'hellopro.fr', 'leboncoin.fr',
 ]
+
+export const isDirectoryHost = (host: string): boolean => DIRECTORY_HOSTS.some((known) => isHost(host, known))
 
 /** Des boutiques : une adresse de produit y est une fiche produit, un guide y reste un guide. */
 const SHOP_HOSTS = [

@@ -114,7 +114,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `049`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `050`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`). Une
@@ -335,6 +335,16 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   plainte vaut opposition, et la pause s'ouvre seule au-dela de 3 % de rebonds
   ou de 0,1 % de plaintes sur 30 jours (`lead_sending_pauses`). Seul un geste
   dans la console la leve.
+- **La place sur Google Maps** (P9a, `lib/leads/standings.ts`) : en semaine a
+  13 h 20 et 18 h 10, cinq prospects a la fois, les experts-comptables d'abord
+  (`lead_standings_due`, 050). Le metier et la ville se lisent sur le site par
+  un modele, et ne comptent que si le site les dit vraiment
+  (`src/core/domain/leads/standing.ts`) ; puis le Chrome du serveur, sans
+  compte, cherche « metier ville ». Une fiche est au prospect par son site ou
+  son telephone, jamais par son nom ; « absent » ne se dit que si tout le
+  prouve. **Google Maps ne sert jamais a trouver une entreprise ni une adresse**
+  (`docs/leads-rgpd.md` § 2). Le resultat s'affiche dans `/leads/envois` ;
+  aucun e-mail n'en sort.
 - **Le suivi** (P6, `lib/leads/tracking.ts`, `/leads/suivi`) : tous les chiffres
   viennent de `lead_company_facts` (039), une ligne par entreprise, comptes en
   base. Les regroupements (activite par division NAF, region Insee du
