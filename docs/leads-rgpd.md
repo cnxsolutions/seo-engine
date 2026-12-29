@@ -37,8 +37,8 @@ ce qu'exige le régime de la prospection entre professionnels.
 - Google Maps sert à une seule chose (P9a) : voir la place d'un prospect **déjà connu par Sirene** sur la recherche de
   son métier dans sa ville, et le premier concurrent. Dix prospects par jour ouvré, sans compte, et plus rien pendant sept
   jours si Google demande une vérification.
-- Une enseigne de Google Maps peut être le nom d'une personne (artisan, avocat, comptable). L'audit montré au prospect
-  ne donne alors ni ce nom ni le lien de son site (P9b, règle A8).
+- Une enseigne de Google Maps peut être le nom d'une personne (artisan, avocat, comptable). L'audit et l'e-mail
+  envoyés au prospect ne donnent alors ni ce nom ni le lien de son site (P9b, P9c, règle A8).
 - Le texte public du site est lu par un modèle d'IA pour en tirer le métier et la ville, **sans ses adresses e-mail ni ses
   numéros de téléphone**, retirés avant l'envoi. Il peut contenir le nom de personnes que le site cite ; rien de ce nom
   n'est demandé ni gardé.

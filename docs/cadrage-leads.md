@@ -99,7 +99,7 @@ Les identifiants nomment les branches et les PR (`feat/P1-SRC-1-sirene`). État 
 
 | Id | Fonctionnalité | Source | État | Lot |
 |---|---|---|---|---|
-| MAIL-1 | E-mail à partir d'un gabarit fixe, rempli avec les constats de l'audit | `lib/email/templates.ts`, `layout.ts` | ✅ P4 (`lib/leads/email.ts`) : les trois pires constats, le bouton vers l'audit, les trois pages, « répondez à cet e-mail » (décision 12), aucune image. **Écart assumé** à la recommandation de la décision 10 : le gabarit vit dans le code, où un test garantit ses mentions ; il ne cible personne. **P8** : e-mail court (les constats en une ligne chacun, un lien, une phrase sur CNX), rien sur la façon de prospecter ; l'explication est sur la page d'audit | P4 |
+| MAIL-1 | E-mail à partir d'un gabarit fixe, rempli avec les constats de l'audit | `lib/email/templates.ts`, `layout.ts` | ✅ P4 (`lib/leads/email.ts`) : les trois pires constats, le bouton vers l'audit, les trois pages, « répondez à cet e-mail » (décision 12), aucune image. **Écart assumé** à la recommandation de la décision 10 : le gabarit vit dans le code, où un test garantit ses mentions ; il ne cible personne. **P8** : e-mail court (les constats en une ligne chacun, un lien, une phrase sur CNX), rien sur la façon de prospecter ; l'explication est sur la page d'audit. **P9c** : l'écart avec le premier concurrent, en chiffres, à la place des défauts du site (§ P9) | P4 |
 | MAIL-2 | Mentions obligatoires : origine de la donnée, finalité, droit d'opposition, lien vers la politique de confidentialité | RGPD art. 14 | ✅ P4 : le gabarit refuse de se rendre sans les trois blocs ni avec un lien qui n'en est pas un. La politique des prospects est publiée sur `leads.cnx-solutions.fr/confidentialite`. **P8** : l'e-mail dit qui écrit, à qui et pourquoi ; l'origine de la donnée est sur la politique liée (`docs/leads-rgpd.md` § 3) | P4 |
 | MAIL-3 | Désinscription en un clic (en-tête de désinscription + page), effective immédiatement et pour toujours | Désinscription de l'espace client (migration 027) | ✅ P4 : `List-Unsubscribe` et `List-Unsubscribe-Post` (RFC 8058), page qui ne change rien à l'ouverture, envoi en un clic. L'empreinte de l'adresse et le SIREN vont sur la liste d'opposition, l'adresse est effacée du prospect sur-le-champ (`leads.opposed_at`, 037). Aucun retour possible | P4 |
 | MAIL-4 | File de validation : chaque e-mail prêt s'affiche avec l'audit, à valider, corriger ou écarter en un clic | — | ✅ P5 (`/leads/envois`, `lib/leads/messages.ts`) : la nuit, `lead_prepare_messages` (038) prépare le premier e-mail de chaque prospect audité et joignable. Chaque ligne montre l'entreprise, son site, la preuve ou l'indice (R5), l'adresse et sa page, les constats et l'e-mail tel qu'il partira. « Corriger » change le nom de l'entreprise et l'objet, puis valide. La validation fige le rendu et ses en-têtes ; un e-mail prêt dont la fenêtre passe expire | P5 |
@@ -313,6 +313,7 @@ Ordre : le risque d'abord (légal, réputation d'envoi), puis la valeur.
 | **P9a** | La place de chaque prospect sur Google Maps et son premier concurrent, dans la file d'envoi (§ P9, migration 050) | A1 à A4, A9 | P5 | 1 j |
 | **P9e** | Les cabinets comptables déjà installés, un département par jour (§ P9, migration 051) | SRC-1, R6 | P9a | 0,5 j |
 | **P9b** | Le nouvel audit : la place du prospect, le premier concurrent et ce qu'il a de plus, le test de Google sur téléphone (§ P9, migration 052) | A2, A5, A6, A8 | P9a | 1,5 j |
+| **P9c** | Le nouvel e-mail : la place du prospect face au premier concurrent, en chiffres ; sans écart prouvé, pas d'e-mail (§ P9, migration 053) | A5, A6, A8, MAIL-1, MAIL-7, R8, R9, R13 | P9b | 1 j |
 
 Chaque lot a sa branche, sa PR (lot, identifiants couverts, écarts assumés, tests avant → après), sa CI verte et sa
 recette. **Aucun e-mail réel ne part avant P5**, et alors seulement depuis la file de validation.
@@ -389,7 +390,7 @@ cadrage coché. La recette se fait contre le Supabase local ; quand elle lit la 
 ## P9. Un vrai audit : sa place, son concurrent
 
 Demandé par CNX le 29/12/2026 : l'audit ne disait rien du concurrent local, et restait trop général. P9a prépare la
-matière dans la file de l'opérateur ; la page d'audit la reprend (P9b), l'e-mail suivra (P9c). **P9a ne crée et n'envoie aucun
+matière dans la file de l'opérateur ; la page d'audit la reprend (P9b), puis l'e-mail (P9c). **P9a ne crée et n'envoie aucun
 e-mail**, et ne touche pas à la pause d'envoi.
 
 | # | Règle |
@@ -398,7 +399,7 @@ e-mail**, et ne touche pas à la pause d'envoi.
 | A2 | Le concurrent est le premier résultat de Google Maps pour « métier ville », hors publicité, qui a un site à lui (ni réseau social, ni annuaire) et qui n'est pas le prospect |
 | A3 | Une fiche est celle du prospect par son site ou son téléphone, jamais par son nom |
 | A4 | « Absent » ne se dit que si vingt résultats au moins montrent un site ou un téléphone, si la recherche par son nom ne le trouve pas, et si aucune fiche ne porte ce nom. Sinon : « pas vu » |
-| A5 | Un écart avec le concurrent se dit seulement s'il est prouvé par un chiffre lu, et s'il se voit |
+| A5 | Un écart avec le concurrent se dit seulement s'il est prouvé par un chiffre lu, et s'il se voit. **Sans écart prouvé, pas d'e-mail** (P9c) |
 | A6 | Chaque chiffre a sa date et, quand c'est possible, un lien pour le refaire |
 | A8 | Sur un concurrent, des faits publics seulement, jamais en rouge. Une enseigne qui est le nom d'une personne ne se montre pas, ni son lien |
 | A9 | Une entreprise qui vend des sites, du référencement ou de la publicité est signalée « à écarter » |
@@ -423,9 +424,7 @@ joignable. CNX veut les comptables d'abord, donc aussi ceux déjà en activité 
 - **Interrupteur** : la liste des départements de Paramètres > Prospection. Vide, rien n'est lu. Un département par jour,
   à 11 h, dans l'ordre saisi.
 - **Fenêtre (R6)** : le mois qui suit la création n'a pas de sens pour eux. 180 jours à partir de la collecte.
-- **Aucun audit ni e-mail pour l'instant** (`lead_audits_due`, 051) : CNX a refusé ceux d'aujourd'hui. P9b et P9c
-  lèveront cette ligne **avec** le nouvel audit et le nouvel e-mail, jamais l'un sans l'autre. Leur place sur Google Maps,
-  elle, se lit dès P9a.
+- **Audit et e-mail depuis P9c** (053), avec les nouveaux : CNX avait refusé les anciens, 051 et 052 les écartaient donc.
 - **Relevé du 29/12/2026**, en lecture seule, sur l'Aube et le Finistère : 274 cabinets lus, 204 gardés, 18 sites
   reconnus, **12 avec une adresse, soit 6 % des gardés**. Dix départements, dont Paris, en comptent 12 409.
 
@@ -447,7 +446,29 @@ de plus, pourquoi on l'appelle avant, que donne le test de Google, par quoi comm
 - **Refait la nuit** (`lead_audits_due`) : un audit d'avant, un audit dont la place a été lue depuis, et, trois jours après,
   un audit sans test. Un e-mail validé sur un audit refait revient « À valider » (règle de 045).
 - **« Voir l'audit »** dans la file ouvre la page avec `?apercu=1` : ce n'est pas le prospect, l'ouverture n'est pas datée.
-- **L'e-mail ne change pas encore**, et les cabinets installés n'ont toujours pas d'audit : c'est P9c.
+
+### P9c. Le nouvel e-mail
+
+L'e-mail d'avant listait des défauts du site, ou disait à un prospect sur deux que son site était bien construit. Zéro
+réponse sur 54 envois. Le nouveau montre une seule chose : où est le prospect, où est le premier.
+
+- **Pas d'écart prouvé, pas d'e-mail** (A5, `emailGaps`, `comparison.ts`). Ne donnent donc pas d'e-mail : un prospect sans
+  place lue ou sans concurrent, celui qui est déjà premier, et le deuxième ou troisième que rien d'autre ne sépare du
+  premier. Conséquence assumée : les entreprises sans clientèle locale n'en reçoivent plus avant P9d.
+- **La règle n'est écrite qu'une fois**, en TypeScript. L'audit enregistré garde le nombre d'écarts (`lead_audits.gaps`), et
+  la nuit ne lit que lui. Vide (audit d'avant P9c) : l'audit est refait. Zéro : ce qui attendait expire. L'e-mail revient
+  la nuit où un écart est prouvé, sauf s'il avait été écarté, ou expiré pour un motif (client, opposition).
+- **Contenu** : la recherche faite, « vous » et « lui » en deux cases (place, avis), les pages et l'affichage des deux sites,
+  la date du relevé, l'audit, le lien pour refaire la recherche, un seul geste à faire, la signature. L'objet dit le
+  premier écart. Rouge pour le retard du prospect seulement (A8).
+- **Place incertaine** : ni « Absent » ni « aucun avis », seulement ce qui a été lu.
+- **Enseigne du concurrent** : échappée (R13), cachée si c'est le nom d'une personne (A8), et cachée si une messagerie la
+  changerait en lien (adresse de site, numéro de téléphone).
+- **Signature** : prénom et téléphone dans Paramètres > « Envoi de la prospection », jamais dans le code (dépôt public). Sans
+  eux, aucun e-mail ne se rend. « Envoyer un exemple » envoie à l'expéditeur le vrai gabarit, sur une entreprise inventée.
+- **Relance** (J+6) : les deux cases, l'audit, la promesse de ne plus écrire. Même règle A5. Les prospects écrits avant P9
+  n'ont pas de place lue : ils n'ont donc pas de relance.
+- **Les e-mails validés avant** sont revenus « À valider » avec la migration : leur texte figé était l'ancien.
 
 ---
 

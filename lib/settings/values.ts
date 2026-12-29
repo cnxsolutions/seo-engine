@@ -4,6 +4,7 @@
 
 import { parseDepartments } from '@/src/core/domain/leads/established'
 import { DEFAULT_PRIORITY_ACTIVITIES, parseActivityList } from '@/src/core/domain/leads/qualification'
+import { readSignature, type Signature } from '@/src/core/domain/leads/signature'
 import { hasValue, type SettingValues } from '@/src/core/domain/settings/groups'
 import { settingsOf } from './store'
 
@@ -37,6 +38,11 @@ export async function prospectingEmailValues(): Promise<SettingValues> {
 export async function leadsWebhookSecret(): Promise<string | null> {
   const { values } = await settingsOf('prospection_email')
   return hasValue(values.webhookSecret) ? String(values.webhookSecret) : null
+}
+
+/** Who signs the e-mails to the prospects (P9c); null until typed on the screen: none is rendered. */
+export async function prospectSignature(): Promise<Signature | null> {
+  return readSignature((await settingsOf('prospection_email')).values)
 }
 
 export interface ProspectionSettings {

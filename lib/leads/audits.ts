@@ -24,6 +24,7 @@ import { testOnPhone, type PhoneTestResult } from '@/src/adapters/leads/pagespee
 import { auditSite } from '@/src/adapters/leads/site-reader'
 import { buildReport, pagesOf, type AuditReport, type ReadPlace, type SiteObservation } from '@/src/core/domain/leads/audit'
 import { parisDay } from '@/src/core/domain/leads/collection-days'
+import { emailGaps } from '@/src/core/domain/leads/comparison'
 import { createServiceClient } from '@/lib/supabase'
 import { pageSpeedKey, prospectionSettings, type ProspectionSettings } from '@/lib/settings/values'
 import { newLeadToken } from './links'
@@ -89,7 +90,11 @@ export async function leadsToAudit(today: string, limit: number): Promise<LeadTo
   }))
 }
 
-/** One write per batch; an audit made again keeps its tokens (`lead_save_audits`). */
+/**
+ * One write per batch; an audit made again keeps its tokens (`lead_save_audits`).
+ * Each goes with the number of gaps an e-mail may name: without one, the night
+ * prepares no e-mail (A5, migration 053).
+ */
 export async function saveAudits(audits: readonly NewAudit[]): Promise<void> {
   if (audits.length === 0) return
   const { error } = await createServiceClient().rpc('lead_save_audits', {
@@ -99,6 +104,7 @@ export async function saveAudits(audits: readonly NewAudit[]): Promise<void> {
       token: audit.token,
       unsubscribe_token: audit.unsubscribeToken,
       report: audit.report,
+      gaps: emailGaps(audit.report).length,
     })),
   })
   if (error) throw new Error(`audits non enregistrés : ${error.message}`)

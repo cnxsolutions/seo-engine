@@ -8,7 +8,8 @@
 // figure was read, and a figure Google did not show is « unknown », never zero.
 //
 // `behind` is a gap a customer sees, not a quibble: 100 reviews against 130, or
-// 4.8 against 4.9, are even. These are the only gaps an e-mail may name (A5).
+// 4.8 against 4.9, are even. These are the only gaps an e-mail may name (A5),
+// and without one there is no e-mail (`emailGaps`).
 //
 // The words live with the screens (lib/leads/audit-rival-text.ts).
 //
@@ -84,6 +85,17 @@ function displaySide(own: number, rival: number): Side {
 
 /** What a customer sees the first one has more: the proven gaps (A5). */
 export const provenGaps = (report: AuditReport): ComparedRow[] => comparedRows(report).filter((row) => row.side === 'behind')
+
+/**
+ * What an e-mail may be written on (P9c), the first being its subject; none, no
+ * e-mail. Whoever comes first has nothing to envy, and a second or third place,
+ * shown with the first, is a gap only beside another.
+ */
+export function emailGaps(report: AuditReport): ComparedRow[] {
+  const rank = report.place?.rank ?? null
+  if (rank === 1) return []
+  return provenGaps(report).filter((row) => row.id !== 'place' || rank === null || rank > SHOWN_FIRST)
+}
 
 // ─── What to say first ───────────────────────────────────────────────────────
 

@@ -9,12 +9,12 @@
 // through `escapeHtml`, every link through `safeHref`.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const INK = '#08090d'
-const MUTED = '#687080'
+export const INK = '#08090d'
+export const MUTED = '#687080'
 const PAGE = '#f4f5f7'
-const LINE = '#e8eaef'
+export const LINE = '#e8eaef'
 const HERO = '#0d1440'
-const ACCENT = '#0b6cf9'
+export const ACCENT = '#0b6cf9'
 const FONT = 'Inter,Segoe UI,Helvetica,Arial,sans-serif'
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
@@ -110,11 +110,4 @@ export function newsItem(item: { title: string; context: string; badge: string; 
 
 export function newsList(items: string[]): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${items.join('')}</table>`
-}
-
-/** A bulleted list; each item already escaped. */
-export function bulletList(items: string[]): string {
-  return `<ul style="margin:0 0 16px;padding:0 0 0 20px;font-size:16px;line-height:1.55;color:${INK};">${items
-    .map((item) => `<li style="margin:0 0 8px;">${item}</li>`)
-    .join('')}</ul>`
 }

@@ -6,6 +6,7 @@
 import { z } from 'zod'
 import { parseDepartments } from '@/src/core/domain/leads/established'
 import { parseActivityList } from '@/src/core/domain/leads/qualification'
+import { frenchPhone } from '@/src/core/domain/leads/signature'
 import { parseServiceAccount, type SettingGroupId, type SettingValues } from '@/src/core/domain/settings/groups'
 
 /** A key or a secret: no inner space (a paste that took two lines), blank allowed. */
@@ -55,6 +56,9 @@ const GROUP_INPUT: Readonly<Record<SettingGroupId, z.ZodType<SettingValues>>> = 
     ...smtpFields,
     user: z.string().trim().min(1).max(254),
     webhookSecret: token.refine((value) => value === '' || value.length >= WEBHOOK_SECRET_CHARS),
+    // Optional: a page opened before P9c does not send them.
+    signatureName: optionalText(60).optional(),
+    signaturePhone: optionalText(20).refine((value) => value === '' || frenchPhone(value) !== null).optional(),
   }),
 }
 

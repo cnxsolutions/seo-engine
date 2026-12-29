@@ -16,10 +16,14 @@ import { emailFrame, escapeHtml, paragraph } from '@/lib/email/layout'
 import { createSmtpMailer, type Mailer } from '@/lib/email/mailer'
 import type { SmtpSettings } from '@/lib/email/config'
 import { getServiceAccountAccessToken, INDEXING_SCOPE } from '@/lib/google/indexing-api'
+import { exampleEmail } from '@/lib/leads/email-example'
+import { leadsOrigin } from '@/lib/leads/links'
 import { readAccount } from '@/lib/serp/account'
 import { checkPageSpeedKey } from '@/src/adapters/leads/pagespeed'
 import { checkSireneKey } from '@/src/adapters/leads/sirene'
 import type { RateLimitRule } from '@/src/core/domain/client-access/policy'
+import { parisDay } from '@/src/core/domain/leads/collection-days'
+import { readSignature } from '@/src/core/domain/leads/signature'
 import { parseServiceAccount, type SettingGroupId, type SettingValues } from '@/src/core/domain/settings/groups'
 import { GROUP_TEXT } from './labels'
 
@@ -104,35 +108,29 @@ async function checkEmail(values: SettingValues, deps: CheckDeps): Promise<Check
 
 /**
  * The prospecting's SMTP sends its test to the sender itself, contact@: the
- * box where the prospects' answers land. Reading it there also shows whether
- * Brevo rewrote its links (R9: its click tracking must be off).
+ * box where the prospects' answers land. It is the e-mail a prospect receives,
+ * on an invented company: how it looks is read there, and whether Brevo rewrote
+ * its links (R9: its click tracking must be off).
  */
 async function checkProspectingEmail(values: SettingValues, deps: CheckDeps): Promise<CheckResult> {
   const config = readEmailConfig({ ...values, operatorEmail: '' }, deps.env)
   if (!config.ok) return { ok: false, message: sentence(config.reason) }
+  const text = GROUP_TEXT.prospection_email.fields
   const to = senderAddress(config.config.from)
-  if (!to) return { ok: false, message: `« ${GROUP_TEXT.prospection_email.fields.from.label} » n’est pas une adresse.` }
+  if (!to) return { ok: false, message: `« ${text.from.label} » n’est pas une adresse.` }
+  const signature = readSignature(values)
+  if (!signature) return { ok: false, message: `Saisissez « ${text.signatureName.label} » et « ${text.signaturePhone.label} » : l’exemple est signé comme les vrais.` }
 
+  const origin = leadsOrigin(config.config.publicUrl)
   try {
-    await deps.mailer(config.config.smtp, config.config.from).send({
-      to,
-      subject: 'E-mail de test de la prospection',
-      html: emailFrame({
-        eyebrow: 'Paramètres',
-        title: 'E-mail de test de la prospection',
-        body:
-          paragraph(`Si vous lisez ceci, le serveur <strong>${escapeHtml(config.config.smtp.host)}</strong> envoie les e-mails aux prospects.`) +
-          paragraph(`Survolez ce lien : <a href="https://www.cnx-solutions.fr/">www.cnx-solutions.fr</a>. S’il ne mène pas directement à cnx-solutions.fr, le suivi des clics de Brevo est actif : coupez-le avant le premier envoi.`),
-        action: null,
-        footer: 'Envoyé depuis les Paramètres du moteur SEO de CNX Solutions.',
-      }),
-      text: `Si vous lisez ceci, le serveur ${config.config.smtp.host} envoie les e-mails aux prospects. Lien de contrôle : https://www.cnx-solutions.fr/`,
-      headers: {},
-    })
+    await deps.mailer(config.config.smtp, config.config.from).send(exampleEmail({ to, signature, origin, today: parisDay(new Date()) }))
   } catch (error) {
     return { ok: false, message: `Le serveur d’envoi a refusé : ${error instanceof Error ? error.message : String(error)}` }
   }
-  return { ok: true, message: `E-mail de test envoyé à ${to}. Vérifiez qu’il est arrivé, et que son lien n’a pas été réécrit par Brevo.` }
+  return {
+    ok: true,
+    message: `Exemple envoyé à ${to}, avec une entreprise inventée. Ses liens ouvrent tous la page « Vos données » : s’ils ne mènent pas directement à ${new URL(origin).host}, coupez le suivi des clics dans Brevo.`,
+  }
 }
 
 /** `contact@cnx-solutions.fr` out of `CNX Solutions <contact@cnx-solutions.fr>`. */

@@ -7,8 +7,8 @@
 //
 // The page reads the rows (server side); this component acts on them. Each
 // e-mail shows the company, its site and how sure we are it is theirs (R5), its
-// place on Google Maps and its first competitor (P9a), the audit's findings and
-// the e-mail exactly as it will leave, folded. Its gestures:
+// place on Google Maps and its first competitor (P9a), what that one has more
+// and the e-mail exactly as it will look, folded. Its gestures:
 // [Valider] [Corriger] [Écarter…] while it waits; once sent,
 // [A répondu], then [Devenu client] — which opens the new site's form, filled
 // with what the prospect already told (SUIV-4) — or [A refusé]. A gesture
@@ -158,7 +158,7 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
 
                 {item.auditUrl && (
                   <p>
-                    <a href={item.auditUrl} target="_blank" rel="noopener noreferrer">
+                    <a className="request-queue__link" href={item.auditUrl} target="_blank" rel="noopener noreferrer">
                       {SENDING_TEXT.auditOpen} <ExternalLink size={13} aria-hidden="true" />
                       <span className="sr-only">{STANDING_TEXT.newTab}</span>
                     </a>
@@ -166,15 +166,14 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
                 )}
 
                 <details className="lead-message__fold">
-                  <summary>{SENDING_TEXT.auditTitle}</summary>
-                  {item.findings?.length === 0 ? (
-                    <p className="meta">{SENDING_TEXT.auditClean}</p>
-                  ) : item.findings ? (
+                  <summary>{SENDING_TEXT.gapsTitle}</summary>
+                  {item.gaps?.length === 0 ? (
+                    <p className="meta">{SENDING_TEXT.noGap}</p>
+                  ) : item.gaps ? (
                     <ul className="lead-message__findings">
-                      {item.findings.map((finding) => (
-                        <li key={finding.title}>
-                          <strong>{finding.title}</strong>
-                          {finding.detail && <span className="meta"> — {finding.detail}</span>}
+                      {item.gaps.map((gap) => (
+                        <li key={gap.title}>
+                          <strong>{gap.title}</strong> <span className="meta">{gap.detail}</span>
                         </li>
                       ))}
                     </ul>
@@ -189,7 +188,8 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
                     <p className="lead-message__subject">
                       <span className="field-label">{SENDING_TEXT.subjectLabel}</span> {item.preview.subject}
                     </p>
-                    <pre className="lead-message__preview">{item.preview.text}</pre>
+                    {/* Sandboxed: no script, and its links open nothing — « Ne plus recevoir » is the prospect's to click. */}
+                    <iframe className="lead-message__preview" title={SENDING_TEXT.previewLabel(name)} sandbox="" loading="lazy" srcDoc={item.preview.html} />
                   </details>
                 ) : (
                   item.previewError && <p className="request-queue__why request-queue__error">{SENDING_TEXT.cannotPreview(item.previewError)}</p>

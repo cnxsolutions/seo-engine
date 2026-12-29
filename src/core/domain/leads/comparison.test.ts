@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AuditPlace, AuditReport, AuditRival, PhoneTest } from './audit'
-import { comparedRows, firstSteps, headlineOf, provenGaps } from './comparison'
+import { comparedRows, emailGaps, firstSteps, headlineOf, provenGaps } from './comparison'
 
 const phone = (speed: number | null, mainContentMs: number | null): PhoneTest => ({ speed, accessibility: 90, quality: 90, seo: 90, mainContentMs })
 const PLACE: AuditPlace = { query: 'plombier Brest', outcome: 'ranked', rank: 14, resultsRead: 57, readOn: '2026-12-30', own: { rating: 4.8, reviews: 100 }, leaders: [] }
@@ -40,6 +40,31 @@ describe('comparedRows — chiffre contre chiffre', () => {
 
   it('devant lui, aucun ecart n est prouve (A5)', () => {
     expect(provenGaps(report({ place: { ...PLACE, rank: 1, own: { rating: 5, reviews: 200 } }, rival: { ...RIVAL, rank: 2 }, checks: [{ id: 'pages', verdict: 'ok', value: 60 }] }))).toEqual([])
+  })
+})
+
+describe('emailGaps — pas d ecart prouve, pas d e-mail (A5, P9c)', () => {
+  const gaps = (overrides: Partial<AuditReport> = {}) => emailGaps(report(overrides)).map(({ id }) => id)
+  const own = { rating: 4.8, reviews: 12 }
+
+  it('la place d abord, puis ce que le concurrent a de plus', () => {
+    expect(gaps({ place: { ...PLACE, own } })).toEqual(['place', 'reviews'])
+    expect(gaps({ place: ABSENT })).toEqual(['place', 'reviews'])
+  })
+
+  it('deuxieme ou troisieme, la place seule n est pas un ecart', () => {
+    expect(gaps({ place: { ...PLACE, rank: 3 } })).toEqual([])
+    expect(gaps({ place: { ...PLACE, rank: 3, own } })).toEqual(['reviews'])
+    expect(gaps({ place: { ...PLACE, rank: 4 } })).toEqual(['place'])
+  })
+
+  it('le premier n a rien a envier, meme avec moins d avis', () => {
+    expect(gaps({ place: { ...PLACE, rank: 1, own }, rival: { ...RIVAL, rank: 2 } })).toEqual([])
+  })
+
+  it('sans place lue ou sans concurrent, rien', () => {
+    expect(gaps({ place: null })).toEqual([])
+    expect(gaps({ rival: null })).toEqual([])
   })
 })
 

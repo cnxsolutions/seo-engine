@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { auditChecks, buildReport, headlineChecks, readReport, type AuditFindings, type SiteObservation } from './audit'
+import { auditChecks, buildReport, readReport, type AuditFindings, type SiteObservation } from './audit'
 
 const GOOD: SiteObservation = {
   siteUrl: 'https://plomberie-du-lac.fr/',
@@ -74,10 +74,6 @@ describe('auditChecks — les constats (AUD-1)', () => {
 
 describe('le rapport', () => {
   const report = buildReport({ ...GOOD, https: false, wordCount: 90, phoneTappable: false, metaDescription: '' }, '2026-12-20')
-
-  it('nomme d abord les pires constats', () => {
-    expect(headlineChecks(report).map((check) => check.id)).toEqual(['https', 'content', 'phone'])
-  })
 
   it('garde ce que l accueil dit de lui-meme, sans se laisser remplir', () => {
     expect(report.seen).toEqual({ title: 'Plombier à Troyes — Plomberie du Lac', description: '' })

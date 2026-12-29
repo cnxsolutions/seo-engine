@@ -93,7 +93,7 @@ export const SENDING_TEXT = {
   eyebrow: 'Prospection',
   title: 'E-mails aux prospects',
   subtitle:
-    'Rien ne part sans votre validation. Chaque nuit prépare l’e-mail des prospects joignables ; une fois validé, il part en semaine, hors jours fériés, entre 9 h et 18 h, quelques-uns à la fois, sous le plafond du jour.',
+    'Rien ne part sans votre validation. Chaque nuit prépare l’e-mail des prospects joignables qu’un concurrent dépasse sur Google ; une fois validé, il part en semaine, hors jours fériés, entre 9 h et 18 h, quelques-uns à la fois, sous le plafond du jour.',
   queueSummary: ({ ready, validated, sent }: { ready: number; validated: number; sent: number }) =>
     `${ready.toLocaleString('fr-FR')} à valider, ${validated.toLocaleString('fr-FR')} en attente d’envoi, ${sent.toLocaleString('fr-FR')} envoyés. Rien ne part sans votre validation.`,
   openQueue: (ready: number) => (ready > 0 ? `Valider les e-mails (${ready.toLocaleString('fr-FR')})` : 'Ouvrir la file des e-mails'),
@@ -101,7 +101,7 @@ export const SENDING_TEXT = {
   views: { ready: 'À valider', validated: 'Validés', sent: 'Envoyés' } satisfies Record<QueueView, string>,
   viewsLabel: 'Filtrer les e-mails',
   empty: {
-    ready: 'Aucun e-mail à valider. La nuit en prépare pour chaque prospect joignable : une adresse publiée sur son site, et sa fenêtre de contact ouverte.',
+    ready: 'Aucun e-mail à valider. La nuit en prépare un quand trois choses sont réunies : une adresse publiée sur le site du prospect, sa fenêtre de contact ouverte, et un concurrent qui a plus que lui sur Google.',
     validated: 'Aucun e-mail en attente d’envoi.',
     sent: 'Aucun e-mail envoyé pour l’instant.',
   } satisfies Record<QueueView, string>,
@@ -114,11 +114,12 @@ export const SENDING_TEXT = {
   contactUntil: (day: string) => `à écrire avant le ${day}`,
   addressFoundOn: 'Adresse trouvée sur',
   site: 'Site',
-  auditTitle: 'Ce que l’audit a relevé',
+  gapsTitle: 'Ce que son concurrent a de plus, dans les mots de l’audit',
   auditOpen: 'Voir l’audit, comme le prospect le verra',
-  auditClean: 'Rien à corriger : l’e-mail le dit, et propose seulement de faire connaître le site.',
+  noGap: 'Aucun écart prouvé : sans lui, aucun e-mail ne part.',
   auditMissing: 'L’audit de ce site manque : l’e-mail ne peut pas partir.',
-  previewTitle: 'L’e-mail tel qu’il partira',
+  previewTitle: 'L’e-mail tel que le prospect le verra',
+  previewLabel: (company: string) => `L’e-mail pour ${company}`,
   subjectLabel: 'Objet',
   cannotPreview: (reason: string) => `Impossible de préparer cet e-mail : ${reason}.`,
   actions: {
