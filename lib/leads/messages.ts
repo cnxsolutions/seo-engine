@@ -278,7 +278,7 @@ interface ExtrasRow {
 }
 
 /** A one-to-one embedding comes as an object; an older API would send a list. */
-const embedded = <T>(value: T | T[] | null): T | null => (Array.isArray(value) ? (value[0] ?? null) : value)
+export const embedded = <T>(value: T | T[] | null): T | null => (Array.isArray(value) ? (value[0] ?? null) : value)
 
 /** One read for the whole page, never one per message. */
 async function readPageExtras(ids: readonly string[]): Promise<Map<string, PageExtras>> {

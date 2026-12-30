@@ -359,7 +359,8 @@ site, la publication, l'accès client, et la suppression en dernier.
 
 ### 9.7 Prospection (docs/cadrage-leads.md)
 
-Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN » à l'écran : « prospect », « lien »,
+La console a quatre onglets (P9h, `LeadsTabs`) : « Vue d'ensemble », « Audits », « E-mails », « Suivi » ; ils
+remplacent les liens « Retour » d'un écran à l'autre. Deux publics. Aucun écran ne dit « lead », « token » ni « SIREN » à l'écran : « prospect », « lien »,
 « numéro d'entreprise ».
 
 - **Console « Prospection »** (`/leads`, et `/` de leads.cnx-solutions.fr) : la coquille de la console (§ 9.6),
@@ -392,6 +393,12 @@ Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN »
   qui passe par une `ConfirmDialog` disant ce qui change ; un segment qui ne remplit pas les conditions dit pourquoi
   (« Une plainte », « Encore 15 e-mails avant de pouvoir juger »). Les tableaux défilent à 375 px, la colonne
   « Segment » garde une largeur lisible.
+- **Audits** (`/leads/audits`, P9h, `components/leads/AuditList.tsx`) : tous les audits, avec ou sans e-mail. Trois vues,
+  « Nouveau modèle » (par défaut), « Un concurrent devant », « Ancien modèle », paginées par 20, les plus d'écarts
+  d'abord. Chaque ligne : l'entreprise, son site, le jour de l'audit et la vitesse donnée par Google ; au centre, où en
+  est l'audit (« Un concurrent devant », « Aucun écart net », « Comparaison cette nuit », « Comparaison à venir »,
+  « Pas de recherche locale », « Fenêtre passée »), sa place, puis ce qui manque pour qu'un e-mail en sorte et quand ;
+  à droite « Voir l'audit », la page du prospect, sans compter une ouverture.
 - **Page d'audit** (`/a/<lien>`, P4, refaite en P8) : vue par le prospect, depuis son téléphone. Mobile d'abord
   (375 px), affichée en moins de 2 s, aucun script. Même registre que l'espace client (§ 9.1) : logo CNX, l'adresse de
   SON site en titre, puis comment il se présente à Google — son titre et sa description, cités et coupés comme dans

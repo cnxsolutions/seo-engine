@@ -3,6 +3,7 @@ import {
   LucideIcon, Minus, OctagonAlert, PlugZap, SearchX, ShieldAlert, TriangleAlert, X,
 } from 'lucide-react'
 import Link from 'next/link'
+import { LinkPending } from '@/components/LinkPending'
 import { formatDay, formatDayLong } from '@/lib/dates'
 import React from 'react'
 
@@ -642,6 +643,7 @@ export function TabNav({ items, active, ariaLabel = 'Sections', className }: Tab
           >
             {item.label}
             {item.count !== undefined && <span className="tabs__count">{item.count}</span>}
+            <LinkPending />
           </Link>
         ))}
       </div>

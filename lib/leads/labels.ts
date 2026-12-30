@@ -9,6 +9,7 @@ import type { PauseReason } from '@/src/core/domain/leads/sending'
 import type { SiteClass } from '@/src/core/domain/leads/site'
 import type { CollectionExclusion, CollectionSource, CollectionStatus } from './collections'
 import type { ActivityGroup, Dimension, ProspectStatus, Region, SegmentTrouble, Source, TrackingPeriod } from '@/src/core/domain/leads/tracking'
+import type { AuditState, AuditView } from './audit-list'
 import type { MessageOutcome, MessageStatus, QueueView } from './messages'
 import type { SendOff } from './send'
 
@@ -57,6 +58,50 @@ export const LEADS_TEXT = {
   noneExcluded: 'Aucune',
 } as const
 
+// ─── The audits (P9h) ────────────────────────────────────────────────────────
+
+export const AUDITS_TEXT = {
+  title: 'Audits des prospects',
+  subtitle:
+    'Un audit par prospect joignable : son site, le test de vitesse de Google, sa place sur Google Maps et le concurrent qui passe devant. Un e-mail n’en sort que si le concurrent a vraiment plus.',
+  viewsLabel: 'Filtrer les audits',
+  views: { new: 'Nouveau modèle', behind: 'Un concurrent devant', old: 'Ancien modèle' } satisfies Record<AuditView, string>,
+  empty: {
+    new: 'Aucun audit du nouveau modèle pour l’instant. Ils se font chaque nuit à 1 h 30.',
+    behind: 'Aucun concurrent prouvé devant un prospect pour l’instant. La nuit compare les prospects dont la place sur Google Maps a été lue dans la journée.',
+    old: 'Aucun audit de l’ancien modèle.',
+  } satisfies Record<AuditView, string>,
+  states: {
+    behind: { label: 'Un concurrent devant', cls: 'badge badge-warning' },
+    even: { label: 'Aucun écart net', cls: 'badge badge-muted' },
+    tonight: { label: 'Comparaison cette nuit', cls: 'badge badge-info' },
+    awaiting: { label: 'Comparaison à venir', cls: 'badge badge-info' },
+    no_search: { label: 'Pas de recherche locale', cls: 'badge badge-muted' },
+    closed: { label: 'Fenêtre passée', cls: 'badge badge-muted' },
+    old: { label: 'Ancien modèle', cls: 'badge badge-muted' },
+  } satisfies Record<AuditState, { label: string; cls: string }>,
+  notes: {
+    even: 'Comparé à son premier concurrent : rien d’assez net pour lui écrire.',
+    no_search: 'Ses clients ne le cherchent pas par ville sur Google Maps : pas de concurrent à montrer, donc pas d’e-mail.',
+    closed: 'Sa fenêtre de contact est passée avant la comparaison : aucun e-mail ne partira.',
+    old: 'Fait avant la comparaison avec un concurrent. Il ne sert plus à écrire.',
+  },
+  tonight: (when: string) => `Sa place sur Google Maps est lue. L’audit se refait avec son concurrent ${when}, puis l’e-mail se prépare.`,
+  gapsTitle: (gaps: number) => `Ce que son concurrent a de plus (${gaps})`,
+  madeOn: (day: string) => `Fait le ${day}`,
+  speed: (score: number) => `Vitesse sur téléphone : ${score} sur 100`,
+  noSpeed: 'Vitesse pas encore testée',
+  viewed: (moment: string) => `Ouvert par le prospect le ${moment}`,
+  open: 'Voir l’audit',
+  openFor: (company: string) => ` de ${company}, dans un nouvel onglet`,
+  message: 'E-mail',
+  noMessage: 'Aucun e-mail',
+  openQueue: 'Ouvrir la file des e-mails',
+  pager: 'Pages des audits',
+  previous: 'Précédente',
+  next: 'Suivante',
+} as const
+
 /** Where a day was read. AFNIC asks that its data be named as such wherever it is reused. */
 export const COLLECTION_SOURCE_LABELS: Readonly<Record<CollectionSource, string>> = {
   sirene: 'Entreprises (Insee)',
@@ -97,7 +142,6 @@ export const SENDING_TEXT = {
   queueSummary: ({ ready, blocked, validated, sent }: { ready: number; blocked: number; validated: number; sent: number }) =>
     `${ready.toLocaleString('fr-FR')} à valider, ${blocked > 0 ? `${blocked.toLocaleString('fr-FR')} en attente d’un nouvel audit, ` : ''}${validated.toLocaleString('fr-FR')} en attente d’envoi, ${sent.toLocaleString('fr-FR')} envoyés. Rien ne part sans votre validation.`,
   openQueue: (ready: number) => (ready > 0 ? `Valider les e-mails (${ready.toLocaleString('fr-FR')})` : 'Ouvrir la file des e-mails'),
-  backToLeads: 'Retour à la prospection',
   views: { ready: 'À valider', validated: 'Validés', sent: 'Envoyés' } satisfies Record<QueueView, string>,
   viewsLabel: 'Filtrer les e-mails',
   empty: {
@@ -172,7 +216,6 @@ export const SENDING_TEXT = {
   validatedOn: (moment: string) => `Validé le ${moment}`,
   validatedBySegment: 'validé par son segment automatique',
   auditViewedOn: (moment: string) => `Audit consulté le ${moment}`,
-  openTracking: 'Voir le suivi',
   sentOn: (moment: string) => `Envoyé le ${moment}`,
   outcomeOn: (outcome: string, moment: string) => `${outcome} le ${moment}`,
   changed: 'Cet e-mail a changé entre-temps : la page se recharge.',
@@ -343,8 +386,6 @@ export const TRACKING_TEXT = {
   pager: 'Pages des segments',
   previous: 'Précédente',
   next: 'Suivante',
-  backToLeads: 'Retour à la prospection',
-  openTracking: 'Voir le suivi et les taux',
 } as const
 
 /** SUIV-1: a company is counted once, at its furthest status. */

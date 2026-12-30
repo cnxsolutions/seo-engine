@@ -16,6 +16,7 @@ import type { Client } from 'pg'
 import { connect } from '../scripts/db-connect.mjs'
 import { createSmtpMailer } from '@/lib/email/mailer'
 import { publicAudit, unsubscribe, unsubscribeState } from '@/lib/leads/audit-pages'
+import { readAuditPage } from '@/lib/leads/audit-list'
 import { leadsToAudit, saveAudits, type NewAudit } from '@/lib/leads/audits'
 import { saveCompanies } from '@/lib/leads/companies'
 import { saveCandidateDomains } from '@/lib/leads/domains'
@@ -285,6 +286,41 @@ describe('les prospects a auditer', () => {
   })
 })
 
+describe('la liste des audits (P9h)', () => {
+  const NOW = new Date(`${TODAY}T12:00:00Z`)
+  const shown = async (view: 'new' | 'behind' | 'old') => {
+    const { items, counts } = await readAuditPage(view, 1, NOW)
+    return { item: items.find(({ leadId }) => leadId === leadIds.get(CASES.due.siren)), count: counts[view] }
+  }
+
+  it('range un audit dans sa vue, avec son entreprise et l etat de son e-mail', async () => {
+    const leadId = leadIds.get(CASES.due.siren)
+    await saveAudits([{ ...audit(CASES.due.siren, D('nouveau')), report: buildReport(OBSERVATION, TODAY, BEHIND) }])
+    const behind = await shown('behind')
+    expect(behind.item).toMatchObject({ companyName: `PLOMBERIE FICTIVE ${CASES.due.siren}`, town: 'TROYES', state: 'behind', message: null, speed: 70 })
+    expect(behind.item?.gaps).toHaveLength(3)
+    expect((await shown('new')).item?.state).toBe('behind')
+
+    await db.query(
+      `insert into public.lead_messages (lead_id, step, status, domain, subject, html, body_text, headers, validated_at)
+       values ($1, 1, 'validated', $2, 'Objet', '<p>x</p>', 'x', '{}', now())`,
+      [leadId, D('nouveau')],
+    )
+    expect((await shown('behind')).item?.message).toBe('validated')
+    await db.query('delete from public.lead_messages where lead_id = $1', [leadId])
+
+    await saveAudits([audit(CASES.due.siren, D('nouveau'))])
+    const after = await shown('behind')
+    expect(after.item).toBeUndefined()
+    expect(after.count).toBe(behind.count - 1)
+    expect((await shown('old')).item).toBeUndefined()
+  })
+
+  it('une page au-dela de la derniere est vide, pas une erreur', async () => {
+    expect((await readAuditPage('new', 9_999, NOW)).items).toEqual([])
+  })
+})
+
 describe('la page d audit', () => {
   it('un jeton ouvre son audit, date sa premiere ouverture, et rien d autre', async () => {
     const { token } = await tokensOf(CASES.due.siren)
@@ -308,6 +344,8 @@ describe('la desinscription (MAIL-3)', () => {
   })
 
   it('met l adresse et l entreprise sur la liste pour toujours, efface l adresse, ferme l audit', async () => {
+    const before = await readAuditPage('new', 1, new Date(`${TODAY}T12:00:00Z`))
+    expect(before.items.map(({ leadId }) => leadId)).toContain(leadIds.get(CASES.leaving.siren))
     const { token: auditToken, unsubscribe_token: token } = await tokensOf(CASES.leaving.siren)
     expect(await unsubscribe(token)).toEqual({ maskedEmail: null, done: true })
 
@@ -323,6 +361,9 @@ describe('la desinscription (MAIL-3)', () => {
     )
     expect(lead.rows[0]).toEqual({ email: null, email_page: null, opposed: true })
     expect(await publicAudit(auditToken)).toBeNull()
+    // Son audit quitte aussi la liste de l'operateur (P9h).
+    const after = await readAuditPage('new', 1, new Date(`${TODAY}T12:00:00Z`))
+    expect(after.items.map(({ leadId }) => leadId)).not.toContain(leadIds.get(CASES.leaving.siren))
     expect(await unsubscribeState(token)).toEqual({ maskedEmail: null, done: true })
     // Une seconde fois, rien ne change.
     expect(await unsubscribe(token)).toEqual({ maskedEmail: null, done: true })

@@ -46,7 +46,7 @@ n'annonce aucune heure.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 3 159 tests (273 fichiers), tous verts
+npm test             # Vitest          — 3 231 tests (283 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -121,7 +121,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `053`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `055`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`). Une
@@ -384,6 +384,11 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   chaque nuit a 1 h 30, interrupteur coupe ou non, les entreprises sans contact
   depuis trois ans (message, suite, ouverture de l'audit, desinscription) ;
   les clients restent.
+- **Quatre onglets** (P9h, `components/leads/leads-tabs.ts`) : vue d'ensemble, audits,
+  e-mails, suivi. **Un audit se voit sans son e-mail** (`/leads/audits`,
+  `lib/leads/audit-list.ts`) : la plupart n'en ont pas, et la ligne dit pourquoi.
+  Tout lien qui ouvre un ecran lent porte `LinkPending` (`components/LinkPending.tsx`) :
+  un clic sans effet visible est refait, et la base lit alors deux fois.
 - **La garde reseau** (R12, `src/adapters/infrastructure/http/guarded-fetch.ts`) :
   toute lecture d'un site qu'on n'a pas choisi passe par `guardedFetch`, **jamais**
   par `fetch`. Elle refuse les adresses internes au moment meme de la connexion

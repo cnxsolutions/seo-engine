@@ -7,14 +7,13 @@
 // operator's gate like every other screen of the console.
 
 import Link from 'next/link'
-import { BadgeCheck, Building2, CalendarDays, ChartLine, ClipboardCheck, Clock, Globe, Mail, MailX, Radar, ScanSearch, Send, Users } from 'lucide-react'
+import { BadgeCheck, Building2, CalendarDays, ClipboardCheck, Clock, Globe, Mail, MailX, Radar, ScanSearch, Send, Users } from 'lucide-react'
 import { ScheduleList } from '@/components/ScheduleList'
 import { EmptyState, formatDay, formatDayLong, Notice, PageHeader, StatTile } from '@/components/ui'
-import { COLLECTION_SOURCE_LABELS, COLLECTION_STATUS_LABELS, LEADS_TEXT, SENDING_TEXT, TRACKING_TEXT } from '@/lib/leads/labels'
+import { COLLECTION_SOURCE_LABELS, COLLECTION_STATUS_LABELS, LEADS_TEXT, SENDING_TEXT } from '@/lib/leads/labels'
 import { excludedDetail, excludedTotal, loadLeadsOverview, type LeadsOverview } from '@/lib/leads/overview'
 import { readScheduleState } from '@/lib/schedule/read'
 import { PROSPECTING_TASKS, scheduleLines, type ScheduleState } from '@/lib/schedule/tasks'
-import './leads.css'
 
 export const dynamic = 'force-dynamic'
 
@@ -61,9 +60,6 @@ export default async function LeadsPage() {
             <ScheduleList lines={scheduleLines(PROSPECTING_TASKS, screen.schedule, now)} />
           </section>
           <div className="leads__links">
-            <Link href="/leads/suivi" className="btn-ghost btn-sm">
-              <ChartLine size={13} aria-hidden="true" /> {TRACKING_TEXT.openTracking}
-            </Link>
             <Link href="/horaires" className="btn-ghost btn-sm">
               <Clock size={13} aria-hidden="true" /> {LEADS_TEXT.allSchedules}
             </Link>
@@ -103,7 +99,7 @@ export default async function LeadsPage() {
           </div>
 
           <div className="stats-grid">
-            <StatTile label={LEADS_TEXT.audits} value={overview.prospects.audits} icon={ClipboardCheck} hint={LEADS_TEXT.auditsHint} />
+            <StatTile label={LEADS_TEXT.audits} value={overview.prospects.audits} icon={ClipboardCheck} hint={LEADS_TEXT.auditsHint} href="/leads/audits" />
             <StatTile label={LEADS_TEXT.opposed} value={overview.prospects.opposed} icon={MailX} hint={LEADS_TEXT.opposedHint} />
           </div>
 
