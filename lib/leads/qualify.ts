@@ -45,7 +45,8 @@ export const COMPANIES_PER_RUN = 20_000
 export type ClassCounts = Record<SiteClass | 'inconnu', number>
 
 export type ReadOutcome =
-  | { status: 'done'; read: number; classes: ClassCounts; withSiren: number; withEmail: number }
+  /** `refused`: read, but the base would not keep what was found; in no other figure. */
+  | { status: 'done'; read: number; refused: number; classes: ClassCounts; withSiren: number; withEmail: number }
   | { status: 'failed'; read: number; message: string }
 
 export type QualifyingOutcome =
@@ -71,7 +72,8 @@ export interface QualifyDeps {
   priorityActivities(): Promise<readonly string[]>
   unreadDomains(limit: number): Promise<UnreadDomain[]>
   readSite(domain: string, company: UnreadDomain['company']): Promise<SiteReading>
-  saveReadings(readings: readonly StoredSiteReading[]): Promise<void>
+  /** The domains whose reading the base refused. */
+  saveReadings(readings: readonly StoredSiteReading[]): Promise<string[]>
   companiesToQualify(after: string | null, limit: number): Promise<CompanyToQualify[]>
   readingsFor(sirens: readonly string[]): Promise<OwnedReading[]>
   clientHosts(): Promise<Set<string>>
@@ -85,7 +87,7 @@ const defaultDeps: QualifyDeps = {
   priorityActivities,
   unreadDomains,
   readSite: (domain, company) => readSite(domain, company),
-  saveReadings,
+  saveReadings: (readings) => saveReadings(readings),
   companiesToQualify,
   readingsFor,
   clientHosts,
@@ -111,6 +113,7 @@ const UNREADABLE: SiteReading = { siteClass: 'aucun', siteUrl: null, sirensFound
 async function readSites(deps: QualifyDeps): Promise<ReadOutcome> {
   const classes: ClassCounts = { aucun: 0, parking: 0, construction: 0, faible: 0, correct: 0, inconnu: 0 }
   let read = 0
+  let refused = 0
   let withSiren = 0
   let withEmail = 0
   try {
@@ -120,15 +123,17 @@ async function readSites(deps: QualifyDeps): Promise<ReadOutcome> {
       // readSite answers « aucun » for what it cannot reach; a throw here is a bug, kept to its domain.
       const readings = await inPool(chunk, READ_CONCURRENCY, (entry) => deps.readSite(entry.domain, entry.company).catch(() => UNREADABLE))
       const stored = chunk.map((entry, index) => toStored(entry, readings[index]))
-      await deps.saveReadings(stored)
+      const unkept = new Set(await deps.saveReadings(stored))
       read += stored.length
+      refused += unkept.size
       for (const entry of stored) {
+        if (unkept.has(entry.domain)) continue
         classes[entry.siteClass ?? 'inconnu'] += 1
         if (entry.sirensFound.length > 0) withSiren += 1
         if (entry.email) withEmail += 1
       }
     }
-    return { status: 'done', read, classes, withSiren, withEmail }
+    return { status: 'done', read, refused, classes, withSiren, withEmail }
   } catch (error) {
     return { status: 'failed', read, message: messageOf(error) }
   }

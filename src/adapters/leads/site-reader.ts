@@ -33,6 +33,7 @@ import {
   infoPageLinks,
   isOpenSite,
   isSocialPage,
+  keptAddress,
   phoneTappable,
   pickEmail,
   siteHost,
@@ -125,14 +126,15 @@ export async function readSite(
     return NOTHING
   }
 
+  const siteUrl = keptAddress(home.url)
   const landed = siteHost(new URL(home.url).hostname)
-  if (isOneOf(landed, MARKETPLACES)) return { ...NOTHING, siteClass: 'parking', siteUrl: home.url }
-  if (isSocialPage(landed)) return { ...NOTHING, siteUrl: home.url }
+  if (isOneOf(landed, MARKETPLACES)) return { ...NOTHING, siteClass: 'parking', siteUrl }
+  if (isSocialPage(landed)) return { ...NOTHING, siteUrl }
 
   const siteClass = classifySite(homeFacts(home))
   const hosts = [...new Set([siteHost(domain), landed])]
   const sirens = new Set(findSirens(visibleText(home.body)))
-  const emails: FoundEmail[] = findSiteEmails(home.body, hosts).map((email) => ({ email, page: home.url }))
+  const emails: FoundEmail[] = findSiteEmails(home.body, hosts).map((email) => ({ email, page: siteUrl }))
   const texts = [visibleText(home.body)]
 
   if (siteClass === 'construction' || siteClass === 'faible' || siteClass === 'correct') {
@@ -150,7 +152,7 @@ export async function readSite(
       texts.push(text)
       for (const siren of findSirens(text)) sirens.add(siren)
       for (const email of findSiteEmails(page.body, hosts)) {
-        if (!emails.some((entry) => entry.email === email)) emails.push({ email, page: page.url })
+        if (!emails.some((entry) => entry.email === email)) emails.push({ email, page: keptAddress(page.url) })
       }
     }
   }
@@ -158,7 +160,7 @@ export async function readSite(
   const text = texts.join(' ')
   return {
     siteClass,
-    siteUrl: home.url,
+    siteUrl,
     sirensFound: [...sirens],
     email: pickEmail(emails),
     nameSeen: company ? nameAppearsIn(text, company.name, company.city) : null,

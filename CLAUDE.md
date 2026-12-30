@@ -384,6 +384,9 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   chaque redirection, n'accepte que http(s) sur 80 et 443, et plafonne duree et
   taille. Le `crawler.ts` du moteur passe aussi par elle depuis P4 (AUD-1) :
   concurrents d'une SERP, sites clients et prospects.
+- **Une lecture que la base refuse n'arrete jamais la nuit** (`saveReadings`) : le
+  lot se coupe en deux jusqu'a la lecture fautive, gardee comme lue et vide. Le
+  30/12/2026, une seule adresse trop longue bloquait tous les sites suivants.
 - **La liste d'opposition** (`lead_suppressions`, `lib/leads/suppressions.ts`) est
   lue avant toute collecte et juste avant tout envoi. Elle ne garde que
   l'empreinte d'une adresse ou un SIREN, et ne se purge jamais.

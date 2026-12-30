@@ -557,8 +557,8 @@ async function runQualification(): Promise<void> {
   const outcome = await qualifyProspects()
   if (outcome.status === 'off') return
   if (outcome.reading.status === 'done') {
-    const { read, classes, withSiren, withEmail } = outcome.reading
-    log('INFO', 'leadsQualify', 'Sites read', { read, ...classes, withSiren, withEmail })
+    const { read, refused, classes, withSiren, withEmail } = outcome.reading
+    log(refused > 0 ? 'WARN' : 'INFO', 'leadsQualify', 'Sites read', { read, refused, ...classes, withSiren, withEmail })
   } else {
     log('WARN', 'leadsQualify', 'Site reading stopped', { read: outcome.reading.read, reason: outcome.reading.message })
   }

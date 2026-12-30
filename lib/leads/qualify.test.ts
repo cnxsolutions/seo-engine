@@ -51,6 +51,7 @@ function stub(overrides: Partial<QualifyDeps> = {}): Stub {
     readSite: async () => nothing,
     saveReadings: async (readings) => {
       stubbed.saved.push([...readings])
+      return []
     },
     companiesToQualify: async (after) => {
       stubbed.afters.push(after)
@@ -135,6 +136,17 @@ describe('qualifyProspects — la lecture des sites', () => {
     })
     expect(await qualifyProspects(s)).toMatchObject({ reading: { status: 'done', read: 3 } })
     expect(s.saved.flat().find((entry) => entry.domain === 'plomberie-dulac.fr')).toMatchObject({ siteClass: 'aucun' })
+  })
+
+  it('une lecture refusee par la base se compte a part, et n arrete rien', async () => {
+    const s = stub({
+      unreadDomains: async () => domains,
+      readSite: async (domain) => readings[domain],
+      saveReadings: async () => ['plomberie-dulac.fr'],
+    })
+    expect(await qualifyProspects(s)).toMatchObject({
+      reading: { status: 'done', read: 3, refused: 1, withSiren: 1, withEmail: 1, classes: { correct: 0, faible: 1, inconnu: 1 } },
+    })
   })
 
   it('un enregistrement qui echoue arrete la lecture, pas la qualification', async () => {

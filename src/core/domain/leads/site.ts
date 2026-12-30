@@ -133,6 +133,20 @@ export function pickEmail(found: readonly FoundEmail[]): FoundEmail | null {
   return found.find((entry) => GENERIC_MAILBOX.test(entry.email.slice(0, entry.email.indexOf('@')))) ?? found[0] ?? null
 }
 
+/** The longest address the base keeps (`site_url` and `email_page`, migration 035). */
+export const MAX_ADDRESS_CHARS = 2048
+
+/**
+ * An address as the base can keep it. One too long carries a redirect's token:
+ * the same page without its parameters, or else the site it is on.
+ */
+export function keptAddress(url: string): string {
+  if (url.length <= MAX_ADDRESS_CHARS) return url
+  const { origin, pathname } = new URL(url)
+  const page = `${origin}${pathname}`
+  return page.length <= MAX_ADDRESS_CHARS ? page : `${origin}/`
+}
+
 // ─── Pages worth reading ─────────────────────────────────────────────────────
 
 const LEGAL_PAGE = /\b(?:mentions? legales?|informations? legales?|legal|cgv|cgu|conditions generales|impressum)\b/

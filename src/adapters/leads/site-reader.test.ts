@@ -109,6 +109,17 @@ describe('readSite', () => {
     expect(await readSite('dulac.fr', null, social.deps)).toMatchObject({ siteClass: 'aucun', siteUrl: 'https://www.facebook.com/plomberiedulac' })
   })
 
+  it('une adresse trop longue pour la base se garde sans ses parametres, puis reduite au site', async () => {
+    const token = 'x'.repeat(2_100)
+    const signIn = network({ 'https://dulac.fr/robots.txt': { status: 404 }, 'https://dulac.fr/': { url: `https://comptes.example/connexion?suite=${token}`, body: '<p>jean@dulac.fr</p>' } })
+    expect(await readSite('dulac.fr', null, signIn.deps)).toMatchObject({
+      siteUrl: 'https://comptes.example/connexion',
+      email: { email: 'jean@dulac.fr', page: 'https://comptes.example/connexion' },
+    })
+    const endless = network({ 'https://dulac.fr/robots.txt': { status: 404 }, 'https://dulac.fr/': { url: `https://www.facebook.com/${token}` } })
+    expect(await readSite('dulac.fr', null, endless.deps)).toMatchObject({ siteClass: 'aucun', siteUrl: 'https://www.facebook.com/' })
+  })
+
   it('une page parquee ne fait lire aucune autre page', async () => {
     const { deps, asked } = network({
       'https://dulac.fr/robots.txt': { status: 404 },
