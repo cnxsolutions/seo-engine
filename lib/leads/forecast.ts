@@ -9,6 +9,7 @@
 import { longDay, passLabel, rhythmLabel } from '@/lib/schedule/labels'
 import { AGENDA } from '@/src/core/domain/schedule/agenda'
 import { nthPass } from '@/src/core/domain/schedule/passes'
+import type { SiteClass } from '@/src/core/domain/leads/site'
 import { PLACED_PER_PASS } from '@/src/core/domain/leads/standing'
 import { SENDING_TEXT, STANDING_TEXT } from './labels'
 
@@ -22,7 +23,9 @@ export function standingNote(leadId: string, queue: readonly string[], limit: nu
 }
 
 /** Why an e-mail whose audit cannot be made again waits, and until when. */
-export function blockedNote(contactUntil: string, now: Date): string {
+export function blockedNote(siteClass: SiteClass | null, contactUntil: string, now: Date): string {
   const next = nthPass(AGENDA.night, 1, now)
-  return next.day > contactUntil ? SENDING_TEXT.blockedLast : SENDING_TEXT.blocked(passLabel(next, now), longDay(contactUntil))
+  if (next.day > contactUntil) return SENDING_TEXT.blockedLast
+  const why = siteClass === 'construction' ? SENDING_TEXT.blockedWaitingPage : SENDING_TEXT.blockedOther
+  return `${why} ${SENDING_TEXT.blockedRetry(passLabel(next, now), longDay(contactUntil))}`
 }
