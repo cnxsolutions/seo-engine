@@ -10,7 +10,8 @@
 // sending. The period and the grouping live in the URL.
 
 import Link from 'next/link'
-import { ArrowLeft, ChartLine, Eye, Handshake, Inbox, MailX, Radar, Reply, ScanSearch, Send, ThumbsDown, type LucideIcon } from 'lucide-react'
+import { ChartLine, Eye, Handshake, Inbox, MailX, Radar, Reply, ScanSearch, Send, ThumbsDown, type LucideIcon } from 'lucide-react'
+import { LinkPending } from '@/components/LinkPending'
 import { SegmentSwitch } from '@/components/leads/SegmentSwitch'
 import { EmptyState, formatMetric, formatMoment, Notice, PageHeader, StatTile } from '@/components/ui'
 import {
@@ -36,7 +37,6 @@ import {
   type ProspectStatus,
   type TrackingPeriod,
 } from '@/src/core/domain/leads/tracking'
-import '../leads.css'
 
 export const dynamic = 'force-dynamic'
 
@@ -126,9 +126,6 @@ export default async function LeadTrackingPage({ searchParams }: { searchParams:
   return (
     <div className="leads">
       <PageHeader icon={ChartLine} badge={TRACKING_TEXT.eyebrow} title={TRACKING_TEXT.title} subtitle={TRACKING_TEXT.subtitle} />
-      <Link href="/leads" className="btn-ghost btn-sm leads__back">
-        <ArrowLeft size={13} aria-hidden="true" /> {TRACKING_TEXT.backToLeads}
-      </Link>
 
       {screen === null ? (
         <Notice tone="critical" title={LEADS_TEXT.unreadableTitle} body={LEADS_TEXT.unreadableBody} />
@@ -143,6 +140,7 @@ export default async function LeadTrackingPage({ searchParams }: { searchParams:
                 aria-current={period === place.period ? 'page' : undefined}
               >
                 {TRACKING_TEXT.period(period)}
+                <LinkPending />
               </Link>
             ))}
           </nav>
@@ -179,6 +177,7 @@ export default async function LeadTrackingPage({ searchParams }: { searchParams:
                   aria-current={dimension === place.dimension ? 'page' : undefined}
                 >
                   {TRACKING_TEXT.dimensions[dimension]}
+                  <LinkPending />
                 </Link>
               ))}
             </nav>
@@ -259,9 +258,9 @@ export default async function LeadTrackingPage({ searchParams }: { searchParams:
             )}
             {screen.segments.lastPage > 1 && (
               <nav className="request-queue-pager" aria-label={TRACKING_TEXT.pager}>
-                {place.page > 1 ? <Link href={href({ ...place, page: place.page - 1 })} className="btn-ghost btn-sm">{TRACKING_TEXT.previous}</Link> : <span />}
+                {place.page > 1 ? <Link href={href({ ...place, page: place.page - 1 })} className="btn-ghost btn-sm">{TRACKING_TEXT.previous} <LinkPending /></Link> : <span />}
                 <span className="meta">{place.page} / {screen.segments.lastPage}</span>
-                {place.page < screen.segments.lastPage ? <Link href={href({ ...place, page: place.page + 1 })} className="btn-ghost btn-sm">{TRACKING_TEXT.next}</Link> : <span />}
+                {place.page < screen.segments.lastPage ? <Link href={href({ ...place, page: place.page + 1 })} className="btn-ghost btn-sm">{TRACKING_TEXT.next} <LinkPending /></Link> : <span />}
               </nav>
             )}
           </section>

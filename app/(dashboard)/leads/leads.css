@@ -18,6 +18,17 @@
   min-width: 0;
 }
 
+/* The views of a screen: as wide as their labels, and sliding on a phone rather than pushing the page. */
+.leads .request-queue-views {
+  justify-self: start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.leads .request-queue-views__item {
+  flex: none;
+}
+
 /* Under a figure, the reasons behind it: one line, wrapping on a phone. */
 .leads__excluded,
 .leads__error {
@@ -27,10 +38,6 @@
 }
 
 /* ── The e-mails to prospects (P5, docs/design.md § 9.7) ── */
-
-.leads__back {
-  justify-self: start;
-}
 
 .leads__links {
   display: flex;
@@ -54,6 +61,12 @@
 /* The address and the page it was found on: a long address wraps on a phone. */
 .lead-message__address {
   overflow-wrap: anywhere;
+}
+
+/* From an audit to its e-mail (P9h). */
+.lead-audit__queue {
+  color: var(--accent-text);
+  font-weight: 500;
 }
 
 /* Its place on Google Maps and its first competitor (P9a). */

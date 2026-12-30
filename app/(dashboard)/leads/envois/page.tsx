@@ -8,7 +8,8 @@
 // why not, the day's count under its cap, and the rates that would pause it.
 
 import Link from 'next/link'
-import { ArrowLeft, ChartLine, Clock, Inbox, Send } from 'lucide-react'
+import { Clock, Inbox, Send } from 'lucide-react'
+import { LinkPending } from '@/components/LinkPending'
 import { MessageQueue } from '@/components/leads/MessageQueue'
 import { SendingPanel } from '@/components/leads/SendingPanel'
 import { EmptyState, Notice, PageHeader } from '@/components/ui'
@@ -18,7 +19,6 @@ import { readSendingState, type SendingState } from '@/lib/leads/send'
 import { readPageNumber } from '@/lib/page-number'
 import { readScheduleState } from '@/lib/schedule/read'
 import { PROSPECTING_TASKS, scheduleLines, type ScheduleState } from '@/lib/schedule/tasks'
-import '../leads.css'
 
 export const dynamic = 'force-dynamic'
 
@@ -61,14 +61,6 @@ export default async function LeadMessagesPage({ searchParams }: { searchParams:
   return (
     <div className="leads">
       <PageHeader icon={Send} badge={SENDING_TEXT.eyebrow} title={SENDING_TEXT.title} subtitle={SENDING_TEXT.subtitle} />
-      <div className="leads__links">
-        <Link href="/leads" className="btn-ghost btn-sm">
-          <ArrowLeft size={13} aria-hidden="true" /> {SENDING_TEXT.backToLeads}
-        </Link>
-        <Link href="/leads/suivi" className="btn-ghost btn-sm">
-          <ChartLine size={13} aria-hidden="true" /> {SENDING_TEXT.openTracking}
-        </Link>
-      </div>
 
       {screen === null ? (
         <Notice tone="critical" title={LEADS_TEXT.unreadableTitle} body={LEADS_TEXT.unreadableBody} />
@@ -88,6 +80,7 @@ export default async function LeadMessagesPage({ searchParams }: { searchParams:
                 >
                   {SENDING_TEXT.views[item]}
                   <span className="request-queue-views__count">{screen.queue.counts[item]}</span>
+                  <LinkPending />
                 </Link>
               ))}
             </nav>
@@ -105,9 +98,9 @@ export default async function LeadMessagesPage({ searchParams }: { searchParams:
 
           {screen.queue.lastPage > 1 && (
             <nav className="request-queue-pager" aria-label={SENDING_TEXT.pager}>
-              {page > 1 ? <Link href={viewHref(view, page - 1)} className="btn-ghost btn-sm">{SENDING_TEXT.previous}</Link> : <span />}
+              {page > 1 ? <Link href={viewHref(view, page - 1)} className="btn-ghost btn-sm">{SENDING_TEXT.previous} <LinkPending /></Link> : <span />}
               <span className="meta">{page} / {screen.queue.lastPage}</span>
-              {page < screen.queue.lastPage ? <Link href={viewHref(view, page + 1)} className="btn-ghost btn-sm">{SENDING_TEXT.next}</Link> : <span />}
+              {page < screen.queue.lastPage ? <Link href={viewHref(view, page + 1)} className="btn-ghost btn-sm">{SENDING_TEXT.next} <LinkPending /></Link> : <span />}
             </nav>
           )}
         </>

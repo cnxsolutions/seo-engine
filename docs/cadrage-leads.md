@@ -316,6 +316,7 @@ Ordre : le risque d'abord (légal, réputation d'envoi), puis la valeur.
 | **P9c** | Le nouvel e-mail : la place du prospect face au premier concurrent, en chiffres ; sans écart prouvé, pas d'e-mail (§ P9, migration 053) | A5, A6, A8, MAIL-1, MAIL-7, R8, R9, R13 | P9b | 1 j |
 | **P9d** | Le nombre de clients qu'une des premières places peut amener, avec son calcul, dans l'audit et l'e-mail (§ P9, migration 054) | A6, A7 | P9c | 0,5 j |
 | **P9g** | Les heures de chaque étape, la date prévue de chaque prospect et la raison d'un e-mail qui attend (§ P9) | — | P9c | 0,5 j |
+| **P9h** | Un écran pour les audits, des onglets, un suivi qui s'ouvre (§ P9, migration 055) | A5, SUIV-1 | P9g | 0,5 j |
 | **P9f** | Les entreprises sans clientèle locale : la recherche Google au lieu de Google Maps | A2 à A7 | P9d | à estimer |
 
 Chaque lot a sa branche, sa PR (lot, identifiants couverts, écarts assumés, tests avant → après), sa CI verte et sa
@@ -507,6 +508,20 @@ d'heures (`src/core/domain/schedule/agenda.ts`, docs/design.md § 9.8).
   le site s'ouvre sur une page d'attente ou réservée, ou ne répond pas. Le 30/12, les neuf e-mails « à valider » étaient
   dans ce cas, et les neuf sites répondaient : « Bientôt en ligne » n'est pas « ne répond pas », la file dit la raison,
   donne le prochain essai, et ne les compte plus à valider.
+
+### P9h. Voir les audits, et des écrans qui répondent
+
+« Je ne vois pas les nouveaux types d'audit […] et même les boutons, suivi, etc., ne marchent pas » (CNX, 30/12/2026).
+
+- **Les audits étaient invisibles** : 183 du nouveau modèle en base, aucun écran pour les lire. Un audit ne se voyait que
+  derrière son e-mail, et sans écart prouvé il n'y a pas d'e-mail (A5). `/leads/audits` les liste tous, dit où en est
+  chacun et ouvre la page telle que le prospect la verra, sans compter une ouverture.
+- **Les boutons semblaient morts** : « Suivi » mettait 8 secondes à répondre, puis la base coupait la lecture, et rien ne
+  bougeait à l'écran. Deux causes, deux corrections. En base, `lead_activity_group` et `lead_region` coûtaient à elles
+  seules 80 % du temps, comptées pour 12 000 entreprises ; réécrites en PL/pgSQL (055), mêmes réponses, quatre fois moins
+  de temps. À l'écran, chaque lien cliqué tourne jusqu'à l'arrivée de la page (`LinkPending`).
+- **Les mêmes chiffres gardent l'envoi automatique** (`guardSegments`, à chaque passage d'envoi) : 055 le soulage aussi.
+- **Quatre onglets** au lieu de liens « Retour » : vue d'ensemble, audits, e-mails, suivi.
 
 ---
 
