@@ -25,10 +25,15 @@
 // does not exist, and nothing is guessed. src/core/domain/leads/comparison.ts
 // says what comes out of it. A version 1 report still opens.
 //
+// P10: a site being prepared (`launch`) has a report too. Nothing on it is marked
+// down; it says what was read, who is already there, and what to have ready.
+//
 // Pure: no network, no database.
 
 import type { Demand } from './demand'
+import { TOOL_IDS, toolFor, type AuditLaunch, type ToolId } from './launch'
 import { publicName } from './person-name'
+import type { SiteState } from './site'
 import type { Competitor, RankedPlace, SeenPlace, StandingOutcome } from './standing'
 
 /** Most costly first: the order the checks are listed in, within one verdict. */
@@ -51,6 +56,10 @@ export interface AuditCheck {
 
 /** What one read of the site showed. */
 export interface SiteObservation {
+  /** Open to the public, or being prepared (P10). */
+  state: SiteState
+  /** The words the page announces its site with; null unless `state` is `announced`. */
+  announcement: string | null
   /** The URL the home answered from, after the redirects. */
   siteUrl: string
   https: boolean
@@ -121,8 +130,10 @@ export interface AuditReport {
   readOn: string
   /** Null on a report built before P8: no e-mail is written from it. */
   seen: SeenHome | null
-  /** Worst first. */
+  /** Worst first; none on a site being prepared, which has nothing to correct yet. */
   checks: AuditCheck[]
+  /** Null: the site is open. */
+  launch: AuditLaunch | null
   /** Null: not looked for yet, or a business nobody looks for in a town. */
   place: AuditPlace | null
   rival: AuditRival | null
@@ -189,7 +200,13 @@ export interface AuditFindings {
 
 const NO_FINDINGS: AuditFindings = { place: null, demand: null, rivalPages: null, rivalTest: null, test: null }
 
-export function buildReport(site: SiteObservation, readOn: string, { place, demand, rivalPages, rivalTest, test }: AuditFindings = NO_FINDINGS): AuditReport {
+/** `activity`: the declared one (NAF), for what a site being prepared is offered. */
+export function buildReport(
+  site: SiteObservation,
+  readOn: string,
+  { place, demand, rivalPages, rivalTest, test }: AuditFindings = NO_FINDINGS,
+  activity: string | null = null,
+): AuditReport {
   const seen: SeenHome = {
     title: site.title.trim().slice(0, QUOTE_MAX),
     description: site.metaDescription.trim().slice(0, QUOTE_MAX),
@@ -199,7 +216,8 @@ export function buildReport(site: SiteObservation, readOn: string, { place, dema
     siteUrl: site.siteUrl,
     readOn,
     seen,
-    checks: auditChecks(site),
+    checks: site.state === 'open' ? auditChecks(site) : [],
+    launch: site.state === 'open' ? null : { announced: site.announcement, noindex: site.robotsNoindex, words: site.wordCount, tool: toolFor(activity) },
     place: place && {
       query: place.query,
       outcome: place.outcome,
@@ -245,15 +263,17 @@ export function readReport(value: unknown): AuditReport | null {
     read.push({ id: id as CheckId, verdict: verdict as Verdict, value: figure })
   }
   const base = { siteUrl, readOn, seen, checks: sortChecks(read) }
-  if (value.version === 1) return { version: 1, ...base, place: null, rival: null, demand: null, test: null }
+  if (value.version === 1) return { version: 1, ...base, launch: null, place: null, rival: null, demand: null, test: null }
 
   const place = readOptional(value.place, readPlace)
   const rival = readOptional(value.rival, readRival)
   // Not in a report built before P9d.
   const demand = readOptional(value.demand ?? null, readDemand)
   const test = readOptional(value.test, readTest)
-  if (place === undefined || rival === undefined || demand === undefined || test === undefined) return null
-  return { version: 2, ...base, place, rival, demand, test }
+  // Not in a report built before P10.
+  const launch = readOptional(value.launch ?? null, readLaunch)
+  if (place === undefined || rival === undefined || demand === undefined || test === undefined || launch === undefined) return null
+  return { version: 2, ...base, launch, place, rival, demand, test }
 }
 
 /** Null stays null; undefined: there is something, but not what it should be. */
@@ -268,6 +288,12 @@ const isRank = (value: unknown): value is number => Number.isInteger(value) && (
 function readTest({ speed, accessibility, quality, seo, mainContentMs }: Record<string, unknown>): PhoneTest | undefined {
   if (!isFigure(speed) || !isFigure(accessibility) || !isFigure(quality) || !isFigure(seo) || !isFigure(mainContentMs)) return undefined
   return { speed, accessibility, quality, seo, mainContentMs }
+}
+
+function readLaunch({ announced, noindex, words, tool }: Record<string, unknown>): AuditLaunch | undefined {
+  if ((announced !== null && typeof announced !== 'string') || typeof noindex !== 'boolean' || !isFigure(words) || words === null) return undefined
+  if (tool !== null && !TOOL_IDS.includes(tool as ToolId)) return undefined
+  return { announced, noindex, words, tool: tool as ToolId | null }
 }
 
 function readDemand({ low, high, readOn }: Record<string, unknown>): Demand | undefined {

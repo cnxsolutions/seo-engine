@@ -6,6 +6,7 @@ import { toAuditItem, type AuditRow } from './audit-list'
 const NOW = new Date('2026-12-30T21:00:00Z')
 const TOKEN = 'a'.repeat(43)
 const SITE: SiteObservation = {
+  state: 'open', announcement: null,
   siteUrl: 'https://plomberie-fictive.test/', https: true, responseMs: 300, title: 'Plombier à Troyes', titleSaysMore: true, metaDescription: 'Un plombier.',
   wordCount: 500, internalPages: 5, sitemapPages: 5, hasViewport: true, robotsNoindex: false, phoneTappable: true,
 }
@@ -31,6 +32,14 @@ describe('toAuditItem — où en est un audit, et ce qui manque pour un e-mail (
     expect(behind).toMatchObject({ state: 'behind', note: null, message: 'ready', speed: 70 })
     expect(behind?.gaps).toHaveLength(3)
     expect(behind?.auditUrl).toBe(`https://leads.example.test/a/${TOKEN}?apercu=1`)
+  })
+
+  it('un site en préparation se dit tel, avec ce que l’e-mail propose, même devant un concurrent (P10)', () => {
+    const report = buildReport({ ...SITE, state: 'announced', announcement: 'bientôt en ligne' }, '2026-12-30', BEHIND, '43.22A')
+    const launch = item({ report, gaps: 3 })
+    expect(launch?.state).toBe('launch')
+    expect(launch?.note).toContain('Son site annonce «\u00a0bientôt en ligne\u00a0»')
+    expect(launch?.gaps.map(({ title }) => title)).toEqual(['Être trouvé dès l’ouverture', 'Un logiciel pour vos devis et vos chantiers'])
   })
 
   it('comparé sans écart net : aucun e-mail, et la raison', () => {

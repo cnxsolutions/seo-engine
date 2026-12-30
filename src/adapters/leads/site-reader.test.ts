@@ -172,6 +172,8 @@ describe('auditSite — la lecture du mini-audit (AUD-1)', () => {
       return fetch(url, options)
     }
     expect(await auditSite('https://plomberie-dulac.fr/', deps)).toEqual({
+      state: 'open',
+      announcement: null,
       siteUrl: 'https://plomberie-dulac.fr/',
       https: true,
       responseMs: 640,
@@ -200,18 +202,18 @@ describe('auditSite — la lecture du mini-audit (AUD-1)', () => {
     expect(await auditSite('https://dulac.fr/', deps)).toMatchObject({ sitemapPages: null })
   })
 
-  it('un site qui n est pas encore ouvert ne s audite pas : on ne lui reproche pas d etre vide', async () => {
+  it('un site en preparation se reconnait, et dit ses propres mots (P10)', async () => {
     const preparing = [
-      `<title>Dulac</title><p>Le site arrive très bientôt. ${words(60)}</p>`,
-      `<title>La boutique</title><meta name="robots" content="noindex"><p>${words(180)}</p>`,
+      { body: `<title>Dulac</title><p>Le site arrive très bientôt. ${words(60)}</p>`, seen: { state: 'announced', announcement: 'arrive très bientôt', robotsNoindex: false } },
+      { body: `<title>La boutique</title><meta name="robots" content="noindex"><p>${words(180)}</p>`, seen: { state: 'hidden', announcement: null, robotsNoindex: true } },
     ]
-    for (const body of preparing) {
+    for (const { body, seen } of preparing) {
       const { deps } = network({ 'https://dulac.fr/robots.txt': ROBOTS_OPEN, 'https://dulac.fr/': { body } })
-      expect(await auditSite('https://dulac.fr/', deps)).toBeNull()
+      expect(await auditSite('https://dulac.fr/', deps)).toMatchObject(seen)
     }
     // Rempli, il a ete mis en ligne avec un noindex oublie : c'est le premier constat a lui faire.
     const { deps } = network({ 'https://dulac.fr/robots.txt': ROBOTS_OPEN, 'https://dulac.fr/': { body: `${HOME}<meta name="robots" content="noindex">` } })
-    expect(await auditSite('https://dulac.fr/', deps)).toMatchObject({ robotsNoindex: true })
+    expect(await auditSite('https://dulac.fr/', deps)).toMatchObject({ state: 'open', robotsNoindex: true })
   })
 
   it('un site qui ne repond pas, ou pas une page, ne s audite pas', async () => {

@@ -57,6 +57,12 @@
   line-height: var(--lh-normal);
 }
 
+.prospect__title + .prospect__text,
+.prospect-verdict + .prospect__text,
+.prospect-good + .prospect__text {
+  margin-top: var(--space-3);
+}
+
 .prospect__heading {
   margin: 0 0 var(--space-3);
   font-family: var(--font-display);

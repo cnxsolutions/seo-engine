@@ -8,16 +8,15 @@
 // Resuming asks first, and says why: after an automatic pause, the cause is
 // in Brevo, and resuming blind would only wait for the next complaint.
 
-import { useRouter } from 'next/navigation'
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { Pause, Play } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui'
+import { useScreenRefresh } from '@/components/use-screen-refresh'
 import { SENDING_TEXT } from '@/lib/leads/labels'
 
 export function SendingSwitch({ paused }: { paused: boolean }) {
-  const router = useRouter()
-  const [, startRefresh] = useTransition()
+  const { refresh } = useScreenRefresh()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -35,7 +34,7 @@ export function SendingSwitch({ paused }: { paused: boolean }) {
         setError(SENDING_TEXT.switchFailed)
         return false
       }
-      startRefresh(() => router.refresh())
+      refresh()
       return true
     } catch {
       setError(SENDING_TEXT.switchFailed)

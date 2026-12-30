@@ -11,7 +11,7 @@ avant le premier envoi (P5)**. Ils ne remplacent pas l'avis d'un juriste.
 |---|---|
 | Responsable | CNX Solutions |
 | Traitement | Prospection commerciale d'entreprises nouvellement créées et de cabinets comptables en activité (P9e) |
-| Finalité | Proposer à une entreprise un site et son référencement, avec un audit de son propre site : dans le mois qui suit sa création, ou dans les 180 jours qui suivent sa collecte pour un cabinet comptable en activité |
+| Finalité | Proposer à une entreprise un site, son référencement et un logiciel adapté à son métier (P10), avec un audit de son propre site : dans le mois qui suit sa création, ou dans les 180 jours qui suivent sa collecte pour un cabinet comptable en activité |
 | Base légale | Intérêt légitime (art. 6.1.f), analysé au § 2 ; prospection entre professionnels par e-mail, sur une offre en rapport avec l'activité (art. L.34-5 du CPCE) |
 | Personnes concernées | Entreprises nouvellement créées, toute la France ; cabinets comptables en activité des départements choisis par CNX. **Exclues en V1** : micro-entrepreneurs et entrepreneurs individuels, sociétés civiles, holdings, administrations, fiches Sirene en diffusion partielle |
 | Données | Dénomination, SIREN, activité (NAF), forme juridique, adresse du siège, date de création ; nom de domaine et constats techniques sur le site, numéros d'entreprise (SIREN) que le site affiche, pour le rapprocher de la bonne entreprise ; adresse e-mail **publiée par l'entreprise sur son site**, avec la page où elle a été lue ; métier et ville lus sur ce site, place, note et nombre d'avis de sa fiche sur Google Maps, et des trois premiers résultats de la même recherche : enseigne, note, nombre d'avis, site (P9a, P9b) ; notes de vitesse et de qualité de son site et de celui du premier concurrent, données par Google PageSpeed (P9b) ; e-mails préparés et envoyés, réponses, rebonds et plaintes signalés par Brevo, suites notées par CNX (réponse, devenue cliente, refus), date de première ouverture de la page d'audit, opposition. **Aucune donnée de dirigeant** |
@@ -26,7 +26,7 @@ avant le premier envoi (P5)**. Ils ne remplacent pas l'avis d'un juriste.
 ## 2. Analyse d'intérêt légitime
 
 **1. L'intérêt est-il légitime ?** Oui. La prospection commerciale est citée comme intérêt légitime possible
-(considérant 47 du RGPD). L'offre (site, référencement) concerne directement l'activité de l'entreprise démarchée,
+(considérant 47 du RGPD). L'offre (site, référencement, logiciel de gestion du métier) concerne directement l'activité de l'entreprise démarchée,
 ce qu'exige le régime de la prospection entre professionnels.
 
 **2. Le traitement est-il nécessaire, et limité au nécessaire ?**
@@ -73,7 +73,7 @@ Depuis P8 (décision de CNX du 23/12/2026), l'e-mail ne dit plus où l'entrepris
 en deux niveaux, dès le premier message : l'essentiel dans l'e-mail, le reste (dont la **source** des données, art.
 14.2.f) sur la page qu'il lie. Le gabarit refuse de se rendre sans ces trois éléments :
 
-> CNX Solutions écrit à {dénomination} pour lui proposer ses services de création de site et de référencement.
+> CNX Solutions écrit à {dénomination} pour lui proposer ses services de création de site, de référencement et de logiciels sur mesure.
 > {Vos données et vos droits : lien vers la politique de confidentialité} · {Ne plus recevoir nos messages : lien}
 
 **La source ne peut pas disparaître de la politique de confidentialité** : c'est elle qui rend l'e-mail court possible.

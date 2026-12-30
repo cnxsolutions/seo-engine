@@ -54,6 +54,7 @@ const SIRENS = Object.values(CASES).map((entry) => entry.siren)
 const emailOf = (siren: string) => `contact-${STAMP}@site-${siren}.example-p5.fr`
 
 const OBSERVATION: SiteObservation = {
+  state: 'open', announcement: null,
   siteUrl: 'https://site.example-p5.fr/',
   https: false,
   responseMs: 800,

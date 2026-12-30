@@ -18,17 +18,18 @@ import { parisDay } from '@/src/core/domain/leads/collection-days'
 import { reasonText } from './audit-rival-text'
 import { standingNote } from './forecast'
 import { AUDITS_TEXT } from './labels'
+import { launchOffers } from './launch-text'
 import { auditPreviewUrl, isLeadToken, leadsOrigin } from './links'
 import { embedded, type MessageStatus } from './messages'
 import { leadsToPlace, readStanding, STANDING_COLUMNS, STANDING_QUEUE_LIMIT, type LeadStanding } from './standing-store'
 
-/** `new`: made since the comparison (P9b), the only ones an e-mail comes from; `behind`: a competitor is proven ahead; `old`: the others. */
-export type AuditView = 'new' | 'behind' | 'old'
-export const AUDIT_VIEWS: readonly AuditView[] = ['new', 'behind', 'old']
+/** `new`: made since the comparison (P9b), the only ones an e-mail comes from; `behind`: a competitor is proven ahead; `launch`: the site is about to open (P10); `old`: the others. */
+export type AuditView = 'new' | 'behind' | 'launch' | 'old'
+export const AUDIT_VIEWS: readonly AuditView[] = ['new', 'behind', 'launch', 'old']
 export const AUDIT_PAGE_SIZE = 20
 
 /** What an audit is worth today. Text only: the screen gives it its colour. */
-export type AuditState = 'behind' | 'even' | 'tonight' | 'awaiting' | 'no_search' | 'closed' | 'old'
+export type AuditState = 'launch' | 'behind' | 'even' | 'tonight' | 'awaiting' | 'no_search' | 'closed' | 'old'
 
 export interface AuditItem {
   leadId: string
@@ -41,7 +42,7 @@ export interface AuditItem {
   state: AuditState
   /** Why no e-mail comes out of it, or what comes next; null when the gaps say it. */
   note: string | null
-  /** What the first competitor has more. */
+  /** What the first competitor has more; for a site about to open, what the e-mail offers. */
   gaps: { title: string; detail: string }[]
   /** Google's score of the home on a phone, out of 100. */
   speed: number | null
@@ -80,6 +81,7 @@ const PLACED: ReadonlyArray<LeadStanding['outcome']> = ['ranked', 'unranked', 'a
 
 export function auditState(report: AuditReport, gaps: number, standing: LeadStanding | null, contactUntil: string, today: string): AuditState {
   if (report.version === 1) return 'old'
+  if (report.launch) return 'launch'
   if (report.place) return gaps > 0 ? 'behind' : 'even'
   if (standing && NO_SEARCH.includes(standing.outcome)) return 'no_search'
   if (contactUntil < today) return 'closed'
@@ -102,8 +104,8 @@ export function toAuditItem(row: AuditRow, origin: string | null, placeQueue: re
     auditedAt: row.audited_at,
     viewedAt: row.viewed_at,
     state,
-    note: noteOf(state, row.lead_id, placeQueue, now),
-    gaps: state === 'behind' ? emailGaps(report).map((gap) => reasonText(gap, report)) : [],
+    note: report.launch ? AUDITS_TEXT.launch(report.launch.announced) : noteOf(state, row.lead_id, placeQueue, now),
+    gaps: report.launch ? launchOffers(report.launch) : state === 'behind' ? emailGaps(report).map((gap) => reasonText(gap, report)) : [],
     speed: report.test?.speed ?? null,
     standing,
     message: lead.lead_messages.find(({ step }) => step === 1)?.status ?? null,
@@ -113,6 +115,7 @@ export function toAuditItem(row: AuditRow, origin: string | null, placeQueue: re
 
 function noteOf(state: AuditState, leadId: string, placeQueue: readonly string[], now: Date): string | null {
   switch (state) {
+    case 'launch':
     case 'behind':
       return null
     case 'awaiting':
@@ -127,7 +130,9 @@ function noteOf(state: AuditState, leadId: string, placeQueue: readonly string[]
 /** The audits of prospects who did not unsubscribe: theirs no longer opens. */
 function auditsOf(view: AuditView, columns: string, options: { count: 'exact'; head?: boolean }) {
   const query = createServiceClient().from('lead_audits').select(columns, options).is('leads.opposed_at', null)
-  if (view === 'behind') return query.gt('gaps', 0)
+  if (view === 'launch') return query.not('report->>launch', 'is', null)
+  // A site about to open counts one reason to write (P10), and it is not a competitor.
+  if (view === 'behind') return query.gt('gaps', 0).is('report->>launch', null)
   return view === 'old' ? query.is('gaps', null) : query.not('gaps', 'is', null)
 }
 

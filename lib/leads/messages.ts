@@ -26,6 +26,7 @@ import type { Signature } from '@/src/core/domain/leads/signature'
 import type { SiteClass } from '@/src/core/domain/leads/site'
 import { reasonText } from './audit-rival-text'
 import { renderProspectEmail, renderReminderEmail } from './email'
+import { launchOffers } from './launch-text'
 import { auditPreviewUrl, leadsOrigin, prospectLinks } from './links'
 import { blockedNote, standingNote } from './forecast'
 import { leadsToPlace, readStanding, STANDING_COLUMNS, STANDING_QUEUE_LIMIT, type LeadStanding } from './standing-store'
@@ -99,6 +100,8 @@ export interface QueueMessage {
   emailPage: string | null
   score: number
   contactUntil: string
+  /** Its site is about to open: `gaps` is then what the e-mail offers (P10). */
+  launch: boolean
   /** What the first competitor has more, the only gaps an e-mail may name (A5); null without an audit. */
   gaps: { title: string; detail: string }[] | null
   /** The audit as the prospect will see it, without counting as an opening; null without one. */
@@ -137,8 +140,8 @@ export function renderMessage(row: MessageRow, corrections: Corrections, origin:
   const report = readReport(row.report)
   if (!row.email) throw new Error('le prospect n’a plus d’adresse')
   if (!row.audit_token || !row.unsubscribe_token || !report || !row.domain) throw new Error('l’audit du site manque')
-  // Built before P9b, without any competitor: the night builds it again, unless the site is not open yet.
-  if (report.version === 1) throw new Error('l’audit de ce site doit être refait, et son site n’est pas encore lancé')
+  // Built before P9b, without any competitor: the night builds it again, unless the site cannot be read.
+  if (report.version === 1) throw new Error('l’audit de ce site doit être refait')
   const input = {
     to: row.email,
     companyName: corrections.companyLabel ?? row.name,
@@ -151,9 +154,11 @@ export function renderMessage(row: MessageRow, corrections: Corrections, origin:
   return row.step === 2 ? renderReminderEmail(input) : renderProspectEmail(input)
 }
 
-function gapsOf(row: MessageRow): QueueMessage['gaps'] {
+/** What the e-mail stands on: what CNX can prepare for a site about to open, else the proven gaps. */
+function groundsOf(row: MessageRow): Pick<QueueMessage, 'launch' | 'gaps'> {
   const report = readReport(row.report)
-  return report && emailGaps(report).map((gap) => reasonText(gap, report))
+  if (report?.launch) return { launch: true, gaps: launchOffers(report.launch) }
+  return { launch: false, gaps: report && emailGaps(report).map((gap) => reasonText(gap, report)) }
 }
 
 function auditUrlOf(row: MessageRow, origin: string | null): string | null {
@@ -161,7 +166,7 @@ function auditUrlOf(row: MessageRow, origin: string | null): string | null {
   return auditPreviewUrl(prospectLinks(origin, { token: row.audit_token, unsubscribeToken: row.unsubscribe_token }).audit)
 }
 
-/** Its audit dates from before the comparison (P9b), and every night fails to make it again: the site is still a waiting page, or does not answer. */
+/** Its audit dates from before the comparison (P9b): the next night makes it again, unless the site cannot be read. */
 const isBlocked = (row: MessageRow): boolean => row.status === 'ready' && readReport(row.report)?.version === 1
 
 /** A first e-mail whose place on Maps is still to be read. */
@@ -198,7 +203,7 @@ function toQueueMessage(row: MessageRow, origin: string | null, signature: Signa
     emailPage: row.email_page,
     score: row.score,
     contactUntil: row.contact_until,
-    gaps: gapsOf(row),
+    ...groundsOf(row),
     auditUrl: auditUrlOf(row, origin),
     preview,
     previewError,

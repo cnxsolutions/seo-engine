@@ -8,6 +8,7 @@ import type { LeadStanding } from './standing-store'
 const NOW = new Date('2026-12-20T00:30:00Z')
 
 const OBSERVATION: SiteObservation = {
+  state: 'open', announcement: null,
   siteUrl: 'https://plomberie-du-lac.fr/',
   https: true,
   responseMs: 500,
@@ -26,6 +27,7 @@ const lead = (n: number, siteUrl = `https://site-${n}.fr/`): LeadToAudit => ({
   leadId: `lead-${n}`,
   domain: `site-${n}.fr`,
   siteUrl,
+  activity: null,
 })
 
 const ALPHA = { name: 'Alpha', rating: 5, reviews: 130, website: 'https://alpha.test/?utm_source=gmb&ville=3#avis', rank: 1 }
@@ -102,6 +104,35 @@ describe('buildAudits — les audits de la nuit (AUD-1)', () => {
       },
     })
     expect(await buildAudits(deps)).toEqual({ status: 'failed', audited: 0, message: 'audits non enregistrés : connexion perdue' })
+  })
+})
+
+describe('buildAudits — un site en preparation (P10)', () => {
+  const WAITING: SiteObservation = { ...OBSERVATION, state: 'announced', announcement: 'bientôt en ligne', wordCount: 12 }
+  const night = async (sites: Record<string, SiteObservation>) => {
+    const tested: string[] = []
+    const { deps, saved } = stub({
+      leadsToAudit: async () => [{ ...lead(1), activity: '43.22A' }],
+      standingsOf: async () => new Map([['lead-1', ABSENT]]),
+      pageSpeedKey: async () => 'cle',
+      testOnPhone: async (url) => {
+        tested.push(url)
+        return phone(80)
+      },
+      auditSite: async (siteUrl) => ({ ...(siteUrl.startsWith('https://alpha.test') ? (sites.rival ?? OBSERVATION) : WAITING), siteUrl }),
+    })
+    await buildAudits(deps)
+    return { report: saved[0][0].report, tested }
+  }
+
+  it('garde ses mots, l outil de son metier et son concurrent, sans tester une page d attente', async () => {
+    const { report, tested } = await night({})
+    expect(report).toMatchObject({ checks: [], test: null, launch: { announced: 'bientôt en ligne', tool: 'jobs' }, rival: { name: 'Alpha', pages: 7 } })
+    expect(tested).toEqual([])
+  })
+
+  it('les pages d un concurrent qui se prepare aussi ne se comptent pas', async () => {
+    expect((await night({ rival: WAITING })).report.rival).toMatchObject({ pages: null })
   })
 })
 

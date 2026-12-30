@@ -283,19 +283,40 @@ const PARKED = [
   'parkingcrew',
 ]
 
-/** Precise enough to count in a title, whatever the page holds besides. */
+/**
+ * What a page says when it announces a site itself, as it is matched and as a
+ * reader would write it: the audit quotes these words, and only them (P10).
+ * Precise enough to count in a title, whatever the page holds besides.
+ */
+const ANNOUNCED_TITLE: Readonly<Record<string, string>> = {
+  'site en construction': 'site en construction',
+  'site web en construction': 'site web en construction',
+  'site internet en construction': 'site internet en construction',
+  'page en construction': 'page en construction',
+  'ce site est en construction': 'ce site est en construction',
+  'site en cours de construction': 'site en cours de construction',
+  'bientot disponible': 'bientôt disponible',
+  'prochainement disponible': 'prochainement disponible',
+  'bientot en ligne': 'bientôt en ligne',
+  'coming soon': 'coming soon',
+  'under construction': 'under construction',
+}
+
+/** The same in its text, where a real site would say more: only on a short page. */
+const ANNOUNCED_TEXT: Readonly<Record<string, string>> = {
+  ...ANNOUNCED_TITLE,
+  'en construction': 'en construction',
+  'en cours de construction': 'en cours de construction',
+  'site en preparation': 'site en préparation',
+  'arrive bientot': 'arrive bientôt',
+  'arrive tres bientot': 'arrive très bientôt',
+  'lancement bientot': 'lancement bientôt',
+  'ouverture prochaine': 'ouverture prochaine',
+}
+
+/** Not open either, but nobody announces anything: a server's welcome page, a site down. */
 const UNDER_CONSTRUCTION_TITLE = [
-  'site en construction',
-  'site web en construction',
-  'site internet en construction',
-  'page en construction',
-  'ce site est en construction',
-  'site en cours de construction',
-  'bientot disponible',
-  'prochainement disponible',
-  'bientot en ligne',
-  'coming soon',
-  'under construction',
+  ...Object.keys(ANNOUNCED_TITLE),
   'site en maintenance',
   'this site is brand new',
   'welcome to nginx',
@@ -306,13 +327,7 @@ const UNDER_CONSTRUCTION_TITLE = [
 /** Looser: only on a short page, where a real site would say more. */
 const UNDER_CONSTRUCTION_TEXT = [
   ...UNDER_CONSTRUCTION_TITLE,
-  'en construction',
-  'en cours de construction',
-  'site en preparation',
-  'arrive bientot',
-  'arrive tres bientot',
-  'lancement bientot',
-  'ouverture prochaine',
+  ...Object.keys(ANNOUNCED_TEXT),
   'en maintenance',
   'maintenance mode',
   'it works',
@@ -365,13 +380,25 @@ export function classifySite(facts: HomeFacts): SiteClass | null {
 
 // ─── What the audit looks at (P8) ────────────────────────────────────────────
 
+/** What the page says of the site to come, in the words of ANNOUNCED_TEXT; null when it announces nothing. */
+export function announcement(facts: HomeFacts): string | null {
+  const said = (words: string, among: Readonly<Record<string, string>>) => Object.entries(among).find(([signature]) => hasAny(words, [signature]))?.[1] ?? null
+  return said(facts.titleWords, ANNOUNCED_TITLE) ?? (facts.wordCount < SIGNATURE_PAGE_WORDS ? said(facts.words, ANNOUNCED_TEXT) : null)
+}
+
+/** `announced`: the page says a site is coming; `hidden`: it asks search engines to stay out, and says little. */
+export type SiteState = 'open' | 'announced' | 'hidden'
+
 /**
- * A site open to the public, the only kind an audit has anything to say to. One
- * that hides from search engines and says little is being prepared behind its
- * noindex: blaming it for that would be absurd.
+ * What an audit can speak of. A site open to the public, or one being prepared,
+ * which is not blamed for its waiting page (P10). Null: a server's welcome page, an
+ * empty one, a site down — nothing says what is coming.
  */
-export function isOpenSite(facts: HomeFacts, robotsNoindex: boolean): boolean {
-  return hasSite(classifySite(facts)) && !(robotsNoindex && facts.wordCount < WEAK_SITE_WORDS)
+export function siteState(facts: HomeFacts, robotsNoindex: boolean): SiteState | null {
+  const siteClass = classifySite(facts)
+  if (siteClass === 'construction') return announcement(facts) === null ? null : 'announced'
+  if (!hasSite(siteClass)) return null
+  return robotsNoindex && facts.wordCount < WEAK_SITE_WORDS ? 'hidden' : 'open'
 }
 
 /** Words of a title that say nothing about the business. */

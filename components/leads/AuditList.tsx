@@ -37,7 +37,7 @@ function AuditSubject({ item }: { item: AuditItem }) {
       </a>
       <span className="meta">
         {TEXT.madeOn(formatDay(item.auditedAt))}
-        {item.state !== 'old' && ` · ${item.speed === null ? TEXT.noSpeed : TEXT.speed(item.speed)}`}
+        {item.state !== 'old' && item.state !== 'launch' && ` · ${item.speed === null ? TEXT.noSpeed : TEXT.speed(item.speed)}`}
       </span>
       {item.viewedAt && <span className="meta">{TEXT.viewed(formatMoment(item.viewedAt))}</span>}
     </div>
@@ -54,7 +54,7 @@ function AuditVerdict({ item }: { item: AuditItem }) {
       {item.note && <p className="request-queue__why">{item.note}</p>}
       {item.gaps.length > 0 && (
         <details className="lead-message__fold">
-          <summary>{TEXT.gapsTitle(item.gaps.length)}</summary>
+          <summary>{item.state === 'launch' ? TEXT.offersTitle : TEXT.gapsTitle(item.gaps.length)}</summary>
           <ul className="lead-message__findings">
             {item.gaps.map(({ title, detail }) => (
               <li key={title}><strong>{title}</strong> <span className="meta">{detail}</span></li>

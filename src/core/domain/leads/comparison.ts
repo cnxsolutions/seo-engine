@@ -99,6 +99,12 @@ export function emailGaps(report: AuditReport): ComparedRow[] {
 }
 
 /**
+ * How many things an e-mail can be written on, kept with the audit: the night
+ * prepares nothing on zero (A5). A site about to open is one by itself (P10).
+ */
+export const reasonsToWrite = (report: AuditReport): number => (report.launch ? 1 : 0) + emailGaps(report).length
+
+/**
  * The customers one of the first three places can bring (A7). Null without a
  * figure from Google, and for whoever already has one of them.
  */

@@ -60,6 +60,7 @@ const P = {
 const FARMS = Array.from({ length: 20 }, (_, i) => `9190001${String(i).padStart(2, '0')}`)
 
 const OBSERVATION: SiteObservation = {
+  state: 'open', announcement: null,
   siteUrl: 'https://site.example-p6.fr/',
   https: false,
   responseMs: 800,

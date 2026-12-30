@@ -317,6 +317,7 @@ Ordre : le risque d'abord (légal, réputation d'envoi), puis la valeur.
 | **P9d** | Le nombre de clients qu'une des premières places peut amener, avec son calcul, dans l'audit et l'e-mail (§ P9, migration 054) | A6, A7 | P9c | 0,5 j |
 | **P9g** | Les heures de chaque étape, la date prévue de chaque prospect et la raison d'un e-mail qui attend (§ P9) | — | P9c | 0,5 j |
 | **P9h** | Un écran pour les audits, des onglets, un suivi qui s'ouvre (§ P9, migration 055) | A5, SUIV-1 | P9g | 0,5 j |
+| **P10** | Les sites en préparation : se faire trouver dès l'ouverture, et l'outil du métier (§ P10) | A5, A6, A8, R8 | P9h | 1 j |
 | **P9f** | Les entreprises sans clientèle locale : la recherche Google au lieu de Google Maps | A2 à A7 | P9d | à estimer |
 
 Chaque lot a sa branche, sa PR (lot, identifiants couverts, écarts assumés, tests avant → après), sa CI verte et sa
@@ -522,6 +523,42 @@ d'heures (`src/core/domain/schedule/agenda.ts`, docs/design.md § 9.8).
   de temps. À l'écran, chaque lien cliqué tourne jusqu'à l'arrivée de la page (`LinkPending`).
 - **Les mêmes chiffres gardent l'envoi automatique** (`guardSegments`, à chaque passage d'envoi) : 055 le soulage aussi.
 - **Quatre onglets** au lieu de liens « Retour » : vue d'ensemble, audits, e-mails, suivi.
+
+---
+
+## P10. Les sites en préparation
+
+**Demandé par CNX le 30/12/2026** : une entreprise dont le site est en construction n'a rien à corriger, mais elle a
+besoin de remonter dans les recherches, et d'un outil pour travailler. Lui proposer les deux, avec des chiffres.
+
+**Jusque-là**, un site qui s'ouvre sur « Bientôt en ligne » n'avait pas d'audit, donc pas d'e-mail : il attendait
+d'être lancé, puis sortait de la fenêtre de contact.
+
+**Relevé en production le 30/12** : 75 entreprises ont un site en construction, 10 publient une adresse, 9 sont encore
+dans leur fenêtre. Les 65 autres ne peuvent pas recevoir d'e-mail : leur page d'attente n'en donne aucune. Relus avec la
+règle ci-dessous, les 9 sont reconnus : 7 s'annoncent (« bientôt en ligne », « lancement bientôt »…), 2 demandent à
+Google de ne pas les afficher.
+
+| Sujet | Règle |
+|---|---|
+| Reconnaître | La page s'annonce dans une formule connue, qui se cite (`announcement`) ; ou elle est fermée à Google et compte moins de 300 mots. La page d'accueil d'un serveur, une page vide ou en maintenance n'annoncent rien : toujours pas d'audit |
+| Ne rien reprocher | Ni constat, ni test de vitesse : une page d'attente est normale |
+| Chiffrer | Son premier concurrent sur Google Maps (avis, note, pages) et le nombre de clients (A7), quand sa recherche a été faite. Sinon une étude publiée, nommée et liée : 73 % des pages des dix premiers résultats ont plus de 3 ans (Ahrefs, 2025, 1,3 million de recherches aux États-Unis) |
+| Proposer | Être trouvé dès l'ouverture : fiche Google, une page par service, premiers avis. Puis l'outil de son métier, d'après son code NAF (`toolFor`) : chantiers, véhicules, stock, commandes, trajets, inscriptions, rendez-vous, ou un CRM. Un code « autres… » ne dit rien du métier : CRM. Un éditeur de logiciels n'en reçoit pas en offre |
+| L'IA | Elle prépare (un devis, une réponse, une relance), la personne valide. Aucune promesse de plus |
+| Compter | Un site en préparation est à lui seul une raison d'écrire (`reasonsToWrite`, gardée dans `lead_audits.gaps`) |
+| Suivre | Sans test de vitesse, l'audit se refait tous les trois jours (052) : un site qui ouvre repasse seul à l'audit habituel |
+
+L'e-mail et la page de l'audit ont leurs propres textes (`lib/leads/launch-text.ts`), avec les mêmes obligations que
+les autres : signature, mentions (R8), aucune image (R9), échappement (R13), relance unique (MAIL-7). La finalité écrite
+dans l'e-mail, la politique de confidentialité et le registre dit désormais aussi « logiciels sur mesure ».
+
+Aucune migration : la nuit prépare déjà sur un nombre d'écarts positif, et `lead_audits_due` rend déjà l'activité.
+
+**Trouvé à la recette, corrigé dans le même lot** : un e-mail validé disparaissait aussi de « Validés », et une ligne
+marquée « A répondu » de « Envoyés », jusqu'au rechargement de la page. La file cachait la ligne cliquée par son seul
+identifiant ; elle la cache maintenant dans l'état où elle a été cliquée (`components/leads/clicked-rows.ts`). Les trois
+composants à boutons de la prospection relisent l'écran par `useScreenRefresh`, comme le reste de la console.
 
 ---
 

@@ -25,8 +25,8 @@ export default function ProspectPrivacyPage() {
           <p className="eyebrow">Vos données</p>
           <h1 id="policy-title" className="prospect__title">Vos données et vos droits</h1>
           <p className="prospect__text">
-            CNX Solutions écrit à des entreprises pour leur proposer la création de leur site et son référencement. Voici
-            ce que nous faisons de leurs données, et comment vous y opposer.
+            CNX Solutions écrit à des entreprises pour leur proposer la création de leur site, son référencement et des
+            logiciels sur mesure. Voici ce que nous faisons de leurs données, et comment vous y opposer.
           </p>
 
           <h2>Qui</h2>
@@ -34,7 +34,7 @@ export default function ProspectPrivacyPage() {
 
           <h2>Pourquoi, et sur quelle base</h2>
           <p>
-            Proposer à une entreprise la création de son site et son référencement. Ce traitement repose sur notre intérêt légitime à prospecter des professionnels, pour une offre en rapport
+            Proposer à une entreprise la création de son site, son référencement et des logiciels sur mesure. Ce traitement repose sur notre intérêt légitime à prospecter des professionnels, pour une offre en rapport
             avec leur activité.
           </p>
 

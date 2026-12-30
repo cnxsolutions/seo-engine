@@ -17,15 +17,16 @@
 // built again the next night (`lead_audits_due`, migration 052). Since P9d, how
 // often the search is made too, under the same rule (migration 054).
 //
-// A site that cannot be audited tonight (closed, down, not open yet) gets none, and comes
-// back tomorrow while its window lasts. Same switch as the collection (§ 4.6);
-// nothing here sends anything, and the outcome is figures (R14).
+// A site being prepared has its audit too, with nothing marked down (P10). One
+// that cannot be audited tonight (closed, down, a page nobody wrote) gets none,
+// and comes back tomorrow while its window lasts. Same switch as the collection
+// (§ 4.6); nothing here sends anything, and the outcome is figures (R14).
 
 import { testOnPhone, type PhoneTestResult } from '@/src/adapters/leads/pagespeed'
 import { auditSite } from '@/src/adapters/leads/site-reader'
 import { buildReport, pagesOf, type AuditReport, type ReadPlace, type SiteObservation } from '@/src/core/domain/leads/audit'
 import { parisDay } from '@/src/core/domain/leads/collection-days'
-import { emailGaps } from '@/src/core/domain/leads/comparison'
+import { reasonsToWrite } from '@/src/core/domain/leads/comparison'
 import type { Demand } from '@/src/core/domain/leads/demand'
 import { createServiceClient } from '@/lib/supabase'
 import { pageSpeedKey, prospectionSettings, type ProspectionSettings } from '@/lib/settings/values'
@@ -45,6 +46,8 @@ export interface LeadToAudit {
   leadId: string
   domain: string
   siteUrl: string
+  /** Declared (NAF): what a site being prepared is offered (P10). */
+  activity: string | null
 }
 
 export interface NewAudit {
@@ -82,6 +85,7 @@ interface DueRow {
   lead_id: string
   domain: string
   site_url: string
+  activity: string | null
 }
 
 /** The prospects to audit today, best score first (`lead_audits_due`, migration 037). */
@@ -92,6 +96,7 @@ export async function leadsToAudit(today: string, limit: number): Promise<LeadTo
     leadId: row.lead_id,
     domain: row.domain,
     siteUrl: row.site_url,
+    activity: row.activity,
   }))
 }
 
@@ -109,7 +114,7 @@ export async function saveAudits(audits: readonly NewAudit[]): Promise<void> {
       token: audit.token,
       unsubscribe_token: audit.unsubscribeToken,
       report: audit.report,
-      gaps: emailGaps(audit.report).length,
+      gaps: reasonsToWrite(audit.report),
     })),
   })
   if (error) throw new Error(`audits non enregistrés : ${error.message}`)
@@ -193,15 +198,18 @@ async function reportOn(
   const place = placeOf(standing)
   const rivalUrl = place?.competitor ? bareUrl(place.competitor.website) : null
   const test = async (siteUrl: string): Promise<PhoneTestResult | null> => (apiKey ? deps.testOnPhone(siteUrl, apiKey) : null)
-  const [own, rivalSite, rival] = await Promise.all([test(site.siteUrl), rivalUrl ? read(rivalUrl) : null, rivalUrl ? test(rivalUrl) : null])
+  // A waiting page has no speed worth a test, nor anything to set beside the first one's.
+  const open = site.state === 'open'
+  const [own, rivalSite, rival] = await Promise.all([open ? test(site.siteUrl) : null, rivalUrl ? read(rivalUrl) : null, open && rivalUrl ? test(rivalUrl) : null])
+  const findings = {
+    place,
+    demand,
+    rivalPages: rivalSite?.state === 'open' ? pagesOf(rivalSite) : null,
+    rivalTest: rival?.ok ? rival.test : null,
+    test: own?.ok ? own.test : null,
+  }
   return {
-    report: buildReport(site, today, {
-      place,
-      demand,
-      rivalPages: rivalSite && pagesOf(rivalSite),
-      rivalTest: rival?.ok ? rival.test : null,
-      test: own?.ok ? own.test : null,
-    }),
+    report: buildReport(site, today, findings, lead.activity),
     testProblem: own && !own.ok ? own.reason : null,
   }
 }

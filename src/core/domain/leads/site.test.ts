@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  announcement,
   classifySite,
   findPhones,
   findSirens,
@@ -8,12 +9,12 @@ import {
   homeFacts,
   infoPageLinks,
   isAtSite,
-  isOpenSite,
   isSocialPage,
   phoneTappable,
   pickEmail,
   SITE_CLASSES,
   siteHost,
+  siteState,
   titleSaysMore,
   visibleText,
   type HomePage,
@@ -196,11 +197,35 @@ describe('ce que l audit regarde (P8)', () => {
     homeFacts({ url: 'https://dulac.fr/', status: 200, contentType: 'text/html', body: `<title>${title}</title><a href="/a">a</a><p>${text}</p>` })
   const text = (count: number) => Array.from({ length: count }, (_, i) => `mot${i}`).join(' ')
 
-  it('un site en preparation n est pas ouvert ; un site rempli l est, meme avec un noindex oublie', () => {
-    expect(isOpenSite(facts('Dulac plomberie', text(400)), false)).toBe(true)
-    expect(isOpenSite(facts('Dulac plomberie', text(400)), true)).toBe(true)
-    expect(isOpenSite(facts('Dulac plomberie', text(200)), true)).toBe(false)
-    expect(isOpenSite(facts('Dulac plomberie', `Notre site arrive très bientôt ${text(60)}`), false)).toBe(false)
+  it('un site rempli est ouvert, meme avec un noindex oublie ; peu rempli et ferme a Google, il se prepare', () => {
+    expect(siteState(facts('Dulac plomberie', text(400)), false)).toBe('open')
+    expect(siteState(facts('Dulac plomberie', text(400)), true)).toBe('open')
+    expect(siteState(facts('Dulac plomberie', text(200)), true)).toBe('hidden')
+  })
+
+  it('un site qui s annonce se cite dans ses mots, accents rendus (P10)', () => {
+    const cases: Array<[title: string, text: string, said: string]> = [
+      ['Dulac plomberie', `Notre site arrive TRES bientôt ${text(60)}`, 'arrive très bientôt'],
+      ['Dulac - Bientot en ligne', '', 'bientôt en ligne'],
+      ['Dulac', 'Site en construction', 'site en construction'],
+    ]
+    for (const [title, body, said] of cases) {
+      expect(siteState(facts(title, body), false), said).toBe('announced')
+      expect(announcement(facts(title, body)), said).toBe(said)
+    }
+  })
+
+  it('une page que personne n a ecrite n annonce rien : ni ouverte, ni en preparation', () => {
+    for (const [title, body] of [['Welcome to nginx!', 'If you see this page'], ['Site en maintenance', 'Merci de revenir'], ['Dulac', '']]) {
+      expect(siteState(facts(title, body), false), title).toBeNull()
+      expect(announcement(facts(title, body)), title).toBeNull()
+    }
+  })
+
+  it('un vrai site qui dit une fois « en construction » reste ouvert, et ne s annonce pas', () => {
+    const real = facts('Dulac, maisons', `Suivez nos maisons en construction ${text(400)}`)
+    expect(siteState(real, false)).toBe('open')
+    expect(announcement(real)).toBeNull()
   })
 
   it('un titre qui se limite au nom ne dit rien de plus', () => {
