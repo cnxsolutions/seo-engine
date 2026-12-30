@@ -1,0 +1,69 @@
+/* ── What the tool does on its own, and when (docs/design.md § 9.8) ── */
+
+.schedule {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.schedule__row {
+  display: grid;
+  gap: var(--space-2) var(--space-6);
+  padding: var(--space-4) var(--space-5);
+}
+
+.schedule__row + .schedule__row {
+  border-top: 1px solid var(--line);
+}
+
+.schedule__title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.schedule__text {
+  margin: var(--space-1) 0 0;
+  max-width: 60ch;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--ink-secondary);
+}
+
+.schedule__when p {
+  margin: 0;
+}
+
+.schedule__when .meta {
+  margin-top: var(--space-1);
+}
+
+.schedule__next {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.schedule__next a {
+  color: var(--accent-text);
+}
+
+@media (min-width: 768px) {
+  .schedule__row {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+.schedule-page {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.schedule-page__title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--ink-primary);
+}

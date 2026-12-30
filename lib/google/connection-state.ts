@@ -7,7 +7,8 @@
 
 import type { GscCoverage } from '@/lib/google/performance'
 import type { GoogleSyncState } from '@/lib/google/sync'
-import { pastDayLabel } from '@/lib/keywords/labels'
+import { pastDayLabel, rhythmLabel } from '@/lib/schedule/labels'
+import { AGENDA } from '@/src/core/domain/schedule/agenda'
 
 export interface ConnectionLine {
   tone: 'good' | 'info' | 'warning' | 'critical' | 'neutral'
@@ -35,7 +36,7 @@ export function figuresLine({ gscProperty, gsc }: Pick<GoogleSyncState, 'gscProp
     const why = gsc.error ? ` Google a répondu : « ${gsc.error} ».` : ''
     return { tone: 'critical', label: 'En échec', text: `La dernière lecture${last ? `, ${last},` : ''} a échoué.${why}${known ? ` ${known}.` : ''}` }
   }
-  if (gsc.status !== 'success') return { tone: 'warning', label: 'Jamais lus', text: 'Aucune lecture n’a encore eu lieu. Elle part seule chaque nuit, ou tout de suite d’ici.' }
+  if (gsc.status !== 'success') return { tone: 'warning', label: 'Jamais lus', text: `Aucune lecture n’a encore eu lieu. Elle part seule ${rhythmLabel(AGENDA.searchConsole)}, ou tout de suite d’ici.` }
   if (coverage.readable && coverage.rowCount === 0) {
     return { tone: 'warning', label: 'Rien à lire', text: 'Google répond, mais n’a encore montré ce site à personne. C’est normal pour un site récent ; sinon, vérifiez le site choisi.' }
   }

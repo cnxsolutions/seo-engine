@@ -10,7 +10,8 @@
 
 import { normalizePageUrl } from '@/lib/google/performance'
 import type { TrackingTone } from '@/lib/google/tracking'
-import { pastDayLabel } from '@/lib/keywords/labels'
+import { pastDayLabel, rhythmLabel } from '@/lib/schedule/labels'
+import { AGENDA } from '@/src/core/domain/schedule/agenda'
 import type { IndexState, IndexStateGroup } from '@/src/core/domain/indexing/status'
 import type { PageIndexingRow } from './store'
 
@@ -94,7 +95,7 @@ export function describeIndexState(row: Describable, now: Date): IndexStateDescr
 function said(row: Describable, now: Date): Said {
   switch (row.state) {
     case 'unchecked':
-      return { problem: 'L’outil n’a pas encore vérifié si Google la connaît.', action: 'Rien à faire : il vérifie chaque nuit, deux jours après la mise en ligne d’une page.' }
+      return { problem: 'L’outil n’a pas encore vérifié si Google la connaît.', action: `Rien à faire : il vérifie ${rhythmLabel(AGENDA.indexCheck)}, deux jours après la mise en ligne d’une page.` }
     case 'indexed':
       return { problem: 'Google la connaît et peut la montrer.', action: 'Rien à faire.' }
     case 'not_discovered':

@@ -292,7 +292,7 @@ Demandes                           [ À examiner 3 ] [ Toutes ] [ Site ▾ ]
 ### 9.6 Console opérateur — la coquille (L5)
 
 Rail blanc de 248 px : symbole CNX + « SEO Engine » en tête ; « Accueil » (avec le compteur des choses à faire),
-« Prospection » ; puis « Vos sites », un site par ligne, et « Ajouter un site » ; « Paramètres » en bas (U2). Les onglets
+« Prospection » ; puis « Vos sites », un site par ligne, et « Ajouter un site » ; « Horaires » (§ 9.8) et « Paramètres » en bas (U2). Les onglets
 d'un site ne vivent que dans sa page. En dessous de 1 024 px : barre haute + tiroir. L'en-tête d'un site devient un bandeau HÉROS compact : nom, adresse, période
 en cours tracée par le fil.
 
@@ -413,6 +413,22 @@ Trois écrans, deux publics. Aucun ne dit « lead », « token » ni « SIREN »
   lien, un geste à faire, la signature. Tient à 375 px, sans image. Un chiffre dit toujours la même chose que sa couleur.
 - **Désinscription** (`/desinscription/<lien>`, P4) : la coquille `AuthShell` de la désinscription de l'espace
   client. Un bouton, une confirmation, rien d'autre. Elle ne change rien à l'ouverture : un bouton poste.
+
+### 9.8 Les horaires (`/horaires`)
+
+Tout ce que l'outil fait seul, et à quelle heure. Demandé par CNX le 30/12/2026 : devant un écran qui attend, on doit
+savoir quand il bougera.
+
+- **Une seule liste d'heures** (`src/core/domain/schedule/agenda.ts`) : le planificateur la suit, les écrans la lisent.
+  Une heure écrite ailleurs finit par annoncer un passage qui n'existe plus.
+- **Une ligne par tâche** (`ScheduleList`) : ce qu'elle fait, son prochain passage en gras (« cette nuit à 1 h 30 »,
+  « aujourd'hui entre 12 h 50 et 13 h 10 » quand elle part avec un retard au hasard), puis son rythme.
+- **À l'arrêt** : aucune heure n'est annoncée. La ligne dit pourquoi, avec un lien vers ce qui la relance.
+- Le même composant montre les sept étapes de la prospection sur `/leads`, avec leur dernier résultat.
+- **La file des e-mails** dit quand la nuit en prépare d'autres, quand la place de chaque prospect sera lue sur Google
+  Maps, et pourquoi un e-mail attend. Celui dont l'audit ne peut pas être refait porte « En attente du site », sans
+  [Valider] ni [Corriger], et ne compte pas dans « À valider ».
+- Une prévision de sujets donne son heure (« demain vers 19 h 50 »), plus « demain soir ».
 
 ## 10. Voix et vocabulaire
 

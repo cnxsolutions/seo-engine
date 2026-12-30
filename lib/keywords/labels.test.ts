@@ -90,10 +90,10 @@ describe('researchState', () => {
 
   it('says whose turn it is and when the subjects are expected', () => {
     expect(board('searching', {}, { waiting: 2, place: { rank: 2, ready: TOMORROW_EVENING } })).toMatchObject({
-      tone: 'info', running: true, title: 'Sujets prévus demain soir, 2e dans la file',
-      body: 'Google Ads a répondu à 1 recherche sur 3. L’outil le consulte 6 fois par jour, une recherche à la fois pour toutes les campagnes : la date prévue peut bouger.',
+      tone: 'info', running: true, title: 'Sujets prévus demain vers 19 h 50, 2e dans la file',
+      body: 'Google Ads a répondu à 1 recherche sur 3. Prochaine recherche aujourd’hui entre 12 h 50 et 13 h 10. L’outil consulte Google Ads chaque jour à 8 h 20, 11 h 20, 12 h 50, 15 h 20, 19 h 20 et 21 h 20, une recherche à la fois pour toutes les campagnes : la date prévue peut bouger.',
     })
-    expect(board('searching', {}, { waiting: 1, place: { rank: 1, ready: { day: '2026-12-25', minutes: 950 } } })?.title).toBe('Sujets prévus cet après-midi, 1re dans la file')
+    expect(board('searching', {}, { waiting: 1, place: { rank: 1, ready: { day: '2026-12-25', minutes: 950 } } })?.title).toBe('Sujets prévus aujourd’hui vers 15 h 50, 1re dans la file')
     expect(board('searching', {}, { waiting: 1, place: { rank: 1, ready: null } })?.title).toBe('Dernière recherche en cours dans Google Ads')
   })
 
@@ -132,11 +132,11 @@ describe('researchState', () => {
 
 describe('whenLabel', () => {
   it.each([
-    [{ day: '2026-12-25', minutes: 11 * 60 + 50 }, 'ce matin'],
-    [{ day: '2026-12-25', minutes: 13 * 60 + 20 }, 'cet après-midi'],
-    [{ day: '2026-12-26', minutes: 8 * 60 + 50 }, 'demain matin'],
-    [{ day: '2026-12-27', minutes: 15 * 60 + 50 }, 'dimanche 27 décembre dans l’après-midi'],
-    [{ day: '2027-01-01', minutes: 21 * 60 + 50 }, 'vendredi 1 janvier au soir'],
+    [{ day: '2026-12-25', minutes: 11 * 60 + 50 }, 'aujourd’hui vers 11 h 50'],
+    [{ day: '2026-12-25', minutes: 13 * 60 + 20 }, 'aujourd’hui vers 13 h 20'],
+    [{ day: '2026-12-26', minutes: 8 * 60 + 50 }, 'demain vers 8 h 50'],
+    [{ day: '2026-12-27', minutes: 15 * 60 + 50 }, 'dimanche 27 décembre vers 15 h 50'],
+    [{ day: '2027-01-01', minutes: 21 * 60 + 50 }, 'vendredi 1 janvier vers 21 h 50'],
   ])('%o reads « %s »', (time, label) => {
     expect(whenLabel(time, NOW)).toBe(label)
   })

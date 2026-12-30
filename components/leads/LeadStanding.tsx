@@ -7,11 +7,11 @@ type Seen = NonNullable<Standing['own']>
 
 /**
  * Where a prospect stands on Google Maps for its own trade and town, and who is
- * first (P9a). Only what was read, with its day and the search to do it again.
+ * first (P9a), or when it will be looked for. Only what was read, with its day and the search to do it again.
  * The names and the links come from strangers: text and `http(s)` only (R13).
  */
-export function LeadStanding({ standing }: { standing: Standing | null }) {
-  if (!standing) return <div className="lead-standing"><p className="meta">{STANDING_TEXT.pending}</p></div>
+export function LeadStanding({ standing, note }: { standing: Standing | null; note: string | null }) {
+  if (!standing) return note && <div className="lead-standing"><p className="meta">{note}</p></div>
   const { query, own, competitor } = standing
   const searched = standing.resultsRead > 0
   return (

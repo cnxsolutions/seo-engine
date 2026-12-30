@@ -20,7 +20,7 @@ import { defaultEventDeps, readBrevoEvents, recordBrevoEvents } from '@/lib/lead
 import { saveCompanies } from '@/lib/leads/companies'
 import { saveCandidateDomains } from '@/lib/leads/domains'
 import { newLeadToken } from '@/lib/leads/links'
-import { currentPause, discardMessage, markOutcome, readMessageQueue, resumeSending, validateMessage } from '@/lib/leads/messages'
+import { currentPause, discardMessage, markOutcome, messageCounts, readMessageQueue, resumeSending, validateMessage } from '@/lib/leads/messages'
 import { defaultSendDeps, prepareMessages, prepareQueue, sendProspectEmails, type SendDeps } from '@/lib/leads/send'
 import { saveReadings } from '@/lib/leads/sites'
 import { emailFingerprint } from '@/lib/leads/suppressions'
@@ -228,7 +228,7 @@ describe('la preparation de la nuit (R6, R7)', () => {
     const queue = await readMessageQueue('ready', 1)
     const ours = queue.items.filter((item) => SIRENS.some((siren) => item.leadId === leadIds.get(siren)))
     expect(ours).toHaveLength(2)
-    expect(ours[0]).toMatchObject({ step: 1, status: 'ready', town: 'TROYES', previewError: null })
+    expect(ours[0]).toMatchObject({ step: 1, status: 'ready', town: 'TROYES', previewError: null, blockedNote: null, standingNote: expect.stringContaining('Google Maps') })
     expect(ours[0].preview?.subject).toContain('on ne vous trouve pas')
     expect(ours[0].preview?.html).toContain('01 23 45 67 89')
     expect(ours[0].gaps?.map((gap) => gap.title)).toEqual(['Il est sur la carte.', 'Il a 130 avis.', 'Son site a 55 pages, le vôtre 3.'])
@@ -278,10 +278,15 @@ describe('un audit refait rend l e-mail a l operateur (045, 053)', () => {
     const [message] = await messagesOf(CASES.ready.siren)
     expect(await validateMessage(message.id, { companyLabel: null, subjectLabel: null })).toMatchObject({ kind: 'done' })
     const { rows } = await db.query<{ report: unknown }>('select report from public.lead_audits where lead_id = $1', [lead])
+    const before = await messageCounts()
 
     await db.query(`update public.lead_audits set gaps = null, report = (report - 'place' - 'rival' - 'test') || '{"version": 1}' where lead_id = $1`, [lead])
     await db.query('select * from public.lead_prepare_messages($1)', [TODAY])
     expect(await statusOf()).toBe('ready')
+    // La file dit pourquoi il attend, et ne le compte pas a valider (P9g).
+    const blocked = (await readMessageQueue('ready', 1)).items.find((item) => item.id === message.id)
+    expect(blocked).toMatchObject({ preview: null, standingNote: null, blockedNote: expect.any(String) })
+    expect(await messageCounts()).toEqual({ ...before, validated: before.validated - 1, blocked: before.blocked + 1 })
     // Ni valide a la main, tant que l'audit n'est pas refait.
     expect(await validateMessage(message.id, { companyLabel: null, subjectLabel: null })).toMatchObject({ kind: 'problem' })
 

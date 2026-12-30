@@ -17,12 +17,10 @@ import { supabaseIndexRequestStore, type IndexRequestStore } from '@/lib/indexin
 import { prospectionSettings, type ProspectionSettings } from '@/lib/settings/values'
 import { readSiteWords, type SiteWords } from '@/src/adapters/leads/site-reader'
 import { parisDay } from '@/src/core/domain/leads/collection-days'
-import { checkBusiness, isListed, nameQuery, standingOf, tradeQuery, type ReadBusiness } from '@/src/core/domain/leads/standing'
+import { checkBusiness, isListed, nameQuery, PLACED_PER_PASS, standingOf, tradeQuery, type ReadBusiness } from '@/src/core/domain/leads/standing'
 import { readBusiness } from './business'
 import { leadsToPlace, saveStanding, type LeadToPlace, type NewStanding } from './standing-store'
 
-/** Prospects searched for on Maps per pass: two searches each at most. */
-export const PLACED_PER_PASS = 5
 /** Sites read per pass: those with no search to make (software, agencies) cost no Chrome. */
 export const READ_PER_PASS = 20
 const PAUSE_BETWEEN_SEARCHES_MS = 10_000

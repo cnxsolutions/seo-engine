@@ -28,8 +28,7 @@
 
 /* ── The e-mails to prospects (P5, docs/design.md § 9.7) ── */
 
-.leads__back,
-.leads__link {
+.leads__back {
   justify-self: start;
 }
 

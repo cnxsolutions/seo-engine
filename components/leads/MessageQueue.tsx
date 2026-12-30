@@ -26,6 +26,9 @@ import { CORRECTION_CHARS } from '@/src/core/domain/leads/sending'
 
 type Gesture = 'validate' | 'discard' | 'replied' | 'client' | 'declined'
 
+/** Ready, but waiting for its site: nothing to validate (P9g). */
+const BLOCKED_STATUS = { label: SENDING_TEXT.blockedStatus, cls: 'badge badge-warning' }
+
 interface Correcting {
   item: QueueMessage
   companyLabel: string
@@ -102,7 +105,8 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
       <ul className="request-queue">
         {items.filter((item) => !hidden.has(item.id)).map((item) => {
           const name = item.companyLabel ?? item.companyName
-          const status = item.outcome ? OUTCOME_LABELS[item.outcome] : MESSAGE_STATUS_LABELS[item.status]
+          const blocked = item.blockedNote !== null
+          const status = item.outcome ? OUTCOME_LABELS[item.outcome] : blocked ? BLOCKED_STATUS : MESSAGE_STATUS_LABELS[item.status]
           const error = rowErrors[item.id]
           return (
             <li key={item.id} className="request-queue__row lead-message">
@@ -154,9 +158,11 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
                 )}
                 {item.error && <p className="request-queue__why">{item.error}</p>}
 
-                {(item.standing || item.status === 'ready' || item.status === 'validated') && <LeadStanding standing={item.standing} />}
+                {blocked && <p className="request-queue__why">{item.blockedNote}</p>}
 
-                {item.auditUrl && (
+                {!blocked && <LeadStanding standing={item.standing} note={item.standingNote} />}
+
+                {!blocked && item.auditUrl && (
                   <p>
                     <a className="request-queue__link" href={item.auditUrl} target="_blank" rel="noopener noreferrer">
                       {SENDING_TEXT.auditOpen} <ExternalLink size={13} aria-hidden="true" />
@@ -165,22 +171,24 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
                   </p>
                 )}
 
-                <details className="lead-message__fold">
-                  <summary>{SENDING_TEXT.gapsTitle}</summary>
-                  {item.gaps?.length === 0 ? (
-                    <p className="meta">{SENDING_TEXT.noGap}</p>
-                  ) : item.gaps ? (
-                    <ul className="lead-message__findings">
-                      {item.gaps.map((gap) => (
-                        <li key={gap.title}>
-                          <strong>{gap.title}</strong> <span className="meta">{gap.detail}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="request-queue__why">{SENDING_TEXT.auditMissing}</p>
-                  )}
-                </details>
+                {!blocked && (
+                  <details className="lead-message__fold">
+                    <summary>{SENDING_TEXT.gapsTitle}</summary>
+                    {item.gaps?.length === 0 ? (
+                      <p className="meta">{SENDING_TEXT.noGap}</p>
+                    ) : item.gaps ? (
+                      <ul className="lead-message__findings">
+                        {item.gaps.map((gap) => (
+                          <li key={gap.title}>
+                            <strong>{gap.title}</strong> <span className="meta">{gap.detail}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="request-queue__why">{SENDING_TEXT.auditMissing}</p>
+                    )}
+                  </details>
+                )}
 
                 {item.preview ? (
                   <details className="lead-message__fold">
@@ -197,7 +205,7 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
               </div>
 
               <div className="request-queue__actions" role="group" aria-label={SENDING_TEXT.actionsLabel(name)}>
-                {item.status === 'ready' && (
+                {item.status === 'ready' && !blocked && (
                   <>
                     <Button
                       size="sm"

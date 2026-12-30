@@ -4,10 +4,13 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { Competition } from '@/src/core/domain/keywords/planner'
-import { parisTime, PLANNER_PASSES, type ParisTime, type QueuePlace } from '@/src/core/domain/keywords/queue'
+import { PLANNER_RHYTHM, upcomingPass, type ParisTime, type QueuePlace } from '@/src/core/domain/keywords/queue'
+import { clockLabel, dayLabel, passLabel, rhythmLabel } from '@/lib/schedule/labels'
 import { UNKNOWN_VOLUME_REASON, type SearchIntent } from '@/src/core/domain/keywords/score'
 import type { KeywordOrigin } from '@/src/core/domain/keywords/seeds'
 import type { CampaignKeywords, SearchProgress, StoredKeyword, StoredSubject } from './campaign-store'
+
+export { clockLabel, dayLabel, longDay, pastDayLabel } from '@/lib/schedule/labels'
 
 export const ORIGIN_LABELS: Readonly<Record<KeywordOrigin, string>> = {
   request: 'demandé par le client',
@@ -84,45 +87,8 @@ export interface ResearchState {
   running: boolean
 }
 
-const DAY_MS = 86_400_000
-const MOMENTS = [
-  { until: 12 * 60, today: 'ce matin', tomorrow: 'demain matin', later: 'au matin' },
-  { until: 18 * 60, today: 'cet après-midi', tomorrow: 'demain après-midi', later: 'dans l’après-midi' },
-  { until: 24 * 60, today: 'ce soir', tomorrow: 'demain soir', later: 'au soir' },
-] as const
-
-const midnight = (day: string) => new Date(`${day}T00:00:00Z`)
-const daysUntil = (day: string, now: Date) => Math.round((midnight(day).getTime() - midnight(parisTime(now).day).getTime()) / DAY_MS)
-/** « vendredi 25 décembre » */
-export const longDay = (day: string) => midnight(day).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
-
-/** « ce soir », « demain matin », « lundi 28 décembre au soir »: a forecast is no more precise than that. */
-export function whenLabel({ day, minutes }: ParisTime, now: Date): string {
-  const moment = MOMENTS.find(({ until }) => minutes < until) ?? MOMENTS[2]
-  const days = daysUntil(day, now)
-  if (days <= 0) return moment.today
-  if (days === 1) return moment.tomorrow
-  return `${longDay(day)} ${moment.later}`
-}
-
-/** « aujourd’hui », « demain », « lundi 28 décembre ». */
-export function dayLabel(day: string, now: Date): string {
-  const days = daysUntil(day, now)
-  if (days <= 0) return 'aujourd’hui'
-  return days === 1 ? 'demain' : longDay(day)
-}
-
-/** « aujourd’hui », « hier », « le 24 décembre ». */
-export function pastDayLabel(iso: string, now: Date): string {
-  const { day } = parisTime(new Date(iso))
-  const days = daysUntil(day, now)
-  if (days >= 0) return 'aujourd’hui'
-  return days === -1 ? 'hier' : `le ${midnight(day).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' })}`
-}
-
-/** « 9 h », « 21 h 20 ». */
-export const clockLabel = (minutes: number): string =>
-  `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${String(minutes % 60).padStart(2, '0')}` : ''}`
+/** « demain vers 19 h 50 »: the hour of the search, and the sorting after it. */
+export const whenLabel = ({ day, minutes }: ParisTime, now: Date): string => `${dayLabel(day, now)} vers ${clockLabel(minutes)}`
 
 export const rankLabel = ({ rank }: Pick<QueuePlace, 'rank'>): string => `${rank === 1 ? '1re' : `${rank}e`} dans la file`
 
@@ -143,7 +109,7 @@ function waitingState({ total, waiting, retrying, failed, place, stopped }: Sear
     answered === 0 ? 'Google Ads n’a encore répondu à aucune recherche.' : `Google Ads a répondu à ${answered} recherche${answered > 1 ? 's' : ''} sur ${total}.`,
     retrying === 1 && 'Une est restée sans réponse : l’outil la redemande une fois.',
     retrying > 1 && `${retrying} sont restées sans réponse : l’outil les redemande une fois.`,
-    `L’outil le consulte ${PLANNER_PASSES.length} fois par jour, une recherche à la fois pour toutes les campagnes : la date prévue peut bouger.`,
+    `Prochaine recherche ${passLabel(upcomingPass(1, now), now, PLANNER_RHYTHM.lateBy)}. L’outil consulte Google Ads ${rhythmLabel(PLANNER_RHYTHM)}, une recherche à la fois pour toutes les campagnes : la date prévue peut bouger.`,
   ]
   return { tone: 'info', running: true, title, body: body.filter(Boolean).join(' ') }
 }

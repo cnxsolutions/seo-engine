@@ -24,9 +24,9 @@ export const LEADS_TEXT = {
   offBody: 'Cochez « Collecte en service » dans Paramètres, groupe Prospection. Rien n’est envoyé aux entreprises collectées.',
   noKeyTitle: 'Clé de l’API Sirene absente',
   noKeyBody: 'Saisissez-la dans Paramètres, groupe Prospection : sans elle, la collecte ne lit rien.',
-  onTitle: 'La collecte tourne chaque jour à 11 h',
-  onBody:
-    'Elle lit les entreprises enregistrées la veille par l’Insee, garde celles qui ont l’usage d’un site, puis cherche leurs noms de domaine. La nuit suivante, leurs sites sont lus, chaque entreprise devient un prospect, et l’e-mail des prospects joignables attend votre validation.',
+  scheduleTitle: 'Ce qui tourne, et quand',
+  scheduleSubtitle: 'Une entreprise passe par ces étapes dans l’ordre, de la première lecture à l’envoi. Les heures sont celles de Paris.',
+  allSchedules: 'Tous les horaires de l’outil',
   settingsAction: 'Ouvrir les Paramètres',
   unreadableTitle: 'Prospection illisible',
   unreadableBody: 'Les collectes n’ont pas pu être lues. Rechargez la page, puis consultez les journaux si cela persiste.',
@@ -94,8 +94,8 @@ export const SENDING_TEXT = {
   title: 'E-mails aux prospects',
   subtitle:
     'Rien ne part sans votre validation. Chaque nuit prépare l’e-mail des prospects joignables qu’un concurrent dépasse sur Google ; une fois validé, il part en semaine, hors jours fériés, entre 9 h et 18 h, quelques-uns à la fois, sous le plafond du jour.',
-  queueSummary: ({ ready, validated, sent }: { ready: number; validated: number; sent: number }) =>
-    `${ready.toLocaleString('fr-FR')} à valider, ${validated.toLocaleString('fr-FR')} en attente d’envoi, ${sent.toLocaleString('fr-FR')} envoyés. Rien ne part sans votre validation.`,
+  queueSummary: ({ ready, blocked, validated, sent }: { ready: number; blocked: number; validated: number; sent: number }) =>
+    `${ready.toLocaleString('fr-FR')} à valider, ${blocked > 0 ? `${blocked.toLocaleString('fr-FR')} en attente d’un nouvel audit, ` : ''}${validated.toLocaleString('fr-FR')} en attente d’envoi, ${sent.toLocaleString('fr-FR')} envoyés. Rien ne part sans votre validation.`,
   openQueue: (ready: number) => (ready > 0 ? `Valider les e-mails (${ready.toLocaleString('fr-FR')})` : 'Ouvrir la file des e-mails'),
   backToLeads: 'Retour à la prospection',
   views: { ready: 'À valider', validated: 'Validés', sent: 'Envoyés' } satisfies Record<QueueView, string>,
@@ -153,6 +153,20 @@ export const SENDING_TEXT = {
     discard: 'Écarté.',
     replied: 'Noté : la séquence s’arrête.',
   },
+  // When the next ones come, and why one waits
+  nextTitle: (when: string) => `Prochaine préparation d’e-mails : ${when}`,
+  nextStopped: 'Aucun e-mail ne se prépare en ce moment',
+  nextBody: (place: string) =>
+    `Un e-mail se prépare quand l’audit montre un concurrent devant le prospect. Trois étapes, dans l’ordre : sa place sur Google Maps (${place}), son audit la nuit qui suit, puis l’e-mail, prêt vers 2 h.`,
+  nextPlace: (when: string) => `prochaine lecture ${when}`,
+  nextPlaceStopped: (reason: string) => `à l’arrêt : ${reason}`,
+  blockedTitle: (count: number) => (count > 1 ? `${count} e-mails attendent un nouvel audit` : 'Un e-mail attend un nouvel audit'),
+  blockedBody: 'Le site de ces prospects n’est pas encore ouvert au public, ou ne répond pas. Il n’y a rien à valider pour eux.',
+  blockedStatus: 'En attente du site',
+  blocked: (next: string, until: string) =>
+    `Son audit doit être refait avec la comparaison, mais son site n’est pas ouvert au public ou ne répond pas. L’outil réessaie ${next}, puis chaque nuit jusqu’au ${until}. Si le site ne s’ouvre pas d’ici là, cet e-mail s’efface seul.`,
+  blockedLast: 'Son site ne s’est pas ouvert à temps et sa fenêtre de contact se ferme : cet e-mail s’efface cette nuit.',
+  nextSending: (when: string) => `Prochain passage ${when}.`,
   validatedOn: (moment: string) => `Validé le ${moment}`,
   validatedBySegment: 'validé par son segment automatique',
   auditViewedOn: (moment: string) => `Audit consulté le ${moment}`,
@@ -211,7 +225,9 @@ export const SENDING_OFF_TEXT: Readonly<Record<SendOff, { title: string; body: s
 /** Where a prospect stands on Google Maps, and who is first (P9a): for the operator only, no prospect reads it. */
 export const STANDING_TEXT = {
   title: 'Sur Google Maps',
-  pending: 'Sa place n’est pas encore lue : dix prospects par jour ouvré, les comptables d’abord.',
+  due: (when: string, rank: number) => `Sa place sur Google Maps sera lue ${when} : ${ordinal(rank)} dans la file, cinq prospects par passage, les comptables d’abord.`,
+  farOff: (when: string) => `Sa place sur Google Maps ne sera pas lue avant ${when} : plus de cent prospects passent devant lui.`,
+  notDue: (rhythm: string) => `Sa place sur Google Maps n’est pas encore lue. Les passages ont lieu ${rhythm}.`,
   place: (rank: number, read: number) => `${ordinal(rank)} sur ${read} résultats lus`,
   outcome: {
     unranked: (read: number) => `Sa fiche existe, mais pas dans les ${read} résultats lus`,

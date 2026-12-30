@@ -19,6 +19,7 @@ import { prospectSignature } from '@/lib/settings/values'
 import { createServiceClient } from '@/lib/supabase'
 import { readReport } from '@/src/core/domain/leads/audit'
 import { emailGaps } from '@/src/core/domain/leads/comparison'
+import { parisDay } from '@/src/core/domain/leads/collection-days'
 import type { MatchLevel } from '@/src/core/domain/leads/qualification'
 import type { PauseReason, SendingFigures } from '@/src/core/domain/leads/sending'
 import type { Signature } from '@/src/core/domain/leads/signature'
@@ -26,7 +27,8 @@ import type { SiteClass } from '@/src/core/domain/leads/site'
 import { reasonText } from './audit-rival-text'
 import { renderProspectEmail, renderReminderEmail } from './email'
 import { auditPreviewUrl, leadsOrigin, prospectLinks } from './links'
-import { readStanding, STANDING_COLUMNS, type LeadStanding } from './standing-store'
+import { blockedNote, standingNote } from './forecast'
+import { leadsToPlace, readStanding, STANDING_COLUMNS, STANDING_QUEUE_LIMIT, type LeadStanding } from './standing-store'
 
 export type MessageStatus = 'ready' | 'validated' | 'sending' | 'sent' | 'discarded' | 'expired' | 'failed'
 export type MessageOutcome = 'replied' | 'bounced' | 'complained' | 'client' | 'declined'
@@ -113,6 +115,10 @@ export interface QueueMessage {
   auditViewedAt: string | null
   /** Its place on Google Maps and who is first (P9a); null until it was looked for. */
   standing: LeadStanding | null
+  /** When its place will be looked for, while it is not known. */
+  standingNote: string | null
+  /** Its audit must be made again and cannot be yet: why, and until when. Nothing to validate meanwhile. */
+  blockedNote: string | null
 }
 
 export interface Corrections {
@@ -132,7 +138,7 @@ export function renderMessage(row: MessageRow, corrections: Corrections, origin:
   if (!row.email) throw new Error('le prospect n’a plus d’adresse')
   if (!row.audit_token || !row.unsubscribe_token || !report || !row.domain) throw new Error('l’audit du site manque')
   // Built before P9b, without any competitor: the night builds it again, unless the site is not open yet.
-  if (report.version === 1) throw new Error('l’audit de ce site doit être refait, la nuit prochaine si le site est ouvert')
+  if (report.version === 1) throw new Error('l’audit de ce site doit être refait, et son site n’est pas ouvert')
   const input = {
     to: row.email,
     companyName: corrections.companyLabel ?? row.name,
@@ -155,10 +161,17 @@ function auditUrlOf(row: MessageRow, origin: string | null): string | null {
   return auditPreviewUrl(prospectLinks(origin, { token: row.audit_token, unsubscribeToken: row.unsubscribe_token }).audit)
 }
 
-function toQueueMessage(row: MessageRow, origin: string | null, signature: Signature | null): QueueMessage {
+/** Its audit dates from before the comparison (P9b), and every night fails to make it again: the site is not open, or does not answer. */
+const isBlocked = (row: MessageRow): boolean => row.status === 'ready' && readReport(row.report)?.version === 1
+
+/** A first e-mail whose place on Maps is still to be read. */
+const awaitsPlace = (row: MessageRow): boolean => row.status === 'ready' && row.step === 1 && row.standing === null && !isBlocked(row)
+
+function toQueueMessage(row: MessageRow, origin: string | null, signature: Signature | null, placeQueue: readonly string[], now: Date): QueueMessage {
+  const blocked = isBlocked(row)
   let preview: QueueMessage['preview'] = row.subject && row.html ? { subject: row.subject, html: row.html } : null
   let previewError: string | null = null
-  if (row.status === 'ready') {
+  if (row.status === 'ready' && !blocked) {
     try {
       if (!origin) throw new Error('APP_PUBLIC_URL absente du serveur')
       const email = renderMessage(row, { companyLabel: row.company_label, subjectLabel: row.subject_label }, origin, signature)
@@ -196,6 +209,8 @@ function toQueueMessage(row: MessageRow, origin: string | null, signature: Signa
     outcomeAt: row.outcome_at,
     auditViewedAt: row.viewed_at,
     standing: row.standing,
+    standingNote: awaitsPlace(row) ? standingNote(row.lead_id, placeQueue, STANDING_QUEUE_LIMIT, now) : null,
+    blockedNote: blocked ? blockedNote(row.contact_until, now) : null,
   }
 }
 
@@ -204,18 +219,31 @@ function toQueueMessage(row: MessageRow, origin: string | null, signature: Signa
 export interface QueuePage {
   items: QueueMessage[]
   lastPage: number
-  counts: Readonly<Record<QueueView, number>>
+  counts: MessageCounts
 }
 
-/** How many e-mails each view holds. */
-export async function messageCounts(): Promise<Record<QueueView, number>> {
-  const { data, error } = await createServiceClient().rpc('lead_message_counts').single()
+/** How many e-mails each view holds. `ready` leaves out the `blocked` ones: listed with them, but nobody can validate them. */
+export type MessageCounts = Readonly<Record<QueueView | 'blocked', number>>
+
+export async function messageCounts(): Promise<MessageCounts> {
+  const supabase = createServiceClient()
+  const [counts, waiting] = await Promise.all([
+    supabase.rpc('lead_message_counts').single(),
+    // No count of gaps: an audit from before the comparison (migration 053).
+    supabase
+      .from('lead_messages')
+      .select('id, leads!inner(lead_audits!inner(gaps))', { count: 'exact', head: true })
+      .eq('status', 'ready')
+      .is('leads.lead_audits.gaps', null),
+  ])
+  const error = counts.error ?? waiting.error
   if (error) throw new Error(`file d’envoi illisible : ${error.message}`)
-  const totals = data as { ready: number; validated: number; sent: number }
-  return { ready: totals.ready, validated: totals.validated, sent: totals.sent }
+  const totals = counts.data as { ready: number; validated: number; sent: number }
+  const blocked = waiting.count ?? 0
+  return { ready: totals.ready - blocked, blocked, validated: totals.validated, sent: totals.sent }
 }
 
-export async function readMessageQueue(view: QueueView, page: number): Promise<QueuePage> {
+export async function readMessageQueue(view: QueueView, page: number, now = new Date()): Promise<QueuePage> {
   const [queue, counts] = await Promise.all([
     createServiceClient().rpc('lead_message_queue', { p_view: view, p_offset: (page - 1) * QUEUE_PAGE_SIZE, p_limit: QUEUE_PAGE_SIZE }),
     messageCounts(),
@@ -224,8 +252,12 @@ export async function readMessageQueue(view: QueueView, page: number): Promise<Q
   const rows = (queue.data ?? []) as (Omit<MessageRow, keyof PageExtras> & { total: number })[]
   const [extras, signature] = await Promise.all([readPageExtras(rows.map((row) => row.id)), prospectSignature()])
   const origin = prospectOrigin()
+  const full = rows.map((row) => ({ ...row, ...(extras.get(row.id) ?? NO_EXTRAS) }))
+  const placeQueue = full.some(awaitsPlace) ? (await leadsToPlace(parisDay(now), STANDING_QUEUE_LIMIT)).map(({ leadId }) => leadId) : []
+  const items = full.map((row) => toQueueMessage(row, origin.ok ? origin.origin : null, signature, placeQueue, now))
   return {
-    items: rows.map((row) => toQueueMessage({ ...row, ...(extras.get(row.id) ?? NO_EXTRAS) }, origin.ok ? origin.origin : null, signature)),
+    // Those that ask something of the operator first.
+    items: [...items.filter((item) => item.blockedNote === null), ...items.filter((item) => item.blockedNote !== null)],
     lastPage: Math.max(1, Math.ceil(Number(rows[0]?.total ?? 0) / QUEUE_PAGE_SIZE)),
     counts,
   }

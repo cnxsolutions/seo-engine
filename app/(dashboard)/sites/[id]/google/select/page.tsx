@@ -23,6 +23,8 @@ import { getAuthenticatedClient, getGoogleConnection } from '@/lib/google/client
 import { listProperties, type GscProperty } from '@/lib/google/gsc'
 import { createServiceClient } from '@/lib/supabase'
 import '../../../sites.css'
+import { rhythmLabel } from '@/lib/schedule/labels'
+import { AGENDA } from '@/src/core/domain/schedule/agenda'
 
 export const dynamic = 'force-dynamic'
 
@@ -107,7 +109,7 @@ export default async function GoogleSelectPage({ params }: { params: Promise<{ i
           </div>
 
           <div className="panel__footer">
-            Dès l’enregistrement, l’outil lit les 90 derniers jours : affichages, clics et places. Ensuite, chaque nuit.
+            Dès l’enregistrement, l’outil lit les 90 derniers jours : affichages, clics et places. Ensuite, {rhythmLabel(AGENDA.searchConsole)}.
           </div>
         </section>
 

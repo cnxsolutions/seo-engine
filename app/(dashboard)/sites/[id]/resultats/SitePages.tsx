@@ -23,6 +23,8 @@ import { PageFilters } from '../PageFilters'
 import { Pager, pageOf, ROWS } from '../Pager'
 import { CheckIndexingButton } from './CheckIndexingButton'
 import { ResumeIndexRequestsButton } from './ResumeIndexRequestsButton'
+import { rhythmLabel } from '@/lib/schedule/labels'
+import { AGENDA } from '@/src/core/domain/schedule/agenda'
 
 /** In the order they are read, and the first that holds a page is the one opened. */
 const FILTERS = [
@@ -66,7 +68,7 @@ export async function SitePages({ siteId, asked, page: wanted }: { siteId: strin
       {session && session.status !== 'ok' && <Stopped session={session} />}
       <div className="pages__bar">
         <p className="pages__note">
-          L’outil vérifie les pages chaque nuit et signale à Google celles qu’il n’a pas encore lues{session ? ', trois par jour au plus' : ''}. Le reste se corrige sur le site.
+          L’outil vérifie les pages {rhythmLabel(AGENDA.indexCheck)} et signale à Google celles qu’il n’a pas encore lues{session ? `, ${rhythmLabel(AGENDA.indexRequests)}, une par passage` : ''}. Le reste se corrige sur le site.
         </p>
         <CheckIndexingButton siteId={siteId} />
       </div>

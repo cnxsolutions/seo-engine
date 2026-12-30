@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import {
   ChevronRight,
+  Clock,
   House,
   Menu,
   Plus,
@@ -22,7 +23,7 @@ import { siteIdFromPathname } from './site-tabs'
 //
 // The rail says only WHERE to go (U2, docs/cadrage-ux.md § 2): the home page with
 // the count of what waits for the operator, prospecting, one entry per active
-// site, the settings. The tabs of a site are in its own page and nowhere else:
+// site, the hours of the tasks, the settings. The tabs of a site are in its own page and nowhere else:
 // repeated here, they made nine links of the site being viewed, twice on the
 // screen. The clients' requests are lines of « À faire ».
 //
@@ -55,6 +56,7 @@ interface ToolLinkModel {
 
 const HOME: ToolLinkModel = { href: '/dashboard', icon: House, label: 'Accueil' }
 const LEADS: ToolLinkModel = { href: '/leads', icon: Radar, label: LEADS_TEXT.navLabel }
+const SCHEDULE: ToolLinkModel = { href: '/horaires', icon: Clock, label: 'Horaires' }
 const SETTINGS: ToolLinkModel = { href: '/parametres', icon: SlidersHorizontal, label: 'Paramètres' }
 
 /** Sent by a screen that did something on the spot: the count is read again. */
@@ -289,6 +291,7 @@ export function Sidebar({ sites: initialSites, environment }: { sites: SidebarSi
       </nav>
 
       <div className="sidebar__settings">
+        <ToolLink {...SCHEDULE} active={isActive(SCHEDULE.href)} />
         <ToolLink {...SETTINGS} active={isActive(SETTINGS.href)} />
       </div>
 

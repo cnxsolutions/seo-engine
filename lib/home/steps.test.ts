@@ -51,8 +51,8 @@ describe('campaignSteps', () => {
 
   it('dates a research under way, even while an older one still gives its subjects', () => {
     const searching = { research: { ...BUILT, status: 'searching' as const }, searches: { waiting: 2, place: { rank: 2, ready: { day: '2026-12-26', minutes: 19 * 60 + 50 } } } }
-    expect(steps(searching, { built: null }).research).toBe('current: Sujets prévus demain soir, 2e dans la file')
-    expect(steps({ ...searching, subjects: { proposed: 1 } })).toMatchObject({ research: 'later: Sujets prévus demain soir, 2e dans la file', choice: 'yours: 1 sujet à décider' })
+    expect(steps(searching, { built: null }).research).toBe('current: Sujets prévus demain vers 19 h 50, 2e dans la file')
+    expect(steps({ ...searching, subjects: { proposed: 1 } })).toMatchObject({ research: 'later: Sujets prévus demain vers 19 h 50, 2e dans la file', choice: 'yours: 1 sujet à décider' })
     expect(steps({ research: { ...BUILT, status: 'failed' } }, { built: null }).research).toBe('yours: La recherche n’a pas abouti')
   })
 

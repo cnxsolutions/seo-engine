@@ -139,6 +139,8 @@ const hostOf = (website: string | null): string | null => (website && URL.canPar
 
 /** When the tool looks, in minutes of the Paris day: open hours, Chrome free (lib/scheduler/cron.ts). */
 export const STANDING_PASSES: readonly number[] = [13 * 60 + 20, 18 * 60 + 10]
+/** Prospects searched for on Maps per pass: two searches each at most. */
+export const PLACED_PER_PASS = 5
 
 const isTheirs = (place: Place, { hosts, phones }: Identity): boolean => {
   const host = hostOf(place.website)

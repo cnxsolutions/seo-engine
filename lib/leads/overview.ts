@@ -12,7 +12,7 @@ import { countCompanies } from './companies'
 import { COLLECTION_EXCLUSIONS, latestCollections, type CollectionExclusions, type CollectionRecord } from './collections'
 import { domainFigures, type DomainFigures } from './domains'
 import { EXCLUSION_LABELS } from './labels'
-import { messageCounts, type QueueView } from './messages'
+import { messageCounts, type MessageCounts } from './messages'
 import { prospectFigures, type ProspectFigures } from './prospects'
 
 export type CollectionState = 'on' | 'off' | 'no_key'
@@ -25,8 +25,8 @@ export interface LeadsOverview {
   domains: DomainFigures
   prospects: ProspectFigures
   collections: CollectionRecord[]
-  /** The e-mails to validate, waiting to leave, sent (P5). */
-  messages: Record<QueueView, number>
+  /** The e-mails to validate, waiting for an audit, waiting to leave, sent (P5). */
+  messages: MessageCounts
 }
 
 export async function loadLeadsOverview(): Promise<LeadsOverview> {
