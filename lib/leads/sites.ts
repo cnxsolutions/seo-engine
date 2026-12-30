@@ -92,11 +92,15 @@ function soughtCompany(sent: CompanyRow | CompanyRow[] | null): SoughtCompany | 
   return row ? { name: row.name, street: row.street, postalCode: row.postal_code, city: row.city } : null
 }
 
-/** Records the readings, and sends back to qualification any company a site just declared. */
-export async function saveReadings(readings: readonly StoredSiteReading[]): Promise<void> {
-  const supabase = createServiceClient()
-  for (let start = 0; start < readings.length; start += UPSERT_BATCH) {
-    const batch = readings.slice(start, start + UPSERT_BATCH).map((reading) => ({
+/** One write for the whole batch: the base keeps all of it, or refuses all of it for one bad value. */
+type WriteReadings = (batch: readonly StoredSiteReading[]) => Promise<'saved' | 'refused'>
+
+/** SQLSTATE classes 22 and 23: a value is at fault, not the base. */
+const isValueRefused = (code: string): boolean => /^2[23]/.test(code)
+
+const writeReadings: WriteReadings = async (batch) => {
+  const { error } = await createServiceClient().rpc('lead_domains_save_readings', {
+    p_readings: batch.map((reading) => ({
       domain: reading.domain,
       site_class: reading.siteClass,
       site_url: reading.siteUrl,
@@ -105,10 +109,38 @@ export async function saveReadings(readings: readonly StoredSiteReading[]): Prom
       email_page: reading.emailPage,
       name_seen: reading.nameSeen,
       address_seen: reading.addressSeen,
-    }))
-    const { error } = await supabase.rpc('lead_domains_save_readings', { p_readings: batch })
-    if (error) throw new Error(`lectures non enregistrées : ${error.message}`)
+    })),
+  })
+  if (!error) return 'saved'
+  if (isValueRefused(error.code)) return 'refused'
+  throw new Error(`lectures non enregistrées : ${error.message}`)
+}
+
+/**
+ * Records the readings, and sends back to qualification any company a site just
+ * declared. Answers the domains whose reading the base refused: recorded as read
+ * with nothing in it. Left unread, one such site stopped every night at the same
+ * place, and none of those behind it was ever read (30/12/2026).
+ */
+export async function saveReadings(readings: readonly StoredSiteReading[], write: WriteReadings = writeReadings): Promise<string[]> {
+  const refused: string[] = []
+  for (let start = 0; start < readings.length; start += UPSERT_BATCH) {
+    refused.push(...(await saveBatch(readings.slice(start, start + UPSERT_BATCH), write)))
   }
+  return refused
+}
+
+/** A refused batch is cut in two until the reading at fault stands alone. */
+async function saveBatch(batch: readonly StoredSiteReading[], write: WriteReadings): Promise<string[]> {
+  if ((await write(batch)) === 'saved') return []
+  if (batch.length > 1) {
+    const half = Math.ceil(batch.length / 2)
+    return [...(await saveBatch(batch.slice(0, half), write)), ...(await saveBatch(batch.slice(half), write))]
+  }
+  const [{ domain }] = batch
+  const nothing = { domain, siteClass: null, siteUrl: null, sirensFound: [], email: null, emailPage: null, nameSeen: null, addressSeen: null }
+  if ((await write([nothing])) === 'refused') throw new Error('lectures non enregistrées : la base refuse même une lecture vide')
+  return [domain]
 }
 
 interface ReadingRow {

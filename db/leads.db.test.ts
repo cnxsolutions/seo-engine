@@ -169,10 +169,21 @@ describe('la lecture des sites', () => {
     expect((await unreadDomains(1_000_000)).some((entry) => entry.domain === D('cand-a'))).toBe(false)
   })
 
-  it('refuse une adresse sans sa page, et un SIREN mal forme (R4)', async () => {
-    await expect(saveReadings([reading(D('afnic'), { email: `contact@${D('afnic')}` })])).rejects.toThrow(/lectures non enregistrées/)
-    await expect(saveReadings([reading(D('afnic'), { sirensFound: ['12345'] })])).rejects.toThrow(/lectures non enregistrées/)
-    expect((await domainRow(D('afnic'))).read).toBe(false)
+  it('refuse une adresse sans sa page, un SIREN mal forme (R4) et une adresse sans fin, sans perdre les lectures voisines', async () => {
+    const [noPage, badSiren, endless, fine] = ['sans-page', 'siren-faux', 'sans-fin', 'voisin'].map(D)
+    await saveListedDomains(AFNIC_DAY, [noPage, badSiren, endless, fine].map((domain) => ({ domain, dns: 'web' as const })))
+
+    const refused = await saveReadings([
+      reading(noPage, { email: `contact@${noPage}` }),
+      reading(badSiren, { sirensFound: ['12345'] }),
+      reading(endless, { siteUrl: `https://${endless}/?suite=${'x'.repeat(2_048)}` }),
+      reading(fine),
+    ])
+
+    expect(refused).toEqual([noPage, badSiren, endless])
+    const nothing = { siren: null, read: true, site_class: null, sirens_found: [], email: null, email_page: null }
+    for (const domain of refused) expect(await domainRow(domain)).toEqual(nothing)
+    expect(await domainRow(fine)).toMatchObject({ read: true, site_class: 'faible' })
   })
 
   it('un site lu qui declare le SIREN d une entreprise deja qualifiee la remet a qualifier, et elle seule', async () => {
