@@ -11,7 +11,7 @@ const STANDING: Standing = {
   leaders: [],
   readOn: '2026-12-29',
 }
-const render = (overrides: Partial<Standing> | null = {}) => renderToStaticMarkup(createElement(LeadStanding, { standing: overrides && { ...STANDING, ...overrides } }))
+const render = (overrides: Partial<Standing> | null = {}) => renderToStaticMarkup(createElement(LeadStanding, { standing: overrides && { ...STANDING, ...overrides }, note: 'Sa place sera lue demain à 13 h 20.' }))
 
 describe('LeadStanding — la place d un prospect et son premier concurrent (P9a)', () => {
   it('dit la recherche, ce qui a ete lu, sa fiche et le concurrent, avec les liens pour verifier', () => {
@@ -36,7 +36,7 @@ describe('LeadStanding — la place d un prospect et son premier concurrent (P9a
     expect(html).toContain('à écarter')
     expect(html).not.toContain('Aucun concurrent')
     expect(html).not.toContain('google.com/maps')
-    expect(render(null)).toContain('pas encore lue')
+    expect(render(null)).toContain('sera lue demain à 13 h 20')
   })
 
   it('le nom d un inconnu reste du texte (R13)', () => {

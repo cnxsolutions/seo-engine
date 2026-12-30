@@ -8,15 +8,9 @@
 // thinks nothing runs. The queue and the hours are known, so the date is too.
 // It is a forecast: a search left without an answer pushes the ones behind it.
 
-/** A moment of the Paris calendar: the scheduler's clock and the operator's. */
-export interface ParisTime {
-  /** « 2026-12-25 » */
-  day: string
-  /** Minutes since midnight. */
-  minutes: number
-}
+import { at, nthPass, parisTime, type ParisTime, type Rhythm } from '@/src/core/domain/schedule/passes'
 
-const at = (hour: number, minute: number) => hour * 60 + minute
+export { parisTime, type ParisTime }
 
 /**
  * When the tool is asked, in minutes of the Paris day (R9): in the daytime,
@@ -28,29 +22,11 @@ export const PLANNER_PASSES: readonly number[] = [at(8, 20), at(11, 20), at(12, 
 /** A pass starts up to 20 minutes late, lasts a few, and the sorting follows within 10. */
 const READY_AFTER_MINUTES = 30
 
-const PARIS_CLOCK = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Europe/Paris', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
-})
-
-export function parisTime(now: Date): ParisTime {
-  const parts = Object.fromEntries(PARIS_CLOCK.formatToParts(now).map(({ type, value }) => [type, value]))
-  return { day: `${parts.year}-${parts.month}-${parts.day}`, minutes: at(Number(parts.hour), Number(parts.minute)) }
-}
-
-function addDays(day: string, days: number): string {
-  const date = new Date(`${day}T00:00:00Z`)
-  date.setUTCDate(date.getUTCDate() + days)
-  return date.toISOString().slice(0, 10)
-}
+/** 0 to 20 minutes late, like the indexing requests: never at the same minute two days running (R9). */
+export const PLANNER_RHYTHM: Rhythm = { passes: PLANNER_PASSES, days: 'daily', lateBy: 20 }
 
 /** The nth pass still to come, 1 for the next one. */
-export function upcomingPass(nth: number, now: Date): ParisTime {
-  const { day, minutes } = parisTime(now)
-  const leftToday = PLANNER_PASSES.filter((pass) => pass > minutes)
-  if (nth <= leftToday.length) return { day, minutes: leftToday[nth - 1] }
-  const later = nth - leftToday.length - 1
-  return { day: addDays(day, 1 + Math.floor(later / PLANNER_PASSES.length)), minutes: PLANNER_PASSES[later % PLANNER_PASSES.length] }
-}
+export const upcomingPass = (nth: number, now: Date): ParisTime => nthPass(PLANNER_RHYTHM, nth, now)
 
 export interface QueuePlace {
   /** 1 for the research that will be ready first. */

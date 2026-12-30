@@ -8,7 +8,7 @@
 // why not, the day's count under its cap, and the rates that would pause it.
 
 import Link from 'next/link'
-import { ArrowLeft, ChartLine, Inbox, Send } from 'lucide-react'
+import { ArrowLeft, ChartLine, Clock, Inbox, Send } from 'lucide-react'
 import { MessageQueue } from '@/components/leads/MessageQueue'
 import { SendingPanel } from '@/components/leads/SendingPanel'
 import { EmptyState, Notice, PageHeader } from '@/components/ui'
@@ -16,6 +16,8 @@ import { LEADS_TEXT, SENDING_TEXT } from '@/lib/leads/labels'
 import { QUEUE_VIEWS, readMessageQueue, type QueuePage, type QueueView } from '@/lib/leads/messages'
 import { readSendingState, type SendingState } from '@/lib/leads/send'
 import { readPageNumber } from '@/lib/page-number'
+import { readScheduleState } from '@/lib/schedule/read'
+import { PROSPECTING_TASKS, scheduleLines, type ScheduleState } from '@/lib/schedule/tasks'
 import '../leads.css'
 
 export const dynamic = 'force-dynamic'
@@ -39,10 +41,10 @@ function viewHref(view: QueueView, page = 1): string {
   return query ? `${BASE}?${query}` : BASE
 }
 
-async function readScreen(view: QueueView, page: number): Promise<{ queue: QueuePage; state: SendingState } | null> {
+async function readScreen(view: QueueView, page: number, now: Date): Promise<{ queue: QueuePage; state: SendingState; schedule: ScheduleState } | null> {
   try {
-    const [queue, state] = await Promise.all([readMessageQueue(view, page), readSendingState()])
-    return { queue, state }
+    const [queue, state, schedule] = await Promise.all([readMessageQueue(view, page, now), readSendingState(), readScheduleState(now)])
+    return { queue, state, schedule }
   } catch (error) {
     console.warn('[leads] file des e-mails illisible :', error instanceof Error ? error.message : error)
     return null
@@ -53,7 +55,8 @@ export default async function LeadMessagesPage({ searchParams }: { searchParams:
   const params = await searchParams
   const view = readView(params.vue)
   const page = readPageNumber(params.page)
-  const screen = await readScreen(view, page)
+  const now = new Date()
+  const screen = await readScreen(view, page, now)
 
   return (
     <div className="leads">
@@ -71,7 +74,8 @@ export default async function LeadMessagesPage({ searchParams }: { searchParams:
         <Notice tone="critical" title={LEADS_TEXT.unreadableTitle} body={LEADS_TEXT.unreadableBody} />
       ) : (
         <>
-          <SendingPanel state={screen.state} />
+          <NextMessages schedule={screen.schedule} now={now} />
+          <SendingPanel state={screen.state} now={now} />
 
           <section aria-label={SENDING_TEXT.viewsLabel}>
             <nav className="request-queue-views" aria-label={SENDING_TEXT.viewsLabel}>
@@ -88,6 +92,10 @@ export default async function LeadMessagesPage({ searchParams }: { searchParams:
               ))}
             </nav>
           </section>
+
+          {view === 'ready' && screen.queue.counts.blocked > 0 && (
+            <Notice tone="warning" title={SENDING_TEXT.blockedTitle(screen.queue.counts.blocked)} body={SENDING_TEXT.blockedBody} />
+          )}
 
           {screen.queue.items.length === 0 ? (
             <EmptyState icon={Inbox} title={SENDING_TEXT.views[view]} description={SENDING_TEXT.empty[view]} />
@@ -106,4 +114,14 @@ export default async function LeadMessagesPage({ searchParams }: { searchParams:
       )}
     </div>
   )
+}
+
+/** When the night prepares the next e-mails, and what must come first. */
+function NextMessages({ schedule, now }: { schedule: ScheduleState; now: Date }) {
+  const lines = new Map(scheduleLines(PROSPECTING_TASKS, schedule, now).map((line) => [line.id, line]))
+  const [messages, places] = [lines.get('messages'), lines.get('places')]
+  const action = { label: LEADS_TEXT.allSchedules, href: '/horaires' }
+  if (!messages?.next) return <Notice tone="warning" icon={Clock} title={SENDING_TEXT.nextStopped} body={messages?.stop?.reason} action={action} />
+  const place = places?.next ? SENDING_TEXT.nextPlace(places.next) : SENDING_TEXT.nextPlaceStopped(places?.stop?.reason ?? '')
+  return <Notice tone="info" icon={Clock} title={SENDING_TEXT.nextTitle(messages.next)} body={SENDING_TEXT.nextBody(place)} action={action} />
 }

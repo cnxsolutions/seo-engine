@@ -31,6 +31,13 @@ de demonstration sans identifiants de publication — mis en place au L0 du
 chantier en cours, voir [`docs/cadrage.md`](docs/cadrage.md) § 4.8. La
 production n'est touchee que pour appliquer une migration avant un merge.
 
+**Les heures de toutes les taches vivent dans `AGENDA`**
+(`src/core/domain/schedule/agenda.ts`), et nulle part ailleurs : `cron.ts` les
+suit par `scheduleAt`, les ecrans les annoncent (`lib/schedule`, page
+`/horaires`). Une tache nouvelle s'ajoute aux deux : son heure dans `AGENDA`, sa
+ligne dans `lib/schedule/tasks.ts`. Ce qui ne peut pas tourner dit pourquoi, et
+n'annonce aucune heure.
+
 ---
 
 ## Commandes

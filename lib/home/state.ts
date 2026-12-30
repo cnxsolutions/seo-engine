@@ -12,8 +12,9 @@ import type { OpenAiOutage } from '@/lib/ai/availability'
 import { ordinal } from '@/lib/google/rank'
 import type { CampaignKeywords } from '@/lib/keywords/campaign-store'
 import { clockLabel, dayLabel, rankLabel, researchState, whenLabel } from '@/lib/keywords/labels'
+import { passLabel } from '@/lib/schedule/labels'
 import type { Setback } from '@/src/core/domain/gbp/ranking'
-import { parisTime, upcomingPass, type ParisTime } from '@/src/core/domain/keywords/queue'
+import { parisTime, PLANNER_RHYTHM, upcomingPass, type ParisTime } from '@/src/core/domain/keywords/queue'
 
 export interface HomeCampaign extends CampaignKeywords {
   pages: {
@@ -406,8 +407,7 @@ export function nextEvent(campaigns: readonly HomeCampaign[], now: Date): string
 /** When Google Ads is asked next; null when no search waits, or none can go. */
 export function nextSearch(campaigns: readonly HomeCampaign[], now: Date): string | null {
   if (!campaigns.some(({ searches }) => searches.waiting > 0 && !searches.stopped)) return null
-  const { day, minutes } = upcomingPass(1, now)
-  return `Prochaine recherche dans Google Ads : ${dayLabel(day, now)} vers ${clockLabel(minutes)}`
+  return `Prochaine recherche dans Google Ads : ${passLabel(upcomingPass(1, now), now, PLANNER_RHYTHM.lateBy)}`
 }
 
 /** The campaigns that write first, then those the operator is awaited for, then by place in the queue. */

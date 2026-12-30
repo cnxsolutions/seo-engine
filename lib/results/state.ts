@@ -13,7 +13,8 @@ import { KEYWORD_REVIEW_DAYS, SETTLING_DAYS, type TrackedPage, type TrackingVerd
 import { counted } from '@/lib/home/state'
 import { describeIndexState } from '@/lib/indexing/describe'
 import type { PageIndexingRow } from '@/lib/indexing/store'
-import { pastDayLabel } from '@/lib/keywords/labels'
+import { pastDayLabel, rhythmLabel } from '@/lib/schedule/labels'
+import { AGENDA } from '@/src/core/domain/schedule/agenda'
 import { INDEX_STATE_GROUPS, type IndexState, type IndexStateGroup } from '@/src/core/domain/indexing/status'
 
 /** The figures at the top of the screen cover four whole weeks. */
@@ -132,7 +133,7 @@ function judge(page: TrackedPage, row: PageIndexingRow | undefined, now: Date): 
   const own: Judged = { group: GROUPS[verdict], rank: RANKS[verdict], sentence, action }
   const neverShown = verdict === 'unseen' || verdict === 'keyword_review'
   if (!row || row.state === 'unchecked') {
-    return neverShown ? { ...WAITING, sentence, action: 'Rien à faire : l’outil vérifie chaque nuit si Google la connaît.' } : own
+    return neverShown ? { ...WAITING, sentence, action: `Rien à faire : l’outil vérifie ${rhythmLabel(AGENDA.indexCheck)} si Google la connaît.` } : own
   }
 
   const { problem, action: fix } = describeIndexState(row, now)

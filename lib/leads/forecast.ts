@@ -1,0 +1,28 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Prospecting — when a waiting prospect's turn comes — Pure
+// docs/cadrage-leads.md § P9g
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// A forecast, from the queue as it stands: an accountant collected tomorrow goes
+// ahead of a plumber who waits today.
+
+import { longDay, passLabel, rhythmLabel } from '@/lib/schedule/labels'
+import { AGENDA } from '@/src/core/domain/schedule/agenda'
+import { nthPass } from '@/src/core/domain/schedule/passes'
+import { PLACED_PER_PASS } from '@/src/core/domain/leads/standing'
+import { SENDING_TEXT, STANDING_TEXT } from './labels'
+
+/** `queue`: the prospects to look for on Maps, in order, cut at `limit`. */
+export function standingNote(leadId: string, queue: readonly string[], limit: number, now: Date): string {
+  const index = queue.indexOf(leadId)
+  if (index < 0 && queue.length < limit) return STANDING_TEXT.notDue(rhythmLabel(AGENDA.places))
+  const ahead = index < 0 ? queue.length : index
+  const when = passLabel(nthPass(AGENDA.places, 1 + Math.floor(ahead / PLACED_PER_PASS), now), now)
+  return index < 0 ? STANDING_TEXT.farOff(when) : STANDING_TEXT.due(when, index + 1)
+}
+
+/** Why an e-mail whose audit cannot be made again waits, and until when. */
+export function blockedNote(contactUntil: string, now: Date): string {
+  const next = nthPass(AGENDA.night, 1, now)
+  return next.day > contactUntil ? SENDING_TEXT.blockedLast : SENDING_TEXT.blocked(passLabel(next, now), longDay(contactUntil))
+}

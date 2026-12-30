@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { PlaceFinder } from '@/lib/gbp/browser'
 import type { Place } from '@/src/core/domain/leads/standing'
 import type { LeadToPlace } from './standing-store'
-import { PLACED_PER_PASS, placeProspects, type StandingsDeps } from './standings'
+import { PLACED_PER_PASS } from '@/src/core/domain/leads/standing'
+import { placeProspects, type StandingsDeps } from './standings'
 
 const NOW = new Date('2026-12-29T12:20:00Z')
 const lead = (n: number): LeadToPlace => ({ leadId: `lead-${n}`, domain: `site-${n}.fr`, siteUrl: `https://site-${n}.fr/`, name: `PLOMBERIE ${n}`, attempts: 0 })

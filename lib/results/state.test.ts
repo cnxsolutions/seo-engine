@@ -85,7 +85,7 @@ describe('a page Google never showed', () => {
   it('questions its subject only when Google knows it', () => {
     expect(judge(tracked('a', 70), row('indexed'))).toMatchObject({ group: 'act', action: expect.stringContaining('Son sujet n’amène personne') })
     expect(judge(tracked('a', 30), row('indexed'))).toMatchObject({ group: 'wait', sentence: expect.stringContaining('Google la connaît') })
-    expect(judge(tracked('a', 70))).toMatchObject({ group: 'wait', action: 'Rien à faire : l’outil vérifie chaque nuit si Google la connaît.' })
+    expect(judge(tracked('a', 70))).toMatchObject({ group: 'wait', action: 'Rien à faire : l’outil vérifie chaque nuit à 5 h si Google la connaît.' })
   })
 
   it('is to be worked on when Google read it and left it out, after its first month', () => {

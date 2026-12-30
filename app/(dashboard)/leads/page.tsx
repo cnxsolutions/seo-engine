@@ -7,17 +7,26 @@
 // operator's gate like every other screen of the console.
 
 import Link from 'next/link'
-import { BadgeCheck, Building2, CalendarDays, ChartLine, ClipboardCheck, Globe, Mail, MailX, Radar, ScanSearch, Send, Users } from 'lucide-react'
+import { BadgeCheck, Building2, CalendarDays, ChartLine, ClipboardCheck, Clock, Globe, Mail, MailX, Radar, ScanSearch, Send, Users } from 'lucide-react'
+import { ScheduleList } from '@/components/ScheduleList'
 import { EmptyState, formatDay, formatDayLong, Notice, PageHeader, StatTile } from '@/components/ui'
 import { COLLECTION_SOURCE_LABELS, COLLECTION_STATUS_LABELS, LEADS_TEXT, SENDING_TEXT, TRACKING_TEXT } from '@/lib/leads/labels'
 import { excludedDetail, excludedTotal, loadLeadsOverview, type LeadsOverview } from '@/lib/leads/overview'
+import { readScheduleState } from '@/lib/schedule/read'
+import { PROSPECTING_TASKS, scheduleLines, type ScheduleState } from '@/lib/schedule/tasks'
 import './leads.css'
 
 export const dynamic = 'force-dynamic'
 
-async function readOverview(): Promise<LeadsOverview | null> {
+interface Screen {
+  overview: LeadsOverview
+  schedule: ScheduleState
+}
+
+async function readScreen(now: Date): Promise<Screen | null> {
   try {
-    return await loadLeadsOverview()
+    const [overview, schedule] = await Promise.all([loadLeadsOverview(), readScheduleState(now)])
+    return { overview, schedule }
   } catch (error) {
     console.warn('[leads] prospection illisible :', error instanceof Error ? error.message : error)
     return null
@@ -25,13 +34,15 @@ async function readOverview(): Promise<LeadsOverview | null> {
 }
 
 export default async function LeadsPage() {
-  const overview = await readOverview()
+  const now = new Date()
+  const screen = await readScreen(now)
+  const overview = screen?.overview
 
   return (
     <div className="leads">
       <PageHeader icon={Radar} badge={LEADS_TEXT.eyebrow} title={LEADS_TEXT.title} subtitle={LEADS_TEXT.subtitle} />
 
-      {overview === null ? (
+      {!screen || !overview ? (
         <Notice tone="critical" title={LEADS_TEXT.unreadableTitle} body={LEADS_TEXT.unreadableBody} />
       ) : (
         <>
@@ -44,9 +55,19 @@ export default async function LeadsPage() {
             body={SENDING_TEXT.queueSummary(overview.messages)}
             action={{ label: SENDING_TEXT.openQueue(overview.messages.ready), href: '/leads/envois' }}
           />
-          <Link href="/leads/suivi" className="btn-ghost btn-sm leads__link">
-            <ChartLine size={13} aria-hidden="true" /> {TRACKING_TEXT.openTracking}
-          </Link>
+          <section aria-labelledby="h-horaires">
+            <h2 id="h-horaires" className="section-title">{LEADS_TEXT.scheduleTitle}</h2>
+            <p className="section-subtitle">{LEADS_TEXT.scheduleSubtitle}</p>
+            <ScheduleList lines={scheduleLines(PROSPECTING_TASKS, screen.schedule, now)} />
+          </section>
+          <div className="leads__links">
+            <Link href="/leads/suivi" className="btn-ghost btn-sm">
+              <ChartLine size={13} aria-hidden="true" /> {TRACKING_TEXT.openTracking}
+            </Link>
+            <Link href="/horaires" className="btn-ghost btn-sm">
+              <Clock size={13} aria-hidden="true" /> {LEADS_TEXT.allSchedules}
+            </Link>
+          </div>
 
           <div className="stats-grid">
             <StatTile label={LEADS_TEXT.keptTotal} value={overview.keptTotal} icon={Building2} hint={LEADS_TEXT.keptTotalHint} />
@@ -140,5 +161,5 @@ function CollectionNotice({ state }: { state: LeadsOverview['state'] }) {
   const settings = { label: LEADS_TEXT.settingsAction, href: '/parametres' }
   if (state === 'off') return <Notice tone="info" title={LEADS_TEXT.offTitle} body={LEADS_TEXT.offBody} action={settings} />
   if (state === 'no_key') return <Notice tone="warning" title={LEADS_TEXT.noKeyTitle} body={LEADS_TEXT.noKeyBody} action={settings} />
-  return <Notice tone="good" title={LEADS_TEXT.onTitle} body={LEADS_TEXT.onBody} />
+  return null
 }

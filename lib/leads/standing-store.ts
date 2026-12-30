@@ -55,6 +55,9 @@ interface DueRow {
   attempts: number
 }
 
+/** The most `lead_standings_due` answers. */
+export const STANDING_QUEUE_LIMIT = 100
+
 /** The prospects to look for today, accountants first; none within a week of a check by Google (`lead_standings_due`). */
 export async function leadsToPlace(today: string, limit: number): Promise<LeadToPlace[]> {
   const { data, error } = await createServiceClient().rpc('lead_standings_due', { p_today: today, p_limit: limit })

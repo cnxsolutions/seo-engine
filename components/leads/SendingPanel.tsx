@@ -10,13 +10,16 @@ import { MailCheck, MailWarning, Send, ShieldAlert } from 'lucide-react'
 import { formatMoment, Notice, StatTile } from '@/components/ui'
 import { LEADS_TEXT, PAUSE_REASON_TEXT, SENDING_OFF_TEXT, SENDING_TEXT } from '@/lib/leads/labels'
 import type { SendingState } from '@/lib/leads/send'
+import { passLabel } from '@/lib/schedule/labels'
+import { AGENDA } from '@/src/core/domain/schedule/agenda'
+import { nthPass } from '@/src/core/domain/schedule/passes'
 import { SendingSwitch } from './SendingSwitch'
 
 /** Whether anything leaves today, the day's count, and the rates of R10. */
-export function SendingPanel({ state }: { state: SendingState }) {
+export function SendingPanel({ state, now }: { state: SendingState; now: Date }) {
   return (
     <section className="leads-sending" aria-label={SENDING_TEXT.todayLabel}>
-      <SendingNotice state={state} />
+      <SendingNotice state={state} now={now} />
       <div className="stats-grid">
         <StatTile label={SENDING_TEXT.todayLabel} value={`${state.sentToday} / ${state.cap}`} icon={Send} hint={SENDING_TEXT.todayHint(state.cap)} />
         <StatTile label={SENDING_TEXT.windowSent} value={state.window.sent} icon={MailCheck} hint={SENDING_TEXT.windowSentHint(state.window.replied)} />
@@ -27,7 +30,7 @@ export function SendingPanel({ state }: { state: SendingState }) {
   )
 }
 
-function SendingNotice({ state }: { state: SendingState }) {
+function SendingNotice({ state, now }: { state: SendingState; now: Date }) {
   const settings = { label: LEADS_TEXT.settingsAction, href: '/parametres' }
   if (state.off && state.off.reason !== 'paused') {
     const text = SENDING_OFF_TEXT[state.off.reason]
@@ -41,7 +44,7 @@ function SendingNotice({ state }: { state: SendingState }) {
     )
   }
   return (
-    <Notice tone="good" title={SENDING_TEXT.onTitle} body={SENDING_TEXT.onBody}>
+    <Notice tone="good" title={SENDING_TEXT.onTitle} body={`${SENDING_TEXT.onBody} ${SENDING_TEXT.nextSending(passLabel(nthPass(AGENDA.sending, 1, now), now))}`}>
       <SendingSwitch paused={false} />
     </Notice>
   )

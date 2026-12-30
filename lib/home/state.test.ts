@@ -98,14 +98,14 @@ describe('campaignState', () => {
 
   it('tells a waiting campaign its date and its place (UX-R3)', () => {
     expect(campaignState(waiting(2, at('2026-12-26', 11, 50)), NOW)).toMatchObject({
-      step: 'research', title: 'Sujets prévus demain matin', detail: '2e dans la file, 2 recherches sur 3 à faire', yours: false,
+      step: 'research', title: 'Sujets prévus demain vers 11 h 50', detail: '2e dans la file, 2 recherches sur 3 à faire', yours: false,
     })
   })
 
   it('calls the operator for a search without an answer, or a session to open again', () => {
     const lacking = { state: 'unanswered', seeds: ['agence IA'], run_ids: ['r1'] } as const
     expect(campaignState(waiting(1, at('2026-12-25', 19, 50), { lacking: { ...lacking, seeds: ['agence IA'], run_ids: ['r1'] }, searches: { waiting: 1, failed: 1 } }), NOW))
-      .toMatchObject({ title: 'Sujets prévus ce soir', detail: '1re dans la file, 1 recherche sur 3 à faire, 1 sans réponse', yours: true })
+      .toMatchObject({ title: 'Sujets prévus aujourd’hui vers 19 h 50', detail: '1re dans la file, 1 recherche sur 3 à faire, 1 sans réponse', yours: true })
     expect(campaignState(waiting(1, at('2026-12-25', 19, 50), { searches: { stopped: true } }), NOW)).toMatchObject({ title: 'Recherche arrêtée', yours: true })
   })
 
@@ -230,8 +230,8 @@ describe('todoList: the Google profiles (F4)', () => {
 describe('what comes next', () => {
   const soon = waiting(1, at('2026-12-26', 11, 50))
   it('dates the next subjects and the next search', () => {
-    expect(nextEvent([waiting(2, at('2026-12-27', 8, 50)), soon], NOW)).toBe('Les prochains sujets à choisir sont prévus demain matin.')
-    expect(nextSearch([soon], NOW)).toBe('Prochaine recherche dans Google Ads : aujourd’hui vers 19 h 20')
+    expect(nextEvent([waiting(2, at('2026-12-27', 8, 50)), soon], NOW)).toBe('Les prochains sujets à choisir sont prévus demain vers 11 h 50.')
+    expect(nextSearch([soon], NOW)).toBe('Prochaine recherche dans Google Ads : aujourd’hui entre 19 h 20 et 19 h 40')
   })
 
   it('promises nothing when no search waits, or none can go', () => {

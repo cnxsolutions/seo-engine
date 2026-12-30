@@ -315,6 +315,7 @@ Ordre : le risque d'abord (légal, réputation d'envoi), puis la valeur.
 | **P9b** | Le nouvel audit : la place du prospect, le premier concurrent et ce qu'il a de plus, le test de Google sur téléphone (§ P9, migration 052) | A2, A5, A6, A8 | P9a | 1,5 j |
 | **P9c** | Le nouvel e-mail : la place du prospect face au premier concurrent, en chiffres ; sans écart prouvé, pas d'e-mail (§ P9, migration 053) | A5, A6, A8, MAIL-1, MAIL-7, R8, R9, R13 | P9b | 1 j |
 | **P9d** | Le nombre de clients qu'une des premières places peut amener, avec son calcul, dans l'audit et l'e-mail (§ P9, migration 054) | A6, A7 | P9c | 0,5 j |
+| **P9g** | Les heures de chaque étape, la date prévue de chaque prospect et la raison d'un e-mail qui attend (§ P9) | — | P9c | 0,5 j |
 | **P9f** | Les entreprises sans clientèle locale : la recherche Google au lieu de Google Maps | A2 à A7 | P9d | à estimer |
 
 Chaque lot a sa branche, sa PR (lot, identifiants couverts, écarts assumés, tests avant → après), sa CI verte et sa
@@ -492,6 +493,19 @@ réponse sur 54 envois. Le nouveau montre une seule chose : où est le prospect,
 - **Pas de bloc** sans volume, ni pour un prospect déjà parmi les trois premiers (`customersAtStake`). Le nombre de
   clients n'est pas un écart : il ne décide pas d'un e-mail (A5).
 - **Volume arrivé après l'audit** : l'audit est refait la nuit suivante, sauf si son e-mail est validé ou parti.
+
+### P9g. Les horaires, et pourquoi un e-mail attend
+
+« Tu dis à chaque fois quand est-ce que ça tourne » (CNX, 30/12/2026). Les écrans et le planificateur lisent la même liste
+d'heures (`src/core/domain/schedule/agenda.ts`, docs/design.md § 9.8).
+
+- **L'ordre des étapes** : entreprises à 11 h ; sites, audits et e-mails à 1 h 30 ; place sur Google Maps à 13 h 20 et
+  18 h 10 en semaine ; volumes au passage de Google Ads qui suit. Un prospect situé l'après-midi a donc son e-mail la nuit d'après.
+- **La date de chaque prospect** (`forecast.ts`) : son rang dans `lead_standings_due`, cinq par passage. Une prévision : un
+  comptable collecté demain passe devant. Au-delà des cent premiers, la file dit seulement « pas avant ».
+- **Un e-mail bloqué** : son audit date d'avant la comparaison (`gaps` vide) et la nuit n'arrive pas à le refaire, parce que
+  le site n'est pas ouvert ou ne répond pas. Le 30/12, les neuf e-mails « à valider » étaient dans ce cas. La file le dit,
+  donne le prochain essai, et ne les compte plus à valider.
 
 ---
 

@@ -26,9 +26,10 @@ import { requestIndexingForAllSites } from '@/lib/indexing/request'
 import { indexerFromEnv } from '@/lib/indexing/requester'
 import { buildReadyResearches, refreshOldestResearch } from '@/lib/keywords/campaign-research'
 import { processKeywordResearchQueue } from '@/lib/keywords/research-queue'
-import { POSTING_PASSES } from '@/src/core/domain/gbp/posting'
 import { STANDING_PASSES } from '@/src/core/domain/leads/standing'
-import { PLANNER_PASSES } from '@/src/core/domain/keywords/queue'
+import { SENDING_HOURS, SENDING_PASS_MINUTES } from '@/src/core/domain/leads/sending'
+import { AGENDA, cronExpression, EVERY_MINUTES } from '@/src/core/domain/schedule/agenda'
+import type { Rhythm } from '@/src/core/domain/schedule/passes'
 import {
   countHtmlWords,
   markGenerationRejected,
@@ -87,8 +88,6 @@ import { resolveCityDepartment } from '@/lib/geo/departments'
 let schedulerStarted = false
 const runningJobs = new Map<string, { startTime: number; pid: string }>()
 
-/** « Demander l'indexation » never starts at the same minute two days running. */
-const INDEX_REQUEST_JITTER_MS = 20 * 60 * 1000
 
 // ─── Job Configuration ───────────────────────────────────────────────────────────
 
@@ -209,6 +208,14 @@ function log(level: LogLevel, job: string, message: string, context?: Record<str
 
 // ─── Scheduler Initialization ────────────────────────────────────────────────────
 
+/** One task at the hours of the agenda: the screens announce the same ones. */
+function scheduleAt({ passes, days }: Rhythm, run: (pass: number) => Promise<void>): void {
+  for (const pass of passes) cron.schedule(cronExpression(pass, days), () => run(pass))
+}
+
+/** Late by a few minutes, never the same number two days running. */
+const startLate = ({ lateBy = 0 }: Rhythm): Promise<void> => new Promise((resolve) => setTimeout(resolve, Math.random() * lateBy * 60_000))
+
 export function initScheduler(): void {
   if (schedulerStarted || process.env.NEXT_RUNTIME === 'edge') {
     log('WARN', 'scheduler', 'Scheduler already started or running in edge runtime')
@@ -227,7 +234,7 @@ export function initScheduler(): void {
   void reapStalePublications()
 
   // Main editorial and publishing job - every 15 minutes
-  cron.schedule('*/15 * * * *', async () => {
+  cron.schedule(`*/${EVERY_MINUTES.pages} * * * *`, async () => {
     await runWithConcurrencyControl('main', async () => {
       // Sequenced first, not settled in parallel: what they recover must be
       // visible to the jobs below in this very tick.
@@ -260,7 +267,7 @@ export function initScheduler(): void {
   // at a time) and the receivable ones offered to the cycle in progress; the
   // ones CNX asked into the cycle from the console are tried (KW-10); the
   // planned ones follow their slot through production.
-  cron.schedule('*/2 * * * *', async () => {
+  cron.schedule(`*/${EVERY_MINUTES.clientRequests} * * * *`, async () => {
     await runWithConcurrencyControl('keywordRequests', async () => {
       await analyzeReceivedRequests().catch((error) =>
         log('ERROR', 'keywordRequests', 'Keyword request analysis failed', undefined, error instanceof Error ? error : new Error(String(error)))
@@ -278,7 +285,7 @@ export function initScheduler(): void {
   // the task above: a slow SMTP must not hold back the verdicts. The outbox is
   // filled by a trigger of migration 027, in the transaction of each status
   // change; lib/email/send-due.ts says who receives what.
-  cron.schedule('*/2 * * * *', async () => {
+  cron.schedule(`*/${EVERY_MINUTES.clientEmails} * * * *`, async () => {
     await runWithConcurrencyControl('emails', async () => {
       await sendDueEmails().catch((error) =>
         log('ERROR', 'emails', 'E-mail pass failed', undefined, error instanceof Error ? error : new Error(String(error)))
@@ -287,7 +294,7 @@ export function initScheduler(): void {
   })
 
   // Google Search Console sync - daily at 4:00 AM
-  cron.schedule('0 4 * * *', async () => {
+  scheduleAt(AGENDA.searchConsole, async () => {
     await runWithConcurrencyControl('gsc', async () => {
       await syncAllGsc()
     })
@@ -299,7 +306,7 @@ export function initScheduler(): void {
   // connections and token refreshes. Daily because every page carries its own
   // next date (J+2, J+4, J+7, weekly, monthly once indexed): a run only
   // inspects what is due (lib/indexing/check.ts).
-  cron.schedule('0 5 * * *', async () => {
+  scheduleAt(AGENDA.indexCheck, async () => {
     await runWithConcurrencyControl('indexCheck', async () => {
       await checkAllSitesIndexing()
     })
@@ -311,14 +318,12 @@ export function initScheduler(): void {
   // request per site and per run (lib/indexing/request.ts), so three runs make
   // the daily cap of three. Each run starts 0 to 20 minutes late, never twice
   // at the same minute. Off until INDEXER_URL and INDEXER_TOKEN are set.
-  for (const expression of ['0 10 * * *', '0 14 * * *', '30 17 * * *']) {
-    cron.schedule(expression, async () => {
-      await runWithConcurrencyControl('indexRequest', async () => {
-        await new Promise((resolve) => setTimeout(resolve, Math.random() * INDEX_REQUEST_JITTER_MS))
-        await requestIndexingForAllSites()
-      })
+  scheduleAt(AGENDA.indexRequests, async () => {
+    await runWithConcurrencyControl('indexRequest', async () => {
+      await startLate(AGENDA.indexRequests)
+      await requestIndexingForAllSites()
     })
-  }
+  })
 
   // Keyword Planner searches - six times a day, at the hours of PLANNER_PASSES (M3)
   //
@@ -327,20 +332,18 @@ export function initScheduler(): void {
   // be told « busy ». One search per pass, 0 to 20 minutes late like them (R9);
   // a sign-in page or a challenge blocks both until « Reprendre ». Off until
   // INDEXER_URL and INDEXER_TOKEN are set.
-  for (const pass of PLANNER_PASSES) {
-    cron.schedule(`${pass % 60} ${Math.floor(pass / 60)} * * *`, async () => {
-      await runWithConcurrencyControl('keywordResearch', async () => {
-        await new Promise((resolve) => setTimeout(resolve, Math.random() * INDEX_REQUEST_JITTER_MS))
-        await processKeywordResearchQueue()
-      })
+  scheduleAt(AGENDA.planner, async () => {
+    await runWithConcurrencyControl('keywordResearch', async () => {
+      await startLate(AGENDA.planner)
+      await processKeywordResearchQueue()
     })
-  }
+  })
 
   // Volumes read again after a month - daily at 10:50 (M6)
   //
   // Only puts searches in the queue above, for one campaign a day at most. Off
   // with the indexer: nothing would ever empty that queue.
-  cron.schedule('50 10 * * *', async () => {
+  scheduleAt(AGENDA.volumeRefresh, async () => {
     if (!indexerFromEnv()) return
     await runWithConcurrencyControl('keywordRefresh', async () => {
       await refreshOldestResearch()
@@ -351,7 +354,7 @@ export function initScheduler(): void {
   //
   // A research whose searches have all answered is grouped into subjects (one
   // model call). Two short reads when none is ready.
-  cron.schedule('*/5 * * * *', async () => {
+  cron.schedule(`*/${EVERY_MINUTES.subjects} * * * *`, async () => {
     await runWithConcurrencyControl('keywordSubjects', async () => {
       await buildReadyResearches()
     })
@@ -363,7 +366,7 @@ export function initScheduler(): void {
   // le mardi, et un jour manque se rattrape le lendemain (isDueThisWeek). A 9 h,
   // Chrome est libre : le passage du planificateur Google Ads est fini, la
   // premiere demande d'indexation part a 10 h.
-  cron.schedule('0 9 * * *', async () => {
+  scheduleAt(AGENDA.profiles, async () => {
     await runWithConcurrencyControl('profiles', async () => {
       await readDueProfiles()
     })
@@ -373,7 +376,7 @@ export function initScheduler(): void {
   //
   // Quatre minutes par fiche au plus. A 16 h, les commerces sont ouverts (Maps
   // classe aussi selon ce qui l'est) et Chrome est libre jusqu'a 17 h 30.
-  cron.schedule('0 16 * * *', async () => {
+  scheduleAt(AGENDA.maps, async () => {
     await runWithConcurrencyControl('maps', async () => {
       await measureDueProfiles()
     })
@@ -384,13 +387,11 @@ export function initScheduler(): void {
   // Lever les doutes, ecrire ceux qui sont dus, envoyer ceux qui ont un accord :
   // rien pour une fiche dont le rythme n'est pas regle (lib/gbp/posting.ts).
   // Chrome est libre a ces heures : ni passage, ni demande d'indexation.
-  for (const pass of POSTING_PASSES) {
-    cron.schedule(`${pass % 60} ${Math.floor(pass / 60)} * * *`, async () => {
-      await runWithConcurrencyControl('posts', async () => {
-        await runPosting()
-      })
+  scheduleAt(AGENDA.posts, async () => {
+    await runWithConcurrencyControl('posts', async () => {
+      await runPosting()
     })
-  }
+  })
 
   // Prospection : les entreprises creees, les domaines, puis la revue des
   // entreprises sans site, chaque jour a 11 h (docs/cadrage-leads.md P1, P2, P3c)
@@ -407,7 +408,7 @@ export function initScheduler(): void {
   // Sans effet tant que Parametres > Prospection n'est pas coche. Ses erreurs
   // restent dans sa tache (§ 4.6) : ni la generation ni la publication n'en
   // souffrent, et un echec des entreprises n'empeche pas les domaines.
-  cron.schedule('0 11 * * *', async () => {
+  scheduleAt(AGENDA.companies, async () => {
     await runWithConcurrencyControl('leadsCollect', async () => {
       await runLeadCollection().catch((error) =>
         log('ERROR', 'leadsCollect', 'Lead collection failed', undefined, error instanceof Error ? error : new Error(String(error)))
@@ -438,7 +439,7 @@ export function initScheduler(): void {
   // D'abord la purge (RGPD-3, P6) : les entreprises sans aucun contact depuis
   // trois ans s'effacent, interrupteur coupe ou non — la duree de conservation
   // ne depend pas de la collecte.
-  cron.schedule('30 1 * * *', async () => {
+  scheduleAt(AGENDA.night, async () => {
     await runWithConcurrencyControl('leadsQualify', async () => {
       await runLeadPurge().catch((error) =>
         log('ERROR', 'leadsQualify', 'Lead purge failed', undefined, error instanceof Error ? error : new Error(String(error)))
@@ -463,14 +464,12 @@ export function initScheduler(): void {
   // une dizaine de minutes. Sans effet sans l'interrupteur de la prospection.
   // Apres le dernier passage du jour, les volumes de leurs recherches rejoignent
   // la file du planificateur de mots-cles, en une seule recherche (P9d).
-  for (const pass of STANDING_PASSES) {
-    cron.schedule(`${pass % 60} ${Math.floor(pass / 60)} * * 1-5`, async () => {
-      await runWithConcurrencyControl('leadsPlace', async () => {
-        await runProspectPlacing()
-        if (pass === STANDING_PASSES.at(-1)) await runVolumeAsking()
-      })
+  scheduleAt(AGENDA.places, async (pass) => {
+    await runWithConcurrencyControl('leadsPlace', async () => {
+      await runProspectPlacing()
+      if (pass === STANDING_PASSES.at(-1)) await runVolumeAsking()
     })
-  }
+  })
 
   // Prospection : l'envoi des e-mails valides, toutes les dix minutes, en
   // semaine de 9 h a 18 h (docs/cadrage-leads.md P5, MAIL-5, R10)
@@ -480,7 +479,7 @@ export function initScheduler(): void {
   // Sans effet sans l'interrupteur, ce SMTP, le secret du webhook de Brevo, ou
   // avec une pause ouverte. Le conteneur est a l'heure de Paris (TZ) ; la regle
   // des heures relit tout de meme l'heure de Paris (src/core/domain/leads/sending.ts).
-  cron.schedule('*/10 9-17 * * 1-5', async () => {
+  cron.schedule(`*/${SENDING_PASS_MINUTES} ${SENDING_HOURS.start}-${SENDING_HOURS.end - 1} * * 1-5`, async () => {
     await runWithConcurrencyControl('leadsSend', async () => {
       await runProspectSending().catch((error) =>
         log('ERROR', 'leadsSend', 'Prospect sending failed', undefined, error instanceof Error ? error : new Error(String(error)))
