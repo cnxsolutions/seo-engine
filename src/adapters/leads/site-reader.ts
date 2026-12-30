@@ -25,18 +25,19 @@ import { guardedFetch, type GuardedFetchOptions, type GuardedResponse } from '@/
 import { addressAppearsIn, nameAppearsIn } from '@/src/core/domain/leads/domains'
 import { robotsAllows, robotsRules, type RobotsRule } from '@/src/core/domain/leads/robots'
 import {
+  announcement,
   classifySite,
   findPhones,
   findSirens,
   findSiteEmails,
   homeFacts,
   infoPageLinks,
-  isOpenSite,
   isSocialPage,
   keptAddress,
   phoneTappable,
   pickEmail,
   siteHost,
+  siteState,
   titleSaysMore,
   visibleText,
   type FoundEmail,
@@ -174,9 +175,9 @@ const SITEMAP_LIMITS = { timeoutMs: 10_000, maxBytes: 5_000_000, accept: 'applic
 const SITEMAPS = ['/sitemap.xml', '/sitemap_index.xml', '/wp-sitemap.xml']
 
 /**
- * The home of a site and its sitemap, measured for the audit. Null when the
- * site cannot be audited: closed by robots.txt, unreachable, not answering a
- * page, or not open to the public yet.
+ * The home of a site and its sitemap, measured for the audit, with what it is:
+ * open, or being prepared (P10). Null when the site cannot be audited: closed by
+ * robots.txt, unreachable, not answering a page, or a page nobody wrote.
  */
 export async function auditSite(siteUrl: string, deps: SiteReaderDeps = defaultDeps): Promise<SiteObservation | null> {
   const get: Get = (url, limits) => deps.fetch(url, { userAgent: READER_USER_AGENT, ...limits })
@@ -205,8 +206,11 @@ export async function auditSite(siteUrl: string, deps: SiteReaderDeps = defaultD
 
   const origin = new URL(home.url).origin
   const page = parsePage(home.body, home.url, origin)
-  if (!isOpenSite(facts, page.robotsNoindex)) return null
+  const state = siteState(facts, page.robotsNoindex)
+  if (!state) return null
   return {
+    state,
+    announcement: state === 'announced' ? announcement(facts) : null,
     siteUrl: home.url,
     https: facts.https,
     responseMs,

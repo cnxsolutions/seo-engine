@@ -8,11 +8,11 @@
 // immediate and asks nothing; going automatic asks first, and says what it
 // changes. The server decides on the figures, whatever this button showed.
 
-import { useRouter } from 'next/navigation'
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { Hand, Zap } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui'
+import { useScreenRefresh } from '@/components/use-screen-refresh'
 import { TRACKING_TEXT } from '@/lib/leads/labels'
 import type { ActivityGroup, Region } from '@/src/core/domain/leads/tracking'
 
@@ -24,8 +24,7 @@ interface SegmentSwitchProps {
 }
 
 export function SegmentSwitch({ activityGroup, region, label, automatic }: SegmentSwitchProps) {
-  const router = useRouter()
-  const [, startRefresh] = useTransition()
+  const { refresh } = useScreenRefresh()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -42,10 +41,10 @@ export function SegmentSwitch({ activityGroup, region, label, automatic }: Segme
       if (!response.ok) {
         const answer = (await response.json().catch(() => ({}))) as { error?: string }
         setError(answer.error ?? TRACKING_TEXT.failed)
-        if (response.status === 409) startRefresh(() => router.refresh())
+        if (response.status === 409) refresh()
         return false
       }
-      startRefresh(() => router.refresh())
+      refresh()
       return true
     } catch {
       setError(TRACKING_TEXT.failed)

@@ -16,7 +16,7 @@ import type { Client } from 'pg'
 import { connect } from '../scripts/db-connect.mjs'
 import { createSmtpMailer } from '@/lib/email/mailer'
 import { publicAudit, unsubscribe, unsubscribeState } from '@/lib/leads/audit-pages'
-import { readAuditPage } from '@/lib/leads/audit-list'
+import { readAuditPage, type AuditView } from '@/lib/leads/audit-list'
 import { leadsToAudit, saveAudits, type NewAudit } from '@/lib/leads/audits'
 import { saveCompanies } from '@/lib/leads/companies'
 import { saveCandidateDomains } from '@/lib/leads/domains'
@@ -45,6 +45,7 @@ const SIRENS = Object.values(CASES).map((entry) => entry.siren)
 const emailOf = (siren: string) => `contact-${STAMP}@site-${siren}.example-p4.fr`
 
 const OBSERVATION: SiteObservation = {
+  state: 'open', announcement: null,
   siteUrl: 'https://site.example-p4.fr/',
   https: false,
   responseMs: 800,
@@ -288,7 +289,7 @@ describe('les prospects a auditer', () => {
 
 describe('la liste des audits (P9h)', () => {
   const NOW = new Date(`${TODAY}T12:00:00Z`)
-  const shown = async (view: 'new' | 'behind' | 'old') => {
+  const shown = async (view: AuditView) => {
     const { items, counts } = await readAuditPage(view, 1, NOW)
     return { item: items.find(({ leadId }) => leadId === leadIds.get(CASES.due.siren)), count: counts[view] }
   }
@@ -314,6 +315,20 @@ describe('la liste des audits (P9h)', () => {
     expect(after.item).toBeUndefined()
     expect(after.count).toBe(behind.count - 1)
     expect((await shown('old')).item).toBeUndefined()
+  })
+
+  it('un site en preparation a sa vue, et n est pas « un concurrent devant » (P10)', async () => {
+    const before = { launch: await shown('launch'), behind: await shown('behind') }
+    const waiting = { ...OBSERVATION, state: 'announced' as const, announcement: 'bientôt en ligne' }
+    await saveAudits([{ ...audit(CASES.due.siren, D('nouveau')), report: buildReport(waiting, TODAY, BEHIND, '43.22A') }])
+    const launch = await shown('launch')
+    expect(launch.item).toMatchObject({ state: 'launch', message: null })
+    expect(launch.count).toBe(before.launch.count + 1)
+    expect((await shown('behind')).count).toBe(before.behind.count)
+    expect((await shown('behind')).item).toBeUndefined()
+    expect((await shown('new')).item?.state).toBe('launch')
+    await saveAudits([audit(CASES.due.siren, D('nouveau'))])
+    expect((await shown('launch')).item).toBeUndefined()
   })
 
   it('une page au-dela de la derniere est vide, pas une erreur', async () => {

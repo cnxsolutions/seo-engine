@@ -2,9 +2,11 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { buildReport, type AuditFindings, type SiteObservation } from '@/src/core/domain/leads/audit'
+import { BEHIND } from '@/src/core/domain/leads/audit.fixture'
 import { AuditView, type AuditViewProps } from './AuditView'
 
 const SITE: SiteObservation = {
+  state: 'open', announcement: null,
   siteUrl: 'https://plomberie-du-lac.fr/',
   https: false,
   responseMs: 2_100,
@@ -29,6 +31,47 @@ function render(overrides: Partial<AuditViewProps> = {}): string {
   }
   return renderToStaticMarkup(createElement(AuditView, props))
 }
+
+describe('AuditView — un site en préparation (P10)', () => {
+  const WAITING: SiteObservation = { ...SITE, state: 'announced', announcement: 'bientôt en ligne', wordCount: 12 }
+  const page = (site: Partial<SiteObservation> = {}, findings?: AuditFindings, activity: string | null = '43.22A') =>
+    render({ report: buildReport({ ...WAITING, ...site }, '2026-12-30', findings, activity) })
+
+  it('cite sa page, ne lui reproche rien, et dit quoi préparer', () => {
+    const html = page()
+    expect(html).toContain('Votre site arrive. Soyez trouvé dès le premier jour.')
+    expect(html).toContain('Le 30 décembre 2026, plomberie-du-lac.fr disait «\u00a0bientôt en ligne\u00a0».')
+    expect(html).toContain('Votre page d’accueil comptait 12 mots')
+    for (const absent of ['Ce que nous corrigerions', 'prospect-finding', 'prospect-tone--bad', 'prospect-score']) expect(html).not.toContain(absent)
+    for (const step of ['Votre fiche Google.', 'Une page par service.', 'Vos premiers avis.']) expect(html).toContain(`<strong>${step}</strong>`)
+    expect(html).toContain('Un logiciel pour vos devis et vos chantiers')
+    expect(html).toContain('On prépare votre ouverture ?')
+    expect(html.match(/href="mailto:/g)).toHaveLength(1)
+    expect(html).toContain('href="/confidentialite"')
+  })
+
+  it('sans recherche locale, montre l’étude et sa source ; avec un concurrent, le montre lui', () => {
+    const study = page()
+    expect(study).toContain('<strong>73 %</strong>')
+    expect(study).toContain('href="https://ahrefs.com/blog/how-long-does-it-take-to-rank/"')
+    const placed = page({}, BEHIND)
+    expect(placed).toContain('id="audit-leaders"')
+    expect(placed).toContain('id="audit-customers"')
+    expect(placed).not.toContain('73 %')
+  })
+
+  it('caché à Google : le dit, ajoute l’étape, et ne montre pas un résultat qui n’existe pas', () => {
+    const html = page({ state: 'hidden', announcement: null, robotsNoindex: true, wordCount: 180 })
+    expect(html).toContain('Votre site est encore caché à Google.')
+    expect(html).toContain('<strong>Laisser Google entrer.</strong>')
+    expect(html).not.toContain('prospect-preview')
+    expect(html).not.toContain('comptait')
+  })
+
+  it('un éditeur de logiciels ne se voit pas proposer de logiciel', () => {
+    expect(page({}, undefined, '62.01Z')).not.toContain('id="audit-tool"')
+  })
+})
 
 describe('AuditView — la page d audit (AUD-3)', () => {
   const html = render()

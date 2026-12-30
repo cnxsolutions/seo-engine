@@ -46,7 +46,7 @@ n'annonce aucune heure.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 3 231 tests (283 fichiers), tous verts
+npm test             # Vitest          — 3 276 tests (286 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -60,7 +60,7 @@ La base de developpement est un **Supabase local** (Docker Desktop doit tourner)
 ```bash
 npm run db:local:start   # API :54321 · Postgres :54322 · Studio :54323 · Mailpit :54324
 npm run db:local:reset   # baseline + migrations + demonstration (sites fictifs, campagnes inactives)
-npm run test:db          # tests d'integration *.db.test.ts (313) — rejoues en CI dans le job « base »
+npm run test:db          # tests d'integration *.db.test.ts (314) — rejoues en CI dans le job « base »
 ```
 
 `.env.local` pointe sur cette base ; il ne contient **aucun** acces a la
@@ -336,6 +336,12 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   prepare que sur un nombre positif. La signature (prenom, telephone) se saisit
   dans Parametres > Envoi de la prospection, jamais dans le code : sans elle,
   aucun e-mail ne se rend.
+  **Un site en preparation** (P10, `siteState`, `src/core/domain/leads/launch.ts`)
+  a son propre e-mail et sa propre page : sa page d'attente se cite, ne se
+  reproche pas, et l'offre est d'etre trouve des l'ouverture, plus l'outil de son
+  metier d'apres le code NAF. Il est a lui seul une raison d'ecrire
+  (`reasonsToWrite`) ; ses textes vivent dans `lib/leads/launch-text.ts`, et ce que
+  tout e-mail doit porter dans `lib/leads/email-outgoing.ts`.
   **Le nombre de clients** (P9d, 054, `src/core/domain/leads/demand.ts`) :
   recherches par mois x clics x appels, le calcul toujours affiche avec le
   resultat. Sans volume donne par Google, pas de nombre : jamais une valeur

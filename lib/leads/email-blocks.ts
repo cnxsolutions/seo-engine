@@ -61,12 +61,22 @@ function figureLine({ label, own, rival }: FigureRow): string {
   return `<tr><th scope="row" align="left" style="padding:6px 6px 6px 0;border-top:1px solid ${LINE};font-size:14px;line-height:1.35;font-weight:400;color:${INK};">${escapeHtml(label)}</th>${cell(own)}${cell(rival)}</tr>`
 }
 
-/** What there is to gain, in green: one figure, and what it stands for. */
-export function gainCard(figure: string, sentence: string): string {
+/** In green: one figure, and what it stands for. */
+export function figureCard(figure: string, sentence: string): string {
   const { ink, wash } = TONES.good
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px;"><tr><td style="background:${wash};border-radius:14px;padding:16px;">
 <p style="margin:0 0 4px;font-size:21px;line-height:1.2;font-weight:800;color:${ink};">${escapeHtml(figure)}</p>
 <p style="margin:0;font-size:14px;line-height:1.45;color:${INK};">${escapeHtml(sentence)}</p></td></tr></table>`
+}
+
+/** What CNX can prepare: a title and one line each, without colour — it is an offer, not a figure. */
+export function offerCards(offers: ReadonlyArray<{ title: string; detail: string }>): string {
+  const { wash } = TONES.neutral
+  return offers
+    .map(({ title, detail }) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px;"><tr><td style="background:${wash};border-radius:14px;padding:14px 16px;">
+<p style="margin:0 0 4px;font-size:15px;line-height:1.35;font-weight:700;color:${INK};">${escapeHtml(title)}</p>
+<p style="margin:0;font-size:14px;line-height:1.45;color:${INK};">${escapeHtml(detail)}</p></td></tr></table>`)
+    .join('')
 }
 
 /** A line of small print under the figures. */

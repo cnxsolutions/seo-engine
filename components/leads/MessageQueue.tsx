@@ -15,14 +15,16 @@
 // hides the row at once; a refusal brings it back with the server's own words.
 
 import { useRouter } from 'next/navigation'
-import { useId, useState, useTransition } from 'react'
+import { useId, useState } from 'react'
 import { Ban, Check, ExternalLink, Handshake, MailCheck, PenLine, ThumbsDown } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { LeadStanding } from '@/components/leads/LeadStanding'
 import { Button, formatDay, formatMoment } from '@/components/ui'
+import { useScreenRefresh } from '@/components/use-screen-refresh'
 import { MESSAGE_STATUS_LABELS, OUTCOME_LABELS, SENDING_TEXT, SITE_CLASS_LABELS, STANDING_TEXT } from '@/lib/leads/labels'
 import type { QueueMessage } from '@/lib/leads/messages'
 import { CORRECTION_CHARS } from '@/src/core/domain/leads/sending'
+import { rowState, shownRows, type ClickedRows } from './clicked-rows'
 
 type Gesture = 'validate' | 'discard' | 'replied' | 'client' | 'declined'
 
@@ -37,9 +39,9 @@ interface Correcting {
 
 export function MessageQueue({ items }: { items: QueueMessage[] }) {
   const router = useRouter()
-  const [, startRefresh] = useTransition()
+  const { refresh } = useScreenRefresh()
   const [pendingId, setPendingId] = useState<string | null>(null)
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
+  const [clicked, setClicked] = useState<ClickedRows>(new Map())
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
 
   const [discarding, setDiscarding] = useState<QueueMessage | null>(null)
@@ -58,18 +60,18 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
       })
       if (response.ok) return null
       const answer = (await response.json().catch(() => ({}))) as { error?: string }
-      if (response.status === 409) startRefresh(() => router.refresh())
+      if (response.status === 409) refresh()
       return answer.error ?? SENDING_TEXT.failed
     } catch {
       return SENDING_TEXT.failed
     }
   }
 
-  function hide(id: string, on: boolean) {
-    setHidden((current) => {
-      const next = new Set(current)
-      if (on) next.add(id)
-      else next.delete(id)
+  function hide(item: QueueMessage, on: boolean) {
+    setClicked((current) => {
+      const next = new Map(current)
+      if (on) next.set(item.id, rowState(item))
+      else next.delete(item.id)
       return next
     })
   }
@@ -78,14 +80,14 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
   async function act(item: QueueMessage, gesture: Gesture): Promise<boolean> {
     setPendingId(item.id)
     setRowErrors((errors) => ({ ...errors, [item.id]: '' }))
-    hide(item.id, true)
+    hide(item, true)
     const error = await send(item, { action: gesture })
     setPendingId(null)
     if (error) {
-      hide(item.id, false)
+      hide(item, false)
       setRowErrors((errors) => ({ ...errors, [item.id]: error }))
     }
-    startRefresh(() => router.refresh())
+    refresh()
     return error === null
   }
 
@@ -96,14 +98,14 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
     setDialogBusy(false)
     if (error) return setDialogError(error)
     close()
-    hide(item.id, true)
-    startRefresh(() => router.refresh())
+    hide(item, true)
+    refresh()
   }
 
   return (
     <>
       <ul className="request-queue">
-        {items.filter((item) => !hidden.has(item.id)).map((item) => {
+        {shownRows(items, clicked).map((item) => {
           const name = item.companyLabel ?? item.companyName
           const blocked = item.blockedNote !== null
           const status = item.outcome ? OUTCOME_LABELS[item.outcome] : blocked ? BLOCKED_STATUS : MESSAGE_STATUS_LABELS[item.status]
@@ -173,7 +175,7 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
 
                 {!blocked && (
                   <details className="lead-message__fold">
-                    <summary>{SENDING_TEXT.gapsTitle}</summary>
+                    <summary>{item.launch ? SENDING_TEXT.offersTitle : SENDING_TEXT.gapsTitle}</summary>
                     {item.gaps?.length === 0 ? (
                       <p className="meta">{SENDING_TEXT.noGap}</p>
                     ) : item.gaps ? (

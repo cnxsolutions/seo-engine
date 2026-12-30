@@ -393,8 +393,8 @@ remplacent les liens « Retour » d'un écran à l'autre. Deux publics. Aucun é
   qui passe par une `ConfirmDialog` disant ce qui change ; un segment qui ne remplit pas les conditions dit pourquoi
   (« Une plainte », « Encore 15 e-mails avant de pouvoir juger »). Les tableaux défilent à 375 px, la colonne
   « Segment » garde une largeur lisible.
-- **Audits** (`/leads/audits`, P9h, `components/leads/AuditList.tsx`) : tous les audits, avec ou sans e-mail. Trois vues,
-  « Nouveau modèle » (par défaut), « Un concurrent devant », « Ancien modèle », paginées par 20, les plus d'écarts
+- **Audits** (`/leads/audits`, P9h, `components/leads/AuditList.tsx`) : tous les audits, avec ou sans e-mail. Quatre vues,
+  « Nouveau modèle » (par défaut), « Un concurrent devant », « Sites en préparation » (P10), « Ancien modèle », paginées par 20, les plus d'écarts
   d'abord. Chaque ligne : l'entreprise, son site, le jour de l'audit et la vitesse donnée par Google ; au centre, où en
   est l'audit (« Un concurrent devant », « Aucun écart net », « Comparaison cette nuit », « Comparaison à venir »,
   « Pas de recherche locale », « Fenêtre passée »), sa place, puis ce qui manque pour qu'un e-mail en sorte et quand ;
@@ -413,6 +413,12 @@ remplacent les liens « Retour » d'un écran à l'autre. Deux publics. Aucun é
   50) ; ce que dit son site ; trois gestes au plus. P9d y ajoute, après « Pourquoi on l'appelle avant vous », le nombre de clients : le
   résultat en grand sur vert, puis chaque terme du calcul sur sa ligne, et « Une estimation, pas une promesse ». Barres et anneaux sont des SVG dont la taille est un attribut : la CSP
   de la page refuse un `style`. `components/leads/AuditRival.tsx`, `lib/leads/audit-rival-text.ts`.
+- **Site en préparation** (P10, `components/leads/AuditLaunch.tsx`, `lib/leads/email-launch.ts`) : rien en rouge pour une
+  page qui attend. La page s'ouvre sur ce que le site disait, cité avec sa date ; puis les premiers sur Google Maps et le
+  nombre de clients, ou, sans recherche locale, un chiffre d'étude sur vert avec sa source ; ce qui doit être prêt le
+  jour de l'ouverture ; l'outil du métier, en trois points et une phrase sur l'IA. L'e-mail suit le même ordre, avec deux
+  cases grises pour ce que CNX peut préparer : une offre n'est pas un chiffre, elle n'a pas de couleur. Dans la file, le
+  pli dit « Son site est en préparation : ce que l'e-mail lui propose ».
 - **E-mail au prospect** (P9c, `lib/leads/email.ts`, `email-blocks.ts`) : le cadre bleu nuit de tous les e-mails. En titre, le
   premier écart (« On ne vous trouve pas »). Puis deux cases côte à côte, « Vous » en rouge et le premier en vert : la
   place en grand, les avis dessous ; deux lignes de chiffres sur les sites, mêmes couleurs que l'audit ; le nombre de clients sur vert, avec son calcul en petit

@@ -19,6 +19,7 @@ export function exampleEmail({ to, signature, origin, today }: { to: string; sig
   const page = `${origin}${LEADS_PRIVACY_PATH}`
   const report = buildReport(
     {
+      state: 'open', announcement: null,
       siteUrl: 'https://exemple-plomberie.example/',
       https: true,
       responseMs: 400,

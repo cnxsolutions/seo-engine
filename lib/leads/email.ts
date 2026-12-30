@@ -5,135 +5,49 @@
 //
 // A fixed template filled with the audit's figures (decision 11: no AI, so
 // nothing invented): where the prospect stands on Google Maps, beside the first
-// one, how many customers that is worth, then the audit, then one thing to do. Short on purpose: the reasons are
-// on the audit page.
+// one, how many customers that is worth, then the audit, then one thing to do.
+// Short on purpose: the reasons are on the audit page. The reminder (decision 9)
+// goes once, at J+6, shorter.
 //
-// It REFUSES to render without a proven gap (A5), without someone who signs it,
-// and without what R8 asks — who writes to whom and why, the link to the
-// prospect's data and rights (where the sources are told), the way to never
-// receive another — or with a link that is not one: an e-mail without them must
-// not exist, even as a draft. The reminder (decision 9: once, at J+6, shorter)
-// carries the same.
+// It REFUSES to render without a proven gap (A5). A site about to open has none
+// and gets its own e-mail (email-launch.ts, P10). What both carry, R8 first, is
+// in email-outgoing.ts.
 //
-// No image at all (R9: no pixel, no remote picture a client could load), the
-// CNX frame of every e-mail of the engine (lib/email/layout.ts), every value
-// escaped (R13): the company's name comes from Sirene, the domain from the
-// Internet, the first one's sign from Google Maps, the corrections from the
-// operator. The one-click unsubscribe headers of RFC 8058 go with both.
+// Every value is escaped (R13): the company's name comes from Sirene, the domain
+// from the Internet, the first one's sign from Google Maps, the corrections from
+// the operator.
 
-import { ACCENT, actionButton, emailFrame, escapeHtml, INK, MUTED, paragraph, safeHref } from '@/lib/email/layout'
+import { ACCENT, actionButton, escapeHtml, paragraph } from '@/lib/email/layout'
 import type { OutgoingEmail } from '@/lib/email/templates'
 import type { AuditPlace, AuditReport, AuditRival } from '@/src/core/domain/leads/audit'
-import { comparedRows, customersAtStake, emailGaps, firstSteps, headlineOf, type ComparedRow, type Side } from '@/src/core/domain/leads/comparison'
-import type { Signature } from '@/src/core/domain/leads/signature'
-import { CUSTOMERS_TEXT, customersCount, customersPeriod, customersSum, headlineText, mapsSearchUrl, ordinal, placeSentence, placeVerdict, reviewsText, RIVAL_TEXT, rowText, STEP_TEXT } from './audit-rival-text'
-import { figureTable, gainCard, smallPrint, versusCards, type CellTone, type FigureRow, type VersusCard } from './email-blocks'
+import { comparedRows, emailGaps, firstSteps, headlineOf, type ComparedRow, type Side } from '@/src/core/domain/leads/comparison'
+import { headlineText, mapsSearchUrl, ordinal, placeSentence, placeVerdict, reviewsText, RIVAL_TEXT, rowText, STEP_TEXT } from './audit-rival-text'
+import { figureTable, smallPrint, versusCards, type CellTone, type FigureRow, type VersusCard } from './email-blocks'
+import { renderLaunchEmail, renderLaunchReminder } from './email-launch'
+import { capitalized, gain, identified, outgoing, requiredLink, type Block, type Identified, type ProspectEmailInput } from './email-outgoing'
 import { EMAIL_TEXT, emailSign, gapPhrase } from './email-text'
-import type { ProspectLinks } from './links'
 
-export interface ProspectEmailInput {
-  to: string
-  companyName: string
-  domain: string
-  report: AuditReport
-  links: ProspectLinks
-  /** Null: not typed yet in Paramètres. */
-  signature: Signature | null
-  /** The operator's subject (MAIL-4); the template's when null or absent. */
-  subject?: string | null
-}
-
-/** A link of the e-mail, escaped — or the refusal to render without it. */
-function requiredLink(url: string, what: string): string {
-  const href = safeHref(url)
-  if (!href) throw new Error(`e-mail de prospection incomplet : ${what}`)
-  return href
-}
-
-interface Checked {
-  name: string
-  domain: string
-  subject: string | null
-  audit: string
-  privacy: string
-  unsubscribe: string
-  signature: Signature
-  report: AuditReport
+interface Checked extends Identified {
   /** The gap the e-mail opens on. */
   gap: ComparedRow
   place: AuditPlace
   rival: AuditRival
 }
 
-/** What both e-mails cannot go without, checked before a line is written. */
+/** Beside what no e-mail goes without, the proven gap this one is written on (A5). */
 function checkedInput(input: ProspectEmailInput): Checked {
-  const name = input.companyName.trim()
-  const domain = input.domain.trim()
-  if (!name) throw new Error('e-mail de prospection incomplet : nom de l’entreprise')
-  if (!domain) throw new Error('e-mail de prospection incomplet : site')
-  const audit = requiredLink(input.links.audit, 'lien de l’audit')
-  const privacy = requiredLink(input.links.privacy, 'lien de la politique de confidentialité')
-  const unsubscribe = requiredLink(input.links.unsubscribePage, 'lien de désinscription')
-  // The header of RFC 8058 points there: an e-mail whose one click leads nowhere is not rendered either.
-  requiredLink(input.links.unsubscribeOneClick, 'désinscription en un clic')
-  const { report, signature } = input
-  const { place, rival } = report
-  const [gap] = emailGaps(report)
+  const { place, rival } = input.report
+  const [gap] = emailGaps(input.report)
   if (!gap || !place || !rival) throw new Error('aucun écart prouvé avec un concurrent')
-  if (!signature) throw new Error('la signature manque, à saisir dans Paramètres, « Envoi de la prospection »')
-  // A subject is one line: a line break would let it write headers of its own.
-  const subject = input.subject?.replace(/\s+/g, ' ').trim() || null
-  return { name, domain, subject, audit, privacy, unsubscribe, signature, report, gap, place, rival }
+  return { ...identified(input), gap, place, rival }
 }
 
-interface Content {
-  /** After the search, in the subject; alone, the title. */
-  phrase: string
-  /** The card, already escaped. */
-  body: string
-  /** The same, as plain text. */
-  lines: string[]
-}
-
-/** The frame, the signature and the mentions of R8 around either e-mail. */
-function outgoing(input: ProspectEmailInput, checked: Checked, { phrase, body, lines }: Content): OutgoingEmail {
-  const { signature, place } = checked
-  const purpose = EMAIL_TEXT.purpose(checked.name)
-  const link = (href: string, label: string) => `<a href="${href}" style="color:${MUTED};">${escapeHtml(label)}</a>`
-  const footer = `${escapeHtml(purpose)}<br>${link(checked.privacy, EMAIL_TEXT.dataLink)} · ${link(checked.unsubscribe, EMAIL_TEXT.optOutLink)}`
-  const signed = `${escapeHtml(signature.name)}<br>${EMAIL_TEXT.company}, <a href="tel:${escapeHtml(signature.dial)}" style="color:${INK};white-space:nowrap;">${escapeHtml(signature.phone)}</a>`
-  return {
-    to: input.to,
-    subject: checked.subject ?? `${EMAIL_TEXT.search(place.query)} : ${phrase}`,
-    html: emailFrame({
-      eyebrow: EMAIL_TEXT.onMaps(place.query),
-      title: phrase.charAt(0).toUpperCase() + phrase.slice(1),
-      body: body + paragraph(signed),
-      action: null,
-      footer,
-    }),
-    text: [
-      ...lines,
-      '',
-      signature.name,
-      `${EMAIL_TEXT.company}, ${signature.phone}`,
-      '',
-      '—',
-      purpose,
-      `${EMAIL_TEXT.dataLink} : ${input.links.privacy}`,
-      `${EMAIL_TEXT.optOutLink} : ${input.links.unsubscribePage}`,
-    ].join('\n'),
-    headers: {
-      'List-Unsubscribe': `<${input.links.unsubscribeOneClick}>`,
-      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-    },
-  }
-}
-
-interface Block {
-  html: string
-  lines: string[]
-}
+/** The search in the subject and above the title, one phrase in both. */
+const headed = ({ query }: AuditPlace, phrase: string) => ({
+  subject: `${EMAIL_TEXT.search(query)} : ${phrase}`,
+  eyebrow: EMAIL_TEXT.onMaps(query),
+  title: capitalized(phrase),
+})
 
 /** You and the first one, place and reviews; one sentence when the prospect's own place is not known. */
 function versus({ place, rival }: Checked): Block {
@@ -169,15 +83,6 @@ function sites(report: AuditReport): Block {
   }
 }
 
-/** How many customers a first place can bring, and the sum behind it (A7); empty without a figure from Google. */
-function gain({ report }: Checked): Block {
-  const customers = customersAtStake(report)
-  if (!customers || !report.demand) return { html: '', lines: [] }
-  const figure = `${customersCount(customers)} ${customersPeriod(customers)}`
-  const sum = customersSum(report.demand, customers)
-  return { html: gainCard(figure, CUSTOMERS_TEXT.gain) + smallPrint(sum), lines: ['', `${figure}. ${CUSTOMERS_TEXT.gain}`, sum] }
-}
-
 /** « Votre site est bon » — unless a figure just above says otherwise. */
 function soundSite({ report, place }: Checked): string | null {
   const headline = headlineOf(report)
@@ -185,12 +90,13 @@ function soundSite({ report, place }: Checked): string | null {
 }
 
 export function renderProspectEmail(input: ProspectEmailInput): OutgoingEmail {
+  if (input.report.launch) return renderLaunchEmail(input, input.report.launch)
   const checked = checkedInput(input)
   const { report, place, domain, gap } = checked
   const intro = placeSentence(place)
   const compared = versus(checked)
   const figures = sites(report)
-  const customers = gain(checked)
+  const customers = gain(report)
   const readOn = RIVAL_TEXT.readOn(place.readOn)
   const sound = soundSite(checked)
   const auditIntro = EMAIL_TEXT.auditIntro(domain)
@@ -200,7 +106,7 @@ export function renderProspectEmail(input: ProspectEmailInput): OutgoingEmail {
   const reply = step ? EMAIL_TEXT.replyStep : EMAIL_TEXT.reply
 
   return outgoing(input, checked, {
-    phrase: gapPhrase(gap, place),
+    ...headed(place, gapPhrase(gap, place)),
     body: [
       paragraph(escapeHtml(EMAIL_TEXT.greeting)),
       paragraph(escapeHtml(intro)),
@@ -237,13 +143,14 @@ export function renderProspectEmail(input: ProspectEmailInput): OutgoingEmail {
 
 /** The reminder (MAIL-7): the essential and the audit again, and the promise that it is the last message. */
 export function renderReminderEmail(input: ProspectEmailInput): OutgoingEmail {
+  if (input.report.launch) return renderLaunchReminder(input)
   const checked = checkedInput(input)
   const intro = EMAIL_TEXT.reminderIntro(checked.place.query)
   const compared = versus(checked)
-  const customers = gain(checked)
+  const customers = gain(checked.report)
 
   return outgoing(input, checked, {
-    phrase: EMAIL_TEXT.reminderTitle,
+    ...headed(checked.place, EMAIL_TEXT.reminderTitle),
     body: [
       paragraph(escapeHtml(EMAIL_TEXT.greeting)),
       paragraph(escapeHtml(intro)),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AuditPlace, AuditReport, AuditRival, PhoneTest } from './audit'
-import { comparedRows, customersAtStake, emailGaps, firstSteps, headlineOf, provenGaps } from './comparison'
+import { comparedRows, customersAtStake, emailGaps, firstSteps, headlineOf, provenGaps, reasonsToWrite } from './comparison'
 
 const phone = (speed: number | null, mainContentMs: number | null): PhoneTest => ({ speed, accessibility: 90, quality: 90, seo: 90, mainContentMs })
 const PLACE: AuditPlace = { query: 'plombier Brest', outcome: 'ranked', rank: 14, resultsRead: 57, readOn: '2026-12-30', own: { rating: 4.8, reviews: 100 }, leaders: [] }
@@ -9,7 +9,7 @@ const RIVAL: AuditRival = { rank: 1, name: 'Alpha', website: 'https://alpha.test
 
 function report(overrides: Partial<AuditReport> = {}): AuditReport {
   return {
-    version: 2, siteUrl: 'https://site.test/', readOn: '2026-12-31', seen: null,
+    version: 2, siteUrl: 'https://site.test/', readOn: '2026-12-31', seen: null, launch: null,
     checks: [{ id: 'pages', verdict: 'ok', value: 40 }],
     place: PLACE, rival: RIVAL, demand: null, test: phone(86, 2_400), ...overrides,
   }
@@ -40,6 +40,15 @@ describe('comparedRows — chiffre contre chiffre', () => {
 
   it('devant lui, aucun ecart n est prouve (A5)', () => {
     expect(provenGaps(report({ place: { ...PLACE, rank: 1, own: { rating: 5, reviews: 200 } }, rival: { ...RIVAL, rank: 2 }, checks: [{ id: 'pages', verdict: 'ok', value: 60 }] }))).toEqual([])
+  })
+})
+
+describe('reasonsToWrite — ce que la nuit compte avant de preparer un e-mail', () => {
+  it('un site en preparation en est une, meme sans concurrent (P10) ; un site ouvert sans ecart, aucune', () => {
+    const launch = { announced: 'bientôt en ligne', noindex: false, words: 12, tool: 'crm' as const }
+    expect(reasonsToWrite(report({ launch, place: null, rival: null, checks: [], test: null }))).toBe(1)
+    expect(reasonsToWrite(report({ launch, place: ABSENT }))).toBeGreaterThan(1)
+    expect(reasonsToWrite(report({ place: null, rival: null }))).toBe(0)
   })
 })
 

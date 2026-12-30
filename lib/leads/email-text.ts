@@ -51,7 +51,7 @@ export const EMAIL_TEXT = {
   reply: 'Répondez à ce message pour en parler.',
   company: 'CNX Solutions',
   // R8: who writes, to whom and why; the source of the data and the rights, one click away; the way out.
-  purpose: (company: string) => `CNX Solutions écrit à ${company} pour lui proposer ses services de création de site et de référencement.`,
+  purpose: (company: string) => `CNX Solutions écrit à ${company} pour lui proposer ses services de création de site, de référencement et de logiciels sur mesure.`,
   dataLink: 'Vos données et vos droits',
   optOutLink: 'Ne plus recevoir nos messages',
   // The reminder (MAIL-7, decision 9): once, at J+6, shorter than the first e-mail.

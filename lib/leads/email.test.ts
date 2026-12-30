@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { buildReport, type AuditFindings, type ReadPlace, type SiteObservation } from '@/src/core/domain/leads/audit'
 import { ABSENT_PLACE, BEHIND } from '@/src/core/domain/leads/audit.fixture'
 import { readSignature } from '@/src/core/domain/leads/signature'
-import { renderProspectEmail, renderReminderEmail, type ProspectEmailInput } from './email'
+import { renderProspectEmail, renderReminderEmail } from './email'
+import type { ProspectEmailInput } from './email-outgoing'
 import { exampleEmail } from './email-example'
 import { prospectLinks } from './links'
 
 const SITE: SiteObservation = {
+  state: 'open', announcement: null,
   siteUrl: 'https://plomberie-du-lac.fr/',
   https: true,
   responseMs: 900,

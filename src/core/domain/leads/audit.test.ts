@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { auditChecks, buildReport, readReport, type AuditFindings, type SiteObservation } from './audit'
 
 const GOOD: SiteObservation = {
+  state: 'open', announcement: null,
   siteUrl: 'https://plomberie-du-lac.fr/',
   https: true,
   responseMs: 420,
@@ -98,7 +99,7 @@ describe('le rapport', () => {
       ],
       subjects: ['a', 'b', 'c'],
     }
-    expect(readReport(old)).toEqual({ version: 1, siteUrl: old.siteUrl, readOn: old.readOn, seen: null, checks: [{ id: 'https', verdict: 'ok', value: null }], place: null, rival: null, demand: null, test: null })
+    expect(readReport(old)).toEqual({ version: 1, siteUrl: old.siteUrl, readOn: old.readOn, seen: null, checks: [{ id: 'https', verdict: 'ok', value: null }], launch: null, place: null, rival: null, demand: null, test: null })
   })
 
   it('refuse ce qui n est pas un rapport', () => {
@@ -108,6 +109,29 @@ describe('le rapport', () => {
     expect(readReport({ ...report, checks: [{ id: 'inconnu', verdict: 'ok', value: null }] })).toBeNull()
     expect(readReport({ ...report, checks: [{ id: 'https', verdict: 'ok', value: 'x' }] })).toBeNull()
     expect(readReport({ ...report, seen: { title: 1, description: '' } })).toBeNull()
+  })
+})
+
+describe('un site en preparation (P10)', () => {
+  const WAITING: SiteObservation = { ...GOOD, state: 'announced', announcement: 'bientôt en ligne', title: 'Dulac', metaDescription: '', wordCount: 12, https: false }
+
+  it('garde les mots de sa page, l outil de son metier, et ne lui reproche rien', () => {
+    const report = buildReport(WAITING, '2026-12-30', undefined, '43.22A')
+    expect(report).toMatchObject({ version: 2, checks: [], launch: { announced: 'bientôt en ligne', noindex: false, words: 12, tool: 'jobs' } })
+    expect(readReport(JSON.parse(JSON.stringify(report)))).toEqual(report)
+  })
+
+  it('cache a Google, sans rien annoncer', () => {
+    const report = buildReport({ ...WAITING, state: 'hidden', announcement: null, robotsNoindex: true }, '2026-12-30')
+    expect(report.launch).toEqual({ announced: null, noindex: true, words: 12, tool: 'crm' })
+  })
+
+  it('un site ouvert n en a pas ; un rapport abime ne s ouvre pas', () => {
+    expect(buildReport(GOOD, '2026-12-30', undefined, '43.22A').launch).toBeNull()
+    const report = buildReport(WAITING, '2026-12-30')
+    for (const launch of [{}, 'bientôt', { announced: 3, noindex: false, words: 1, tool: null }, { announced: null, noindex: true, words: 1, tool: 'fusee' }]) {
+      expect(readReport({ ...report, launch }), JSON.stringify(launch)).toBeNull()
+    }
   })
 })
 

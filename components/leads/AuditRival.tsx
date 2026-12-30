@@ -49,7 +49,7 @@ export function OutsideLink({ href, children }: { href: string; children: ReactN
 /** Red is the prospect's own gap, and nothing else. */
 const OWN_TONE: Readonly<Record<ComparedRow['side'], string>> = { behind: 'bad', ahead: 'good', even: 'neutral', unknown: 'neutral' }
 
-function Card({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+export function Card({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section className="prospect__card" aria-labelledby={id}>
       <h2 id={id} className="prospect__heading">{title}</h2>
