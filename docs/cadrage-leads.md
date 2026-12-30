@@ -504,7 +504,8 @@ d'heures (`src/core/domain/schedule/agenda.ts`, docs/design.md § 9.8).
 - **La date de chaque prospect** (`forecast.ts`) : son rang dans `lead_standings_due`, cinq par passage. Une prévision : un
   comptable collecté demain passe devant. Au-delà des cent premiers, la file dit seulement « pas avant ».
 - **Un e-mail bloqué** : son audit date d'avant la comparaison (`gaps` vide) et la nuit n'arrive pas à le refaire, parce que
-  le site n'est pas ouvert ou ne répond pas. Le 30/12, les neuf e-mails « à valider » étaient dans ce cas. La file le dit,
+  le site s'ouvre sur une page d'attente ou réservée, ou ne répond pas. Le 30/12, les neuf e-mails « à valider » étaient
+  dans ce cas, et les neuf sites répondaient : « Bientôt en ligne » n'est pas « ne répond pas », la file dit la raison,
   donne le prochain essai, et ne les compte plus à valider.
 
 ---

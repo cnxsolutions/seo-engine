@@ -161,11 +161,13 @@ export const SENDING_TEXT = {
   nextPlace: (when: string) => `prochaine lecture ${when}`,
   nextPlaceStopped: (reason: string) => `à l’arrêt : ${reason}`,
   blockedTitle: (count: number) => (count > 1 ? `${count} e-mails attendent un nouvel audit` : 'Un e-mail attend un nouvel audit'),
-  blockedBody: 'Le site de ces prospects n’est pas encore ouvert au public, ou ne répond pas. Il n’y a rien à valider pour eux.',
+  blockedBody: 'Le site de ces prospects n’est pas encore lancé : il s’ouvre sur une page d’attente (« Bientôt en ligne ») ou réservée. Plus rarement, il n’a pas répondu. Il n’y a rien à comparer avec un concurrent, donc rien à valider.',
   blockedStatus: 'En attente du site',
-  blocked: (next: string, until: string) =>
-    `Son audit doit être refait avec la comparaison, mais son site n’est pas ouvert au public ou ne répond pas. L’outil réessaie ${next}, puis chaque nuit jusqu’au ${until}. Si le site ne s’ouvre pas d’ici là, cet e-mail s’efface seul.`,
-  blockedLast: 'Son site ne s’est pas ouvert à temps et sa fenêtre de contact se ferme : cet e-mail s’efface cette nuit.',
+  blockedWaitingPage: 'Son site s’ouvre, mais n’affiche encore qu’une page d’attente, du type « Bientôt en ligne » : rien à comparer avec un concurrent.',
+  blockedOther: 'Son site affiche une page d’attente ou réservée, ou n’a pas répondu à l’outil : rien à comparer avec un concurrent.',
+  blockedRetry: (next: string, until: string) =>
+    `L’outil réessaie ${next}, puis chaque nuit jusqu’au ${until}. Si le site n’est pas lancé d’ici là, cet e-mail s’efface seul.`,
+  blockedLast: 'Son site n’a pas été lancé à temps et sa fenêtre de contact se ferme : cet e-mail s’efface cette nuit.',
   nextSending: (when: string) => `Prochain passage ${when}.`,
   validatedOn: (moment: string) => `Validé le ${moment}`,
   validatedBySegment: 'validé par son segment automatique',

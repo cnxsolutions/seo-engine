@@ -23,10 +23,20 @@ describe('standingNote', () => {
 
 describe('blockedNote', () => {
   it('dit pourquoi, le prochain essai, et jusqu a quand', () => {
-    expect(blockedNote('2027-01-13', NOW)).toMatch(/pas ouvert au public ou ne répond pas\. L’outil réessaie cette nuit à 1 h 30, puis chaque nuit jusqu’au mercredi 13 janvier\. Si/)
+    expect(blockedNote('construction', '2027-01-13', NOW)).toMatch(/L’outil réessaie cette nuit à 1 h 30, puis chaque nuit jusqu’au mercredi 13 janvier\. Si/)
+  })
+
+  it('une page d attente s ouvre : la phrase ne dit jamais que le site ne repond pas', () => {
+    const note = blockedNote('construction', '2027-01-13', NOW)
+    expect(note).toContain('Son site s’ouvre, mais n’affiche encore qu’une page d’attente')
+    expect(note).not.toContain('pas répondu')
+  })
+
+  it('sans page d attente reconnue, dit les deux raisons possibles', () => {
+    expect(blockedNote('faible', '2027-01-13', NOW)).toContain('Son site affiche une page d’attente ou réservée, ou n’a pas répondu à l’outil')
   })
 
   it('sa fenetre se ferme avant la nuit suivante : plus aucun essai n est promis', () => {
-    expect(blockedNote('2026-12-30', NOW)).toBe('Son site ne s’est pas ouvert à temps et sa fenêtre de contact se ferme : cet e-mail s’efface cette nuit.')
+    expect(blockedNote('construction', '2026-12-30', NOW)).toBe('Son site n’a pas été lancé à temps et sa fenêtre de contact se ferme : cet e-mail s’efface cette nuit.')
   })
 })

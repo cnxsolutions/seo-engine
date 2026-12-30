@@ -138,7 +138,7 @@ export function renderMessage(row: MessageRow, corrections: Corrections, origin:
   if (!row.email) throw new Error('le prospect n’a plus d’adresse')
   if (!row.audit_token || !row.unsubscribe_token || !report || !row.domain) throw new Error('l’audit du site manque')
   // Built before P9b, without any competitor: the night builds it again, unless the site is not open yet.
-  if (report.version === 1) throw new Error('l’audit de ce site doit être refait, et son site n’est pas ouvert')
+  if (report.version === 1) throw new Error('l’audit de ce site doit être refait, et son site n’est pas encore lancé')
   const input = {
     to: row.email,
     companyName: corrections.companyLabel ?? row.name,
@@ -161,7 +161,7 @@ function auditUrlOf(row: MessageRow, origin: string | null): string | null {
   return auditPreviewUrl(prospectLinks(origin, { token: row.audit_token, unsubscribeToken: row.unsubscribe_token }).audit)
 }
 
-/** Its audit dates from before the comparison (P9b), and every night fails to make it again: the site is not open, or does not answer. */
+/** Its audit dates from before the comparison (P9b), and every night fails to make it again: the site is still a waiting page, or does not answer. */
 const isBlocked = (row: MessageRow): boolean => row.status === 'ready' && readReport(row.report)?.version === 1
 
 /** A first e-mail whose place on Maps is still to be read. */
@@ -210,7 +210,7 @@ function toQueueMessage(row: MessageRow, origin: string | null, signature: Signa
     auditViewedAt: row.viewed_at,
     standing: row.standing,
     standingNote: awaitsPlace(row) ? standingNote(row.lead_id, placeQueue, STANDING_QUEUE_LIMIT, now) : null,
-    blockedNote: blocked ? blockedNote(row.contact_until, now) : null,
+    blockedNote: blocked ? blockedNote(row.site_class, row.contact_until, now) : null,
   }
 }
 
