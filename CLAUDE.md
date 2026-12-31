@@ -46,7 +46,7 @@ n'annonce aucune heure.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 3 279 tests (286 fichiers), tous verts
+npm test             # Vitest          — 3 290 tests (286 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 

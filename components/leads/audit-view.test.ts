@@ -103,6 +103,21 @@ describe('AuditView — la page d audit (AUD-3)', () => {
     expect(clean).not.toContain('prospect-finding ')
   })
 
+  it('un site bien construit mais lent a s afficher a quelque chose a corriger', () => {
+    const fine: SiteObservation = {
+      ...SITE, responseMs: 740, https: true, hasViewport: true, titleSaysMore: true, wordCount: 500, internalPages: 6,
+      metaDescription: 'Dépannage, installation et entretien de plomberie à Troyes, devis gratuit sous 24 heures.',
+    }
+    const slow = render({
+      report: buildReport(fine, '2026-12-20', { place: null, demand: null, rivalPages: null, rivalTest: null, test: { speed: 76, accessibility: 100, quality: 96, seo: 100, mainContentMs: 7_100 } }),
+    }).replace(/[\u00a0\u202f]/g, ' ')
+    expect(slow).not.toContain('Rien à corriger')
+    expect(slow).toContain('Ce que nous corrigerions')
+    expect(slow).toContain('prospect-finding--bad')
+    expect(slow).toContain('Votre page met 7,1 s à s’afficher sur téléphone')
+    expect(slow).not.toContain('Votre site répond vite')
+  })
+
   it('un rapport d avant P8, sans citation, s affiche encore', () => {
     const old = render({ report: { ...buildReport(SITE, '2026-12-20'), seen: null } })
     expect(old).not.toContain('prospect-preview')

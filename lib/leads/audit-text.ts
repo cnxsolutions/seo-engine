@@ -39,6 +39,13 @@ const TEXTS: Texts = {
     check.verdict === 'ok'
       ? { title: 'Votre site s’adapte aux téléphones', detail: null }
       : { title: 'Votre site ne s’adapte pas aux téléphones', detail: 'Il s’y affiche en tout petit : il faut zoomer pour lire et pour cliquer.' },
+  display: (check) =>
+    check.verdict === 'ok'
+      ? { title: 'Votre page s’affiche vite sur téléphone', detail: null }
+      : {
+          title: `Votre page met ${seconds(check.value ?? 0)}\u00a0s à s’afficher sur téléphone`,
+          detail: 'Google conseille 2,5\u00a0s au plus. En attendant, vos visiteurs regardent une page incomplète. Commencez par alléger les images et ce qui se charge en premier.',
+        },
   title: (check) => {
     if (check.verdict === 'ok') return { title: 'Votre titre dans Google ne se limite pas à votre nom', detail: null }
     return check.value === 0

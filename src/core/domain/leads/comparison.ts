@@ -15,7 +15,7 @@
 //
 // Pure: no network, no database.
 
-import type { AuditPlace, AuditReport, CheckId } from './audit'
+import { sortChecks, type AuditCheck, type AuditPlace, type AuditReport, type CheckId, type Verdict } from './audit'
 import { customersFrom, type Customers } from './demand'
 
 export type Side = 'behind' | 'even' | 'ahead' | 'unknown'
@@ -34,6 +34,8 @@ const HALF = 2
 const RATING_GAP = 0.3
 /** Google's own line between a good and a slow display, in milliseconds. */
 export const GOOD_DISPLAY_MS = 2_500
+/** And the one above which it is poor. */
+const POOR_DISPLAY_MS = 4_000
 const DISPLAY_GAP_MS = 1_000
 /** Google shows three establishments above its results. */
 const SHOWN_FIRST = 3
@@ -132,9 +134,31 @@ export function headlineOf(report: AuditReport): Headline {
   return place.rank <= SHOWN_FIRST ? 'shown' : 'below'
 }
 
+/**
+ * What there is to say of the home: our checks, and the display Google measured.
+ * Its test says more of the speed than our one read, which is then only kept
+ * when the server was slow: the page never says « rien à corriger » under a
+ * display Google finds slow.
+ */
+export function homeChecks({ checks, test }: AuditReport): AuditCheck[] {
+  if (!test) return [...checks]
+  const ours = checks.filter((check) => check.id !== 'speed' || check.verdict !== 'ok')
+  return test.mainContentMs === null ? ours : sortChecks([...ours, { id: 'display', verdict: displayVerdict(test.mainContentMs), value: test.mainContentMs }])
+}
+
+/** On the tenth of a second the page shows: « 2,5 s » is what Google advises, not more. */
+function displayVerdict(ms: number): Verdict {
+  const shown = Math.round(ms / 100) * 100
+  if (shown <= GOOD_DISPLAY_MS) return 'ok'
+  return shown <= POOR_DISPLAY_MS ? 'warn' : 'bad'
+}
+
+const isSlow = ({ test }: AuditReport): boolean =>
+  test !== null && ((test.speed !== null && test.speed < POOR_SCORE) || (test.mainContentMs !== null && displayVerdict(test.mainContentMs) === 'bad'))
+
 /** Nothing to fix on the home, and Google's test does not say otherwise. */
-export function isSound({ checks, test }: AuditReport): boolean {
-  return checks.every((check) => check.verdict === 'ok') && (test === null || test.speed === null || test.speed >= POOR_SCORE)
+export function isSound(report: AuditReport): boolean {
+  return homeChecks(report).every((check) => check.verdict === 'ok') && !isSlow(report)
 }
 
 // ─── What to do first ────────────────────────────────────────────────────────
@@ -144,7 +168,7 @@ const STEPS = 3
 
 /** Three gestures at most, the one that brings the most customers first. */
 export function firstSteps(report: AuditReport): StepId[] {
-  const { place, checks, test } = report
+  const { place, checks } = report
   const behind = new Set(provenGaps(report).map((row) => row.id))
   const toFix = (id: CheckId) => checks.some((check) => check.id === id && check.verdict !== 'ok')
   const steps: Array<[StepId, boolean]> = [
@@ -155,7 +179,7 @@ export function firstSteps(report: AuditReport): StepId[] {
     ['mobile', toFix('mobile')],
     ['pages', behind.has('pages') || toFix('pages')],
     ['title', toFix('title')],
-    ['speed', test?.speed != null && test.speed < POOR_SCORE],
+    ['speed', isSlow(report)],
   ]
   return steps.filter(([, needed]) => needed).map(([id]) => id).slice(0, STEPS)
 }

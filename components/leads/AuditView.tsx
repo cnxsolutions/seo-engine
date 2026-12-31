@@ -17,6 +17,7 @@ import { AuditLaunch } from './AuditLaunch'
 import { CustomersCard, LeadersCard, OutsideLink, PhoneTestCard, PlaceHeadline, StepsCard, VersusCard } from './AuditRival'
 import { GooglePreview } from './GooglePreview'
 import type { AuditReport } from '@/src/core/domain/leads/audit'
+import { homeChecks } from '@/src/core/domain/leads/comparison'
 
 export interface AuditViewProps {
   domain: string
@@ -57,10 +58,10 @@ export function AuditView({ domain, report, privacyHref, unsubscribeHref }: Audi
 }
 
 function OpenSite({ domain, report }: { domain: string; report: AuditReport }) {
-  const findings = report.checks.filter((check) => check.verdict !== 'ok')
+  const checks = homeChecks(report)
+  const findings = checks.filter((check) => check.verdict !== 'ok')
   const { place, rival, test } = report
-  // Google's test says more of the speed than our one read: the two must not disagree on the page.
-  const good = report.checks.filter((check) => check.verdict === 'ok' && !(check.id === 'speed' && test))
+  const good = checks.filter((check) => check.verdict === 'ok')
 
   return (
     <>

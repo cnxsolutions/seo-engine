@@ -36,8 +36,8 @@ import { publicName } from './person-name'
 import type { SiteState } from './site'
 import type { Competitor, RankedPlace, SeenPlace, StandingOutcome } from './standing'
 
-/** Most costly first: the order the checks are listed in, within one verdict. */
-export const CHECK_IDS = ['indexable', 'https', 'mobile', 'title', 'content', 'pages', 'phone', 'description', 'speed'] as const
+/** Most costly first: the order the checks are listed in, within one verdict. `display` is Google's, read from its test (`homeChecks`), never stored. */
+export const CHECK_IDS = ['indexable', 'https', 'mobile', 'display', 'title', 'content', 'pages', 'phone', 'description', 'speed'] as const
 export type CheckId = (typeof CHECK_IDS)[number]
 
 /** Checks of the reports built before P8, no longer shown (migration 045 has them built again). */
