@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isPublicLeadPath } from './gate'
-import { isLeadToken, leadsOrigin, newLeadToken, prospectLinks } from './links'
+import { isLeadToken, leadsOrigin, newLeadToken, previewHtml, prospectLinks } from './links'
 
 describe('leadsOrigin — l adresse de la prospection, tiree de celle du moteur', () => {
   it('remplace le premier nom, ou le met devant', () => {
@@ -30,5 +30,26 @@ describe('les jetons', () => {
       privacy: 'https://leads.cnx-solutions.fr/confidentialite',
     })
     expect(() => prospectLinks('https://leads.cnx-solutions.fr', { token: '../x', unsubscribeToken: 'B'.repeat(43) })).toThrow(/jeton/)
+  })
+})
+
+describe('previewHtml — l e-mail tel que l ecran de l operateur le montre', () => {
+  const links = prospectLinks('https://leads.cnx-solutions.fr', { token: 'A'.repeat(43), unsubscribeToken: 'B'.repeat(43) })
+  const link = (href: string) => `<a href="${href}" style="color:#687080;">Lien</a>`
+
+  it('ouvre l audit a part, sans le compter comme ouvert par le prospect', () => {
+    expect(previewHtml(link(links.audit))).toBe(`<a href="${links.audit}?apercu=1" target="_blank" rel="noopener noreferrer" style="color:#687080;">Lien</a>`)
+  })
+
+  it('ouvre a part tout autre lien, tel quel', () => {
+    for (const href of [links.privacy, 'https://www.google.com/maps/search/plombier%20Troyes?hl=fr&amp;x=1']) {
+      expect(previewHtml(link(href))).toContain(`<a href="${href}" target="_blank"`)
+    }
+  })
+
+  it('n ouvre ni la desinscription du prospect, ni un appel', () => {
+    for (const href of [links.unsubscribePage, 'tel:+33123456789']) {
+      expect(previewHtml(link(href))).toBe('<a style="color:#687080;">Lien</a>')
+    }
   })
 })
