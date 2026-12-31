@@ -27,7 +27,7 @@ import type { SiteClass } from '@/src/core/domain/leads/site'
 import { reasonText } from './audit-rival-text'
 import { renderProspectEmail, renderReminderEmail } from './email'
 import { launchOffers } from './launch-text'
-import { auditPreviewUrl, leadsOrigin, prospectLinks } from './links'
+import { auditPreviewUrl, leadsOrigin, previewHtml, prospectLinks } from './links'
 import { blockedNote, standingNote } from './forecast'
 import { leadsToPlace, readStanding, STANDING_COLUMNS, STANDING_QUEUE_LIMIT, type LeadStanding } from './standing-store'
 
@@ -106,7 +106,7 @@ export interface QueueMessage {
   gaps: { title: string; detail: string }[] | null
   /** The audit as the prospect will see it, without counting as an opening; null without one. */
   auditUrl: string | null
-  /** What will leave: rendered now for a ready e-mail, the frozen one afterwards. */
+  /** What will leave, with the operator's links: rendered now for a ready e-mail, the frozen one afterwards. */
   preview: { subject: string; html: string } | null
   /** Why a ready e-mail cannot be rendered (no gap, no signature, no address): it cannot be validated either. */
   previewError: string | null
@@ -174,13 +174,13 @@ const awaitsPlace = (row: MessageRow): boolean => row.status === 'ready' && row.
 
 function toQueueMessage(row: MessageRow, origin: string | null, signature: Signature | null, placeQueue: readonly string[], now: Date): QueueMessage {
   const blocked = isBlocked(row)
-  let preview: QueueMessage['preview'] = row.subject && row.html ? { subject: row.subject, html: row.html } : null
+  let preview: QueueMessage['preview'] = row.subject && row.html ? { subject: row.subject, html: previewHtml(row.html) } : null
   let previewError: string | null = null
   if (row.status === 'ready' && !blocked) {
     try {
       if (!origin) throw new Error('APP_PUBLIC_URL absente du serveur')
       const email = renderMessage(row, { companyLabel: row.company_label, subjectLabel: row.subject_label }, origin, signature)
-      preview = { subject: email.subject, html: email.html }
+      preview = { subject: email.subject, html: previewHtml(email.html) }
     } catch (error) {
       previewError = error instanceof Error ? error.message : String(error)
     }

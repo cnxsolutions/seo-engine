@@ -198,8 +198,8 @@ export function MessageQueue({ items }: { items: QueueMessage[] }) {
                     <p className="lead-message__subject">
                       <span className="field-label">{SENDING_TEXT.subjectLabel}</span> {item.preview.subject}
                     </p>
-                    {/* Sandboxed: no script, and its links open nothing — « Ne plus recevoir » is the prospect's to click. */}
-                    <iframe className="lead-message__preview" title={SENDING_TEXT.previewLabel(name)} sandbox="" loading="lazy" srcDoc={item.preview.html} />
+                    {/* Sandboxed: no script; its links open in another tab, « Ne plus recevoir » opens nothing (previewHtml). */}
+                    <iframe className="lead-message__preview" title={SENDING_TEXT.previewLabel(name)} sandbox="allow-popups allow-popups-to-escape-sandbox" loading="lazy" srcDoc={item.preview.html} />
                   </details>
                 ) : (
                   item.previewError && <p className="request-queue__why request-queue__error">{SENDING_TEXT.cannotPreview(item.previewError)}</p>

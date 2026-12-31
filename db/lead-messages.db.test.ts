@@ -232,6 +232,9 @@ describe('la preparation de la nuit (R6, R7)', () => {
     expect(ours[0]).toMatchObject({ step: 1, status: 'ready', town: 'TROYES', previewError: null, blockedNote: null, standingNote: expect.stringContaining('Google Maps') })
     expect(ours[0].preview?.subject).toContain('on ne vous trouve pas')
     expect(ours[0].preview?.html).toContain('01 23 45 67 89')
+    // On screen its button opens the operator's own link, and nobody unsubscribes the prospect by mistake.
+    expect(ours[0].preview?.html).toContain(`href="${ours[0].auditUrl}" target="_blank"`)
+    expect(ours[0].preview?.html).not.toContain('/desinscription/')
     expect(ours[0].gaps?.map((gap) => gap.title)).toEqual(['Il est sur la carte.', 'Il a 130 avis.', 'Son site a 55 pages, le vôtre 3.'])
     expect(queue.counts.ready).toBeGreaterThanOrEqual(2)
   })
