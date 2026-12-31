@@ -191,7 +191,7 @@ export const STEP_TEXT: Readonly<Record<StepId, { title: string; detail: string 
   mobile: { title: 'Rendre votre site lisible sur téléphone.', detail: 'Aujourd’hui, il faut zoomer pour lire et pour cliquer.' },
   pages: { title: 'Créer une page par service.', detail: 'Chaque page est une recherche de plus où l’on peut vous trouver.' },
   title: { title: 'Dire votre métier et votre ville dans votre titre.', detail: 'C’est la ligne sur laquelle on clique dans Google.' },
-  speed: { title: 'Alléger votre page d’accueil.', detail: 'Google lui donne moins de 50 sur 100 en vitesse, sur téléphone.' },
+  speed: { title: 'Alléger votre page d’accueil.', detail: 'Au test de Google, elle est lente à s’afficher sur téléphone.' },
 }
 
 // ─── The rest ────────────────────────────────────────────────────────────────

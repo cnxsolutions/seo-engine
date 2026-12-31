@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AuditPlace, AuditReport, AuditRival, PhoneTest } from './audit'
-import { comparedRows, customersAtStake, emailGaps, firstSteps, headlineOf, provenGaps, reasonsToWrite } from './comparison'
+import { comparedRows, customersAtStake, emailGaps, firstSteps, headlineOf, homeChecks, provenGaps, reasonsToWrite } from './comparison'
 
 const phone = (speed: number | null, mainContentMs: number | null): PhoneTest => ({ speed, accessibility: 90, quality: 90, seo: 90, mainContentMs })
 const PLACE: AuditPlace = { query: 'plombier Brest', outcome: 'ranked', rank: 14, resultsRead: 57, readOn: '2026-12-30', own: { rating: 4.8, reviews: 100 }, leaders: [] }
@@ -77,11 +77,38 @@ describe('emailGaps — pas d ecart prouve, pas d e-mail (A5, P9c)', () => {
   })
 })
 
+describe('homeChecks — la mesure de Google parle avant la notre', () => {
+  const speed = { id: 'speed', verdict: 'ok', value: 740 } as const
+  const seen = (test: PhoneTest | null) => homeChecks(report({ checks: [speed], test }))
+
+  it.each([
+    [2_400, 'ok'],
+    // Shown « 2,5 s », as the figure Google advises.
+    [2_549, 'ok'],
+    [2_600, 'warn'],
+    [4_000, 'warn'],
+    [7_100, 'bad'],
+  ])('affiche en %i ms : %s', (ms, verdict) => {
+    expect(seen(phone(76, ms))).toEqual([{ id: 'display', verdict, value: ms }])
+  })
+
+  it('sans test, ou sans temps mesure, rien d invente', () => {
+    expect(seen(null)).toEqual([speed])
+    expect(seen(phone(76, null))).toEqual([])
+  })
+
+  it('un serveur lent reste dit a cote, le pire d abord', () => {
+    const slow = { id: 'speed', verdict: 'bad', value: 3_400 } as const
+    expect(homeChecks(report({ checks: [slow], test: phone(76, 3_000) })).map(({ id }) => id)).toEqual(['speed', 'display'])
+  })
+})
+
 describe('headlineOf — ce que la page dit d abord', () => {
   it.each([
     ['un bon site que personne ne trouve', { place: ABSENT }, 'hidden'],
     ['un site a corriger, absent', { place: ABSENT, checks: [{ id: 'https', verdict: 'bad', value: null }] }, 'absent'],
     ['un site que Google trouve lent, absent', { place: ABSENT, test: phone(31, 9_000) }, 'absent'],
+    ['un site bien note mais lent a s afficher, absent', { place: ABSENT, test: phone(76, 7_100) }, 'absent'],
     ['une fiche hors de la liste', { place: { ...PLACE, outcome: 'unranked', rank: null } }, 'unlisted'],
     ['le premier', { place: { ...PLACE, rank: 1 } }, 'first'],
     ['parmi les trois que Google montre', { place: { ...PLACE, rank: 3 } }, 'shown'],
@@ -100,6 +127,10 @@ describe('firstSteps — trois gestes au plus', () => {
 
   it('un site cache a Google passe avant tout', () => {
     expect(firstSteps(report({ checks: [{ id: 'indexable', verdict: 'bad', value: null }] }))[0]).toBe('indexable')
+  })
+
+  it('un affichage lent est a reprendre, meme avec une note correcte', () => {
+    expect(firstSteps(report({ place: null, rival: null, test: phone(76, 7_100) }))).toEqual(['speed'])
   })
 
   it('rien a faire, rien de dit', () => {

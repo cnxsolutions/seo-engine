@@ -33,6 +33,13 @@ describe('AuditList — un audit se lit sans son e-mail (P9h)', () => {
     expect(html).not.toContain('/leads/envois')
   })
 
+  it('dit qu’un audit sans concurrent est incomplet, et quand il sera complété', () => {
+    const awaiting = render({ state: 'awaiting', note: 'Sa place sera lue lundi à 13 h 20.' })
+    expect(awaiting).toContain('Audit incomplet')
+    expect(awaiting).toContain('Sa place sera lue lundi à 13 h 20.')
+    expect(render({ state: 'tonight' })).toContain('Audit incomplet')
+  })
+
   it('un ancien audit n’annonce pas de test de vitesse à venir', () => {
     expect(render({ state: 'old', speed: null })).not.toContain('Vitesse')
     expect(render({ state: 'awaiting', speed: null })).toContain('Vitesse pas encore testée')

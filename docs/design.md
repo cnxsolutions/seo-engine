@@ -396,7 +396,7 @@ remplacent les liens « Retour » d'un écran à l'autre. Deux publics. Aucun é
 - **Audits** (`/leads/audits`, P9h, `components/leads/AuditList.tsx`) : tous les audits, avec ou sans e-mail. Quatre vues,
   « Nouveau modèle » (par défaut), « Un concurrent devant », « Sites en préparation » (P10), « Ancien modèle », paginées par 20, les plus d'écarts
   d'abord. Chaque ligne : l'entreprise, son site, le jour de l'audit et la vitesse donnée par Google ; au centre, où en
-  est l'audit (« Un concurrent devant », « Aucun écart net », « Comparaison cette nuit », « Comparaison à venir »,
+  est l'audit (« Un concurrent devant », « Aucun écart net », « Audit incomplet : comparaison cette nuit », « Audit incomplet : comparaison à venir »,
   « Pas de recherche locale », « Fenêtre passée »), sa place, puis ce qui manque pour qu'un e-mail en sorte et quand ;
   à droite « Voir l'audit », la page du prospect, sans compter une ouverture.
 - **Page d'audit** (`/a/<lien>`, P4, refaite en P8) : vue par le prospect, depuis son téléphone. Mobile d'abord
