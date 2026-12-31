@@ -40,6 +40,26 @@ export function leadsOrigin(appPublicUrl: string): string {
 export const AUDIT_PREVIEW_PARAM = 'apercu'
 export const auditPreviewUrl = (auditUrl: string): string => `${auditUrl}?${AUDIT_PREVIEW_PARAM}=1`
 
+/**
+ * A prospect's e-mail as the operator's screen shows it. Its links open beside
+ * the screen: inside the frame, our public pages refuse to show and the e-mail
+ * went blank. The audit opens by the operator's own link, and what would act
+ * for the prospect (unsubscribing, calling) opens nothing.
+ */
+export function previewHtml(html: string): string {
+  return html.replace(/<a href="([^"]*)"/g, (_, href: string) => {
+    const opened = operatorHref(href)
+    return opened ? `<a href="${opened}" target="_blank" rel="noopener noreferrer"` : '<a'
+  })
+}
+
+function operatorHref(href: string): string | null {
+  if (!/^https?:/.test(href)) return null
+  const { pathname } = new URL(href)
+  if (pathname.startsWith('/desinscription/')) return null
+  return pathname.startsWith('/a/') ? auditPreviewUrl(href) : href
+}
+
 export interface ProspectLinks {
   audit: string
   /** The page that asks for a click (the link at the foot of the e-mail). */

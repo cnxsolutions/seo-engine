@@ -16,9 +16,9 @@ const ITEM: QueueMessage = {
 const render = (item: Partial<QueueMessage>) => renderToStaticMarkup(createElement(MessageQueue, { items: [{ ...ITEM, ...item }] }))
 
 describe('la file montre l e-mail tel que le prospect le verra (P9c)', () => {
-  it('dans un cadre ferme : ni script, ni lien qui s ouvre', () => {
+  it('dans un cadre ferme : aucun script, et ses liens s ouvrent dans un autre onglet', () => {
     const html = render({})
-    expect(html).toMatch(/<iframe[^>]* sandbox=""/)
+    expect(html).toMatch(/<iframe[^>]* sandbox="allow-popups allow-popups-to-escape-sandbox"/)
     expect(html).not.toContain('<script>')
     expect(html).toContain('Il a 130 avis.')
   })
