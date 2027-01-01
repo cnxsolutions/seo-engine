@@ -160,9 +160,34 @@ const ANCHOR = /<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))[^>]*>
  * legal notice first: it carries the SIREN and, often, the address.
  */
 export function infoPageLinks(html: string, pageUrl: string, limit = 3): string[] {
+  const ranked: Array<[number, string]> = []
+  for (const { target, label } of ownLinks(html, pageUrl)) {
+    const words = normalizeForMatch(`${decodeURIComponentSafe(target.pathname)} ${label}`)
+    const rank = LEGAL_PAGE.test(words) ? 0 : CONTACT_PAGE.test(words) ? 1 : ABOUT_PAGE.test(words) ? 2 : -1
+    if (rank >= 0) ranked.push([rank, target.toString()])
+  }
+  ranked.sort((a, b) => a[0] - b[0])
+  return [...new Set(ranked.map(([, url]) => url))].slice(0, limit)
+}
+
+/** The page of one product, as Shopify, WooCommerce, Wix, Squarespace and PrestaShop write it. */
+const PRODUCT_PAGE = /\/(?:(?:products?|produits?|product-page|shop\/p|boutique|shop)\/([^/]+)|(\d+-[^/]+)\.html)\/?$/i
+
+/** The products a home shows first (P9f): one product reached by two paths is read once. */
+export function productPageLinks(html: string, pageUrl: string, limit: number): string[] {
+  const found = new Map<string, string>()
+  for (const { target } of ownLinks(html, pageUrl)) {
+    const slug = PRODUCT_PAGE.exec(target.pathname)
+    const name = slug?.[1] ?? slug?.[2]
+    if (name && !found.has(name)) found.set(name, target.toString())
+  }
+  return [...found.values()].slice(0, limit)
+}
+
+/** The links of a page to other pages of its own site, in page order. */
+function* ownLinks(html: string, pageUrl: string): Generator<{ target: URL; label: string }> {
   const base = new URL(pageUrl)
   const host = siteHost(base.hostname)
-  const ranked: Array<[number, string]> = []
   for (const match of html.matchAll(ANCHOR)) {
     const href = (match[1] ?? match[2] ?? match[3] ?? '').trim()
     let target: URL
@@ -173,14 +198,9 @@ export function infoPageLinks(html: string, pageUrl: string, limit = 3): string[
     }
     if ((target.protocol !== 'http:' && target.protocol !== 'https:') || siteHost(target.hostname) !== host) continue
     if (NOT_A_PAGE.test(target.pathname) || target.pathname === base.pathname) continue
-    const words = normalizeForMatch(`${decodeURIComponentSafe(target.pathname)} ${visibleText(match[4])}`)
-    const rank = LEGAL_PAGE.test(words) ? 0 : CONTACT_PAGE.test(words) ? 1 : ABOUT_PAGE.test(words) ? 2 : -1
-    if (rank < 0) continue
     target.hash = ''
-    ranked.push([rank, target.toString()])
+    yield { target, label: visibleText(match[4]) }
   }
-  ranked.sort((a, b) => a[0] - b[0])
-  return [...new Set(ranked.map(([, url]) => url))].slice(0, limit)
 }
 
 function decodeURIComponentSafe(value: string): string {

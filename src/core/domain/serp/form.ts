@@ -143,6 +143,17 @@ const UNCLASSIFIABLE_HOSTS = [
   'viamichelin.fr',
 ]
 
+/** Ce qu'est un site connu de ces listes, d'après son nom d'hôte ; null pour tous les autres. */
+export type KnownHostKind = 'directory' | 'shop' | 'guide' | 'social'
+
+export function knownHostKind(host: string): KnownHostKind | null {
+  const among = (hosts: readonly string[]) => hosts.some((known) => isHost(host, known))
+  if (isDirectoryHost(host)) return 'directory'
+  if (among(SHOP_HOSTS)) return 'shop'
+  if (among(GUIDE_HOSTS)) return 'guide'
+  return among(UNCLASSIFIABLE_HOSTS) ? 'social' : null
+}
+
 const PRODUCT_SEGMENTS = new Set(['produit', 'produits', 'product', 'products', 'dp', 'fiche-produit', 'achat'])
 const SHOP_SEGMENTS = new Set(['boutique', 'shop', 'store', 'catalogue'])
 

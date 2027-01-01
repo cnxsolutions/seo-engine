@@ -318,7 +318,7 @@ Ordre : le risque d'abord (légal, réputation d'envoi), puis la valeur.
 | **P9g** | Les heures de chaque étape, la date prévue de chaque prospect et la raison d'un e-mail qui attend (§ P9) | — | P9c | 0,5 j |
 | **P9h** | Un écran pour les audits, des onglets, un suivi qui s'ouvre (§ P9, migration 055) | A5, SUIV-1 | P9g | 0,5 j |
 | **P10** | Les sites en préparation : se faire trouver dès l'ouverture, et l'outil du métier (§ P10) | A5, A6, A8, R8 | P9h | 1 j |
-| **P9f** | Les entreprises sans clientèle locale : la recherche Google au lieu de Google Maps | A2 à A7 | P9d | à estimer |
+| **P9f** | Les boutiques en ligne : la recherche Google au lieu de Google Maps (§ P9f). F1 : les trier, les chercher, les montrer. F2 : leur audit et leur e-mail | A2 à A7 | P9d | F1 : 1,5 j |
 
 Chaque lot a sa branche, sa PR (lot, identifiants couverts, écarts assumés, tests avant → après), sa CI verte et sa
 recette. **Aucun e-mail réel ne part avant P5**, et alors seulement depuis la file de validation.
@@ -502,8 +502,8 @@ réponse sur 54 envois. Le nouveau montre une seule chose : où est le prospect,
 d'heures (`src/core/domain/schedule/agenda.ts`, docs/design.md § 9.8).
 
 - **L'ordre des étapes** : entreprises à 11 h ; sites, audits et e-mails à 1 h 30 ; place sur Google Maps à 13 h 20 et
-  18 h 10 en semaine ; volumes au passage de Google Ads qui suit. Un prospect situé l'après-midi a donc son e-mail la nuit d'après.
-- **La date de chaque prospect** (`forecast.ts`) : son rang dans `lead_standings_due`, cinq par passage. Une prévision : un
+  18 h 10 en semaine (depuis P9f, le tri des prospects à 6 h passe avant) ; volumes au passage de Google Ads qui suit. Un prospect situé l'après-midi a donc son e-mail la nuit d'après.
+- **La date de chaque prospect** (`forecast.ts`) : son rang dans la file de Google Maps (`lead_standings_queue`), cinq par passage. Une prévision : un
   comptable collecté demain passe devant. Au-delà des cent premiers, la file dit seulement « pas avant ».
 - **Un e-mail bloqué** : son audit date d'avant la comparaison (`gaps` vide) et la nuit n'arrive pas à le refaire, parce que
   le site s'ouvre sur une page d'attente ou réservée, ou ne répond pas. Le 30/12, les neuf e-mails « à valider » étaient
@@ -523,6 +523,37 @@ d'heures (`src/core/domain/schedule/agenda.ts`, docs/design.md § 9.8).
   de temps. À l'écran, chaque lien cliqué tourne jusqu'à l'arrivée de la page (`LinkPending`).
 - **Les mêmes chiffres gardent l'envoi automatique** (`guardSegments`, à chaque passage d'envoi) : 055 le soulage aussi.
 - **Quatre onglets** au lieu de liens « Retour » : vue d'ensemble, audits, e-mails, suivi.
+
+### P9f. Les boutiques en ligne (F1)
+
+Personne ne cherche une boutique en ligne par ville : Google Maps ne dit rien d'elle, et elle restait sans concurrent,
+donc sans e-mail. F1 la trie, la cherche sur Google et la montre dans `/leads/audits`. **Aucun e-mail n'en sort** : son
+audit et son message sont F2.
+
+**Trier d'abord.** Le site d'un prospect n'était lu qu'au moment de le chercher sur Google Maps, dix par jour : une
+boutique voyait sa fenêtre se fermer avant d'être lue. Chaque matin à 6 h, tous les prospects de la nuit se lisent
+(`lib/leads/reading.ts`) ; Google Maps ne prend plus que les métiers d'une ville.
+
+| Règle | Ce qu'elle dit |
+|---|---|
+| B1. Le produit | Deux à quatre mots, tous lus sur le site, accueil ou fiches de produits. Google doit proposer au moins une recherche plus longue ; sinon la forme courte du produit, puis le produit suivant |
+| B2. Le concurrent | La première **boutique spécialisée** de la page qui vend en France. Jamais une grande enseigne, une place de marché, un comparateur, un média ni la marque : des listes que le modèle ne peut pas contredire (`listedKind`). Un site illisible se saute |
+| B3. La première page | Qui la tient se montre toujours, concurrent ou non |
+| B4. Sans concurrent | Une seule recherche de plus : le produit suivant, sinon une recherche plus précise que le site porte aussi. Puis « aucune boutique comparable » |
+| B5. Les mots | « Pas sur la première page de Google », jamais « absent de Google » |
+| B6. Inconnu de Google | « Google ne montre aucune page de son site » seulement quand Google l'a répondu : une panne n'est pas un zéro (`lib/serp/first-page.ts`) |
+| B7. Les clients d'abord | 100 recherches SerpApi sont gardées pour leurs pages sur un mois entier, au prorata des jours qui restent avant le renouvellement ; compte illisible, aucune recherche. Dix boutiques par jour au plus, celle dont la fenêtre se ferme d'abord |
+| B8. Non cherchées | Site en préparation (P10), précommande seule, site qui n'est pas en français, vente aux revendeurs |
+| B10. L'IA de Google | « Sa réponse renvoie vers ce concurrent » seulement si elle est lisible sans une recherche de plus, d'après ses liens |
+
+Un site se reconnaît à son **nom d'hôte**, jamais à un texte : l'adresse d'une boutique peut contenir le nom d'une autre.
+
+**Essayé le 31/12/2026** sur neuf boutiques ouvertes : un concurrent comparable pour sept d'entre elles, aucune n'était
+sur la première page pour ce qu'elle vend.
+
+En base (056) : `lead_standings` dit la clientèle lue (`audience`), les produits et la page de Google ; ses nouvelles
+réponses (`waiting`, `listed`, `unlisted`…) ne sont lues ni par les audits, ni par les volumes, ni par les e-mails.
+`lead_standings_queue` rend les trois files ; `lead_standings_due` (050) ne sert plus.
 
 ---
 

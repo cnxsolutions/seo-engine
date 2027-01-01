@@ -229,7 +229,7 @@ describe('la preparation de la nuit (R6, R7)', () => {
     const queue = await readMessageQueue('ready', 1)
     const ours = queue.items.filter((item) => SIRENS.some((siren) => item.leadId === leadIds.get(siren)))
     expect(ours).toHaveLength(2)
-    expect(ours[0]).toMatchObject({ step: 1, status: 'ready', town: 'TROYES', previewError: null, blockedNote: null, standingNote: expect.stringContaining('Google Maps') })
+    expect(ours[0]).toMatchObject({ step: 1, status: 'ready', town: 'TROYES', previewError: null, blockedNote: null, standingNote: expect.stringContaining('L’outil lira ce qu’il vend') })
     expect(ours[0].preview?.subject).toContain('on ne vous trouve pas')
     expect(ours[0].preview?.html).toContain('01 23 45 67 89')
     // On screen its button opens the operator's own link, and nobody unsubscribes the prospect by mistake.

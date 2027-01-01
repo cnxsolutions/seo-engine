@@ -1,17 +1,19 @@
-import { ExternalLink } from 'lucide-react'
 import { formatDay } from '@/components/ui'
 import { STANDING_TEXT } from '@/lib/leads/labels'
 import type { LeadStanding as Standing } from '@/lib/leads/standing-store'
+import { OutsideLink } from './OutsideLink'
+import { ShopStanding } from './ShopStanding'
 
 type Seen = NonNullable<Standing['own']>
 
 /**
  * Where a prospect stands on Google Maps for its own trade and town, and who is
- * first (P9a), or when it will be looked for. Only what was read, with its day and the search to do it again.
+ * first (P9a), or when it will be looked for; an online shop, on Google (P9f). Only what was read, with its day and the search to do it again.
  * The names and the links come from strangers: text and `http(s)` only (R13).
  */
 export function LeadStanding({ standing, note }: { standing: Standing | null; note: string | null }) {
-  if (!standing) return note && <div className="lead-standing"><p className="meta">{note}</p></div>
+  if (!standing || standing.outcome === 'waiting') return note && <div className="lead-standing"><p className="meta">{note}</p></div>
+  if (standing.audience === 'shop') return <ShopStanding shop={standing} />
   const { query, own, competitor } = standing
   const searched = standing.resultsRead > 0
   return (
@@ -28,15 +30,15 @@ export function LeadStanding({ standing, note }: { standing: Standing | null; no
       )}
       <p className="meta">
         {STANDING_TEXT.readOn(formatDay(standing.readOn))}
-        {query && <>{' · '}<Outside href={`https://www.google.com/maps/search/${encodeURIComponent(query)}?hl=fr`}>{STANDING_TEXT.redo}</Outside></>}
+        {query && <>{' · '}<OutsideLink href={`https://www.google.com/maps/search/${encodeURIComponent(query)}?hl=fr`}>{STANDING_TEXT.redo}</OutsideLink></>}
       </p>
     </div>
   )
 }
 
-function sentence({ outcome, rank, resultsRead }: Standing): string {
+function sentence({ outcome, rank, resultsRead }: Standing): string | null {
   if (outcome === 'ranked') return STANDING_TEXT.place(rank ?? 0, resultsRead)
-  const text = STANDING_TEXT.outcome[outcome]
+  const text = outcome in STANDING_TEXT.outcome ? STANDING_TEXT.outcome[outcome as keyof typeof STANDING_TEXT.outcome] : null
   return typeof text === 'function' ? text(resultsRead) : text
 }
 
@@ -48,16 +50,7 @@ function SeenPlace({ place: { name, rating, reviews, website } }: { place: Seen 
   return (
     <>
       {name}, {facts}
-      {website && <>{' · '}<Outside href={website}>{STANDING_TEXT.site}</Outside></>}
+      {website && <>{' · '}<OutsideLink href={website}>{STANDING_TEXT.site}</OutsideLink></>}
     </>
-  )
-}
-
-function Outside({ href, children }: { href: string; children: string }) {
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer nofollow">
-      {children} <ExternalLink size={13} aria-hidden="true" />
-      <span className="sr-only">{STANDING_TEXT.newTab}</span>
-    </a>
   )
 }

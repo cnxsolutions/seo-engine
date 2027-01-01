@@ -12,6 +12,8 @@ export interface SerpAccount {
   searchesLeft: number | null
   searchesPerMonth: number | null
   usedThisMonth: number | null
+  /** The day the plan's searches start again, `YYYY-MM-DD`. */
+  renewsOn: string | null
 }
 
 export interface SerpAccountAnswer {
@@ -48,5 +50,6 @@ export function accountOf(data: Record<string, unknown>): SerpAccount {
     searchesLeft: num(data.total_searches_left) ?? num(data.plan_searches_left),
     searchesPerMonth: num(data.searches_per_month),
     usedThisMonth: num(data.this_month_usage),
+    renewsOn: typeof data.plan_renewal_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.plan_renewal_date) ? data.plan_renewal_date : null,
   }
 }

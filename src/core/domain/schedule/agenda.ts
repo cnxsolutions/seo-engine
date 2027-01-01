@@ -24,6 +24,8 @@ export const AGENDA = {
   companies: { passes: [at(11)], days: 'daily' },
   /** The prospects' sites, then their audits, then the e-mails to validate, one after the other. */
   night: { passes: [at(1, 30)], days: 'daily' },
+  /** What the prospects of the night sell, then the online shops on Google: no Chrome, so no hour to share. */
+  reading: { passes: [at(6)], days: 'daily' },
   places: { passes: STANDING_PASSES, days: 'weekdays' },
   /** Asked for after the last pass on Maps: answered at the Keyword Planner's next one, at the earliest. */
   volumes: { passes: PLANNER_PASSES.filter((pass) => pass > lastStanding).slice(0, 1), days: 'weekdays', lateBy: PLANNER_RHYTHM.lateBy },

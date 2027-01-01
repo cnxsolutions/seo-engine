@@ -31,7 +31,7 @@ const lead = (n: number, siteUrl = `https://site-${n}.fr/`): LeadToAudit => ({
 })
 
 const ALPHA = { name: 'Alpha', rating: 5, reviews: 130, website: 'https://alpha.test/?utm_source=gmb&ville=3#avis', rank: 1 }
-const ABSENT: LeadStanding = { outcome: 'absent', trade: 'plombier', town: 'Troyes', query: 'plombier Troyes', searchKey: 'plombier troyes', rank: null, resultsRead: 57, own: null, competitor: ALPHA, leaders: [ALPHA], readOn: '2026-12-19' }
+const ABSENT: LeadStanding = { audience: 'local', products: [], google: null, outcome: 'absent', trade: 'plombier', town: 'Troyes', query: 'plombier Troyes', searchKey: 'plombier troyes', rank: null, resultsRead: 57, own: null, competitor: ALPHA, leaders: [ALPHA], readOn: '2026-12-19' }
 const phone = (speed: number): PhoneTestResult => ({ ok: true, test: { speed, accessibility: 100, quality: 100, seo: 100, mainContentMs: 2_000 } })
 
 function stub(overrides: Partial<AuditDeps> = {}) {

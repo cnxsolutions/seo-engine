@@ -20,13 +20,17 @@
 import { normalizeForMatch } from '@/src/core/domain/text/text-utils'
 import { isDirectoryHost } from '@/src/core/domain/serp/form'
 import { companyNameWords, nameAppearsIn } from './domains'
+import type { Selling } from './shop'
 import { isSocialPage, siteHost } from './site'
 
 // ─── What the site says it does (A1) ─────────────────────────────────────────
 
-/** `local`: customers near it look for it; `online`: they are anywhere; `agency`: it sells what CNX sells (A9). */
-export type Audience = 'local' | 'online' | 'agency'
-export const AUDIENCES: readonly Audience[] = ['local', 'online', 'agency']
+/**
+ * `local`: customers near it look for it; `shop`: they order its products on its
+ * site (P9f); `online`: they are anywhere; `agency`: it sells what CNX sells (A9).
+ */
+export type Audience = 'local' | 'shop' | 'online' | 'agency'
+export const AUDIENCES: readonly Audience[] = ['local', 'shop', 'online', 'agency']
 
 /** What the model read; `quote` is the passage it read the trade in. */
 export interface ReadBusiness {
@@ -34,6 +38,9 @@ export interface ReadBusiness {
   trade: string | null
   quote: string | null
   town: string | null
+  /** What a shop sells, as a customer types it, and whether it can be bought: checked by `sortShop` (shop.ts). */
+  products: string[]
+  selling: Selling | null
 }
 
 export interface Business {

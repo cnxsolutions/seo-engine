@@ -12,7 +12,7 @@ import { nthPass, type Rhythm } from '@/src/core/domain/schedule/passes'
 import { passLabel, rhythmLabel } from './labels'
 
 /** What a task cannot run without. */
-export type Need = 'prospecting' | 'browser' | 'sending'
+export type Need = 'prospecting' | 'browser' | 'sending' | 'search'
 
 export interface Stop {
   reason: string
@@ -21,7 +21,7 @@ export interface Stop {
 }
 
 export type TaskId =
-  | 'companies' | 'sites' | 'places' | 'volumes' | 'audits' | 'messages' | 'sending'
+  | 'companies' | 'sites' | 'reading' | 'shops' | 'places' | 'volumes' | 'audits' | 'messages' | 'sending'
   | 'planner' | 'subjects' | 'volumeRefresh' | 'searchResults'
   | 'writing' | 'publishing'
   | 'searchConsole' | 'indexCheck' | 'indexRequests' | 'profiles' | 'maps' | 'posts'
@@ -56,8 +56,16 @@ export const PROSPECTING_TASKS: readonly Task[] = [
     body: 'L’outil ouvre chaque site, relève l’adresse e-mail qui y est publiée et donne une note au prospect.',
   },
   {
+    id: 'reading', title: 'Trier les prospects', when: AGENDA.reading, needs: ['prospecting'],
+    body: 'Ce que chaque site vend, et à qui : les métiers d’une ville iront sur Google Maps, les boutiques en ligne sur Google.',
+  },
+  {
+    id: 'shops', title: 'Chercher les boutiques en ligne sur Google', when: AGENDA.reading, needs: ['prospecting', 'search'],
+    body: 'Juste après le tri : la place de chaque boutique sur ce qu’elle vend, et qui tient la première page. Dix par jour au plus, sans toucher aux recherches gardées pour les pages de vos clients.',
+  },
+  {
     id: 'places', title: 'Chercher leur place sur Google Maps', when: AGENDA.places, needs: ['prospecting', 'browser'],
-    body: 'La place du prospect et ceux qui passent devant lui. Cinq prospects par passage, les comptables d’abord.',
+    body: 'Pour les métiers d’une ville : la place du prospect et ceux qui passent devant lui. Cinq prospects par passage, les comptables d’abord.',
   },
   {
     id: 'volumes', title: 'Compter les recherches dans Google Ads', when: AGENDA.volumes, needs: ['prospecting', 'browser'],
