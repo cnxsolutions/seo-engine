@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GuardedFetchOptions, GuardedResponse } from '@/src/adapters/infrastructure/http/guarded-fetch'
 import { BlockedRequestError } from '@/src/adapters/infrastructure/http/guarded-fetch'
-import { auditSite, READER_USER_AGENT, readHomeWords, readSite, readSiteWords, type SiteReaderDeps } from './site-reader'
+import { auditShop, auditSite, READER_USER_AGENT, readHomeWords, readSite, readSiteWords, type SiteReaderDeps } from './site-reader'
 
 // The network of these tests: a URL answers what the table says; anything else
 // is a connection that never answers. Each request is recorded.
@@ -221,6 +221,35 @@ describe('auditSite — la lecture du mini-audit (AUD-1)', () => {
     expect(await auditSite('https://dulac.fr/', deps)).toBeNull()
     const refused = network({ 'https://interne.fr/robots.txt': ROBOTS_OPEN, 'https://interne.fr/': new BlockedRequestError('adresse interne', 'address') })
     expect(await auditSite('https://interne.fr/', refused.deps)).toBeNull()
+  })
+})
+
+describe('auditShop — ce qu une boutique a en ligne (P9f, B9)', () => {
+  const SHOP_HOME = `<title>Couleurs du Lac</title><meta name="viewport" content="width=device-width"><a href="/collections/vernis">Vernis</a><a href="/products/vernis-mat">Vernis mat</a><p>${words(400)}</p>`
+  const index = (...parts: string[]) => ({ contentType: 'application/xml', body: `<sitemapindex>${parts.map((part) => `<sitemap><loc>https://couleurs.test/${part}</loc></sitemap>`).join('')}</sitemapindex>` })
+  const urls = (...paths: string[]) => ({ contentType: 'application/xml', body: `<urlset>${paths.map((path) => `<url><loc>https://couleurs.test${path}</loc></url>`).join('')}</urlset>` })
+  const site = (more: Record<string, Answer>) => network({
+    'https://couleurs.test/robots.txt': ROBOTS_OPEN,
+    'https://couleurs.test/': { body: SHOP_HOME },
+    'https://couleurs.test/sitemap.xml': index('produits.xml', 'pages.xml'),
+    'https://couleurs.test/produits.xml': urls('/products/vernis-mat', '/products/pinceau-plat', '/products/rouleau'),
+    ...more,
+  }).deps
+
+  it('compte ses produits et cherche une page pour celui qu on tape', async () => {
+    const without = await auditShop('https://couleurs.test/', 'laque satinée', site({ 'https://couleurs.test/pages.xml': urls('/', '/collections/vernis') }))
+    expect(without).toMatchObject({ site: { state: 'open', sitemapPages: 5 }, shelf: { products: 3, page: false } })
+    const withPage = await auditShop('https://couleurs.test/', 'laque satinée', site({ 'https://couleurs.test/pages.xml': urls('/', '/collections/laques-satinees') }))
+    expect(withPage?.shelf).toEqual({ products: 3, page: true })
+  })
+
+  it('un plan de site lu a moitie ne prouve rien', async () => {
+    const half = await auditShop('https://couleurs.test/', 'laque satinée', site({ 'https://couleurs.test/pages.xml': { status: 503 } }))
+    expect(half).toMatchObject({ site: { sitemapPages: 3 }, shelf: { products: null, page: null } })
+  })
+
+  it('un site illisible n a pas d audit', async () => {
+    expect(await auditShop('https://couleurs.test/', 'laque satinée', site({ 'https://couleurs.test/': { status: 500 } }))).toBeNull()
   })
 })
 

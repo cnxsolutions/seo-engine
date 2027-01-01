@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AuditPlace, AuditReport, AuditRival, PhoneTest } from './audit'
-import { comparedRows, customersAtStake, emailGaps, firstSteps, headlineOf, homeChecks, provenGaps, reasonsToWrite } from './comparison'
+import { comparedRows, customersAtStake, emailGaps, firstSteps, headlineOf, homeChecks, provenGaps } from './comparison'
+import { reasonsToWrite } from './reasons'
 
 const phone = (speed: number | null, mainContentMs: number | null): PhoneTest => ({ speed, accessibility: 90, quality: 90, seo: 90, mainContentMs })
 const PLACE: AuditPlace = { query: 'plombier Brest', outcome: 'ranked', rank: 14, resultsRead: 57, readOn: '2026-12-30', own: { rating: 4.8, reviews: 100 }, leaders: [] }
@@ -11,7 +12,7 @@ function report(overrides: Partial<AuditReport> = {}): AuditReport {
   return {
     version: 2, siteUrl: 'https://site.test/', readOn: '2026-12-31', seen: null, launch: null,
     checks: [{ id: 'pages', verdict: 'ok', value: 40 }],
-    place: PLACE, rival: RIVAL, demand: null, test: phone(86, 2_400), ...overrides,
+    place: PLACE, rival: RIVAL, shop: null, demand: null, test: phone(86, 2_400), ...overrides,
   }
 }
 const sides = (overrides: Partial<AuditReport> = {}) => Object.fromEntries(comparedRows(report(overrides)).map(({ id, side }) => [id, side]))

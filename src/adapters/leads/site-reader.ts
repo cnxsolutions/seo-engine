@@ -23,6 +23,7 @@ import { extractUrlsFromSitemap, isSameSite, parsePage } from '@/lib/analyzer/cr
 import type { SiteObservation } from '@/src/core/domain/leads/audit'
 import { guardedFetch, type GuardedFetchOptions, type GuardedResponse } from '@/src/adapters/infrastructure/http/guarded-fetch'
 import { addressAppearsIn, nameAppearsIn } from '@/src/core/domain/leads/domains'
+import { shelfOf, type Shelf } from '@/src/core/domain/leads/shelf'
 import { robotsAllows, robotsRules, type RobotsRule } from '@/src/core/domain/leads/robots'
 import {
   announcement,
@@ -34,6 +35,7 @@ import {
   infoPageLinks,
   isSocialPage,
   keptAddress,
+  ownLinks,
   phoneTappable,
   pickEmail,
   productPageLinks,
@@ -181,6 +183,18 @@ const SITEMAPS = ['/sitemap.xml', '/sitemap_index.xml', '/wp-sitemap.xml']
  * robots.txt, unreachable, not answering a page, or a page nobody wrote.
  */
 export async function auditSite(siteUrl: string, deps: SiteReaderDeps = defaultDeps): Promise<SiteObservation | null> {
+  return (await observe(siteUrl, deps))?.site ?? null
+}
+
+/** The same for an online shop, with what it has on its shelves for a product (P9f, F2). */
+export async function auditShop(siteUrl: string, product: string, deps: SiteReaderDeps = defaultDeps): Promise<{ site: SiteObservation; shelf: Shelf } | null> {
+  const seen = await observe(siteUrl, deps)
+  if (!seen) return null
+  const links = [...ownLinks(seen.home.body, seen.home.url)].map(({ target, label }) => ({ url: target.toString(), label }))
+  return { site: seen.site, shelf: shelfOf({ listed: seen.listed?.whole ? seen.listed.pages : null, links, title: seen.site.title }, product) }
+}
+
+async function observe(siteUrl: string, deps: SiteReaderDeps): Promise<{ site: SiteObservation; home: GuardedResponse; listed: Sitemap | null } | null> {
   const get: Get = (url, limits) => deps.fetch(url, { userAgent: READER_USER_AGENT, ...limits })
   const allowed = robotsGate(get)
 
@@ -209,7 +223,8 @@ export async function auditSite(siteUrl: string, deps: SiteReaderDeps = defaultD
   const page = parsePage(home.body, home.url, origin)
   const state = siteState(facts, page.robotsNoindex)
   if (!state) return null
-  return {
+  const listed = await readSitemap(origin, get, allowed)
+  const site: SiteObservation = {
     state,
     announcement: state === 'announced' ? announcement(facts) : null,
     siteUrl: home.url,
@@ -220,16 +235,29 @@ export async function auditSite(siteUrl: string, deps: SiteReaderDeps = defaultD
     metaDescription: visibleText(page.metaDescription),
     wordCount: facts.wordCount,
     internalPages: facts.internalPages,
-    sitemapPages: await sitemapPages(origin, get, allowed),
+    sitemapPages: listed && listed.pages.length,
     hasViewport: facts.hasViewport,
     robotsNoindex: page.robotsNoindex,
     phoneTappable: phoneTappable(home.body),
   }
+  return { site, home, listed }
 }
 
-/** Pages of the site its sitemap lists, nested sitemaps included; null when it has none we may read. */
-async function sitemapPages(origin: string, get: Get, allowed: (url: URL) => Promise<boolean>): Promise<number | null> {
+interface Sitemap {
+  pages: string[]
+  /** Every part of it was read. */
+  whole: boolean
+}
+
+/** The pages of the site its sitemap lists, nested sitemaps included; null when it has none we may read. */
+async function readSitemap(origin: string, get: Get, allowed: (url: URL) => Promise<boolean>): Promise<Sitemap | null> {
+  let missed = 0
   const fetchSitemap = async (url: string): Promise<string | null> => {
+    const xml = await readXml(url)
+    if (xml === null) missed += 1
+    return xml
+  }
+  const readXml = async (url: string): Promise<string | null> => {
     try {
       if (!(await allowed(new URL(url)))) return null
       const response = await get(url, SITEMAP_LIMITS)
@@ -239,11 +267,12 @@ async function sitemapPages(origin: string, get: Get, allowed: (url: URL) => Pro
     }
   }
   for (const path of SITEMAPS) {
-    const xml = await fetchSitemap(`${origin}${path}`)
+    missed = 0
+    const xml = await readXml(`${origin}${path}`)
     if (!xml) continue
     const entries = await extractUrlsFromSitemap(xml, origin, fetchSitemap)
-    const pages = entries.filter((entry) => isSameSite(entry.url, origin)).length
-    if (pages > 0) return pages
+    const pages = entries.filter((entry) => isSameSite(entry.url, origin)).map(({ url }) => url)
+    if (pages.length > 0) return { pages, whole: missed === 0 }
   }
   return null
 }

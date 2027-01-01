@@ -32,9 +32,9 @@ export function gapPhrase({ id, own, rival }: ComparedRow, place: AuditPlace): s
 const LINKED_ALONE = /[\w-]\.[a-z]{2,}(?![a-z])|(?:\d[\s.-]?){8}/i
 
 /** The first one's sign. One that reads as an address or a number would put its link in our e-mail: not shown. */
-export function emailSign(rival: Leader): string {
-  const sign = signOf(rival).replace(/\s+/g, ' ')
-  return LINKED_ALONE.test(sign) ? RIVAL_TEXT.unnamed : sign
+export function emailSign(rival: Pick<Leader, 'name'>, unnamed: string = RIVAL_TEXT.unnamed): string {
+  const sign = rival.name === null ? unnamed : signOf(rival).replace(/\s+/g, ' ')
+  return LINKED_ALONE.test(sign) ? unnamed : sign
 }
 
 export const EMAIL_TEXT = {

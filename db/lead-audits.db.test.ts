@@ -26,7 +26,7 @@ import { saveReadings } from '@/lib/leads/sites'
 import { saveStanding } from '@/lib/leads/standing-store'
 import { emailFingerprint } from '@/lib/leads/suppressions'
 import { buildReport, type SiteObservation } from '@/src/core/domain/leads/audit'
-import { BEHIND } from '@/src/core/domain/leads/audit.fixture'
+import { BEHIND, SHOP_BEHIND } from '@/src/core/domain/leads/audit.fixture'
 import type { CreatedCompany } from '@/src/core/domain/leads/intake'
 
 const TODAY = '2026-12-20'
@@ -211,7 +211,7 @@ describe('les prospects a auditer', () => {
     expect(await dueSirens()).toEqual([CASES.due.siren])
 
     const { competitor, ...read } = standing
-    const report = buildReport(OBSERVATION, TODAY, { place: { ...read, competitor }, demand: null, rivalPages: null, rivalTest: null, test: null })
+    const report = buildReport(OBSERVATION, TODAY, { place: { ...read, competitor }, shop: null, demand: null, rivalPages: null, rivalTest: null, test: null })
     await saveAudits([{ ...audit(CASES.due.siren, D('nouveau')), report }])
     expect(await dueSirens()).toEqual([])
     const { token } = await tokensOf(CASES.due.siren)
@@ -226,7 +226,7 @@ describe('les prospects a auditer', () => {
     const place = { outcome: 'absent' as const, query, rank: null, resultsRead: 40, own: null, competitor: null, leaders: [], readOn: TODAY }
     await saveStanding({ leadId, domain: D('nouveau'), siteUrl: '', name: '', attempts: 0 }, { ...place, trade: 'plombier', town: 'Troyes-l’Essai' }, TODAY)
     const saved = (demand: { low: number; high: number; readOn: string } | null) =>
-      saveAudits([{ ...audit(CASES.due.siren, D('nouveau')), report: buildReport(OBSERVATION, TODAY, { place, demand, rivalPages: null, rivalTest: null, test: null }) }])
+      saveAudits([{ ...audit(CASES.due.siren, D('nouveau')), report: buildReport(OBSERVATION, TODAY, { place, shop: null, demand, rivalPages: null, rivalTest: null, test: null }) }])
     const answered = (low: number | null, high: number | null) =>
       db.query(
         `insert into public.keyword_metrics (keyword_normalized, keyword, volume_low, volume_high) values ('plombier troyes l essai', $1, $2, $3)
@@ -257,6 +257,63 @@ describe('les prospects a auditer', () => {
     } finally {
       await db.query('delete from public.lead_messages where lead_id = $1', [leadId])
       await db.query("delete from public.keyword_metrics where keyword_normalized = 'plombier troyes l essai'")
+    }
+  })
+
+  it('une boutique cherchee depuis est a refaire, une fois, puis quand son volume arrive, sauf si son e-mail est valide (057)', async () => {
+    const leadId = leadIds.get(CASES.due.siren) as string
+    const query = 'laque satinée d’essai'
+    const shop = { ...SHOP_BEHIND.shop!, query }
+    const search = (outcome: 'listed' | 'unlisted' | 'no_demand' | 'waiting') =>
+      saveStanding({ leadId, domain: D('nouveau'), siteUrl: '', name: '', attempts: 0 }, outcome === 'listed' || outcome === 'unlisted'
+        ? { outcome, audience: 'shop', products: [query], query, rank: outcome === 'listed' ? 5 : null, resultsRead: 9, google: { known: true, ai: 'none', holders: [], rival: null } }
+        : { outcome, audience: 'shop', products: [query] }, TODAY)
+    const saved = (report: NewAudit['report']) => saveAudits([{ ...audit(CASES.due.siren, D('nouveau')), report }])
+    const plain = buildReport(OBSERVATION, TODAY)
+    const validated = () => db.query(
+      `insert into public.lead_messages (lead_id, step, status, domain, subject, html, body_text, headers, validated_at)
+       values ($1, 1, 'validated', $2, 'Objet', '<p>x</p>', 'x', '{}', now())`,
+      [leadId, D('nouveau')],
+    )
+    try {
+      await saved(plain)
+      // Pas encore cherchee, ou rien a comparer : l'audit de la nuit suffit.
+      for (const outcome of ['waiting', 'no_demand'] as const) {
+        await search(outcome)
+        expect(await dueSirens(), outcome).toEqual([])
+      }
+      for (const outcome of ['listed', 'unlisted'] as const) {
+        await search(outcome)
+        expect(await dueSirens(), outcome).toEqual([CASES.due.siren])
+      }
+      // Un rapport d'avant F2 n'a pas la cle du tout.
+      await db.query("update public.lead_audits set report = report - 'shop' where lead_id = $1", [leadId])
+      expect(await dueSirens()).toEqual([CASES.due.siren])
+      // Un e-mail valide mene a la page qu'il decrit : elle ne change plus.
+      await validated()
+      expect(await dueSirens()).toEqual([])
+      await db.query('delete from public.lead_messages where lead_id = $1', [leadId])
+      // Passee en page d'attente depuis, elle garde l'audit de son ouverture.
+      await saved(buildReport({ ...OBSERVATION, state: 'announced', announcement: 'bientôt en ligne' }, TODAY))
+      expect(await dueSirens()).toEqual([])
+
+      const report = buildReport(OBSERVATION, TODAY, { ...SHOP_BEHIND, shop, demand: null })
+      await saved(report)
+      expect(await dueSirens()).toEqual([])
+      expect((await publicAudit((await tokensOf(CASES.due.siren)).token, { dated: false }))?.report).toEqual(report)
+
+      await db.query("insert into public.keyword_metrics (keyword_normalized, keyword, volume_low, volume_high) values ('laque satinee d essai', $1, 1000, 10000)", [query])
+      expect(await dueSirens()).toEqual([CASES.due.siren])
+      await validated()
+      expect(await dueSirens()).toEqual([])
+      await db.query('delete from public.lead_messages where lead_id = $1', [leadId])
+      await saved(buildReport(OBSERVATION, TODAY, { ...SHOP_BEHIND, shop }))
+      expect(await dueSirens()).toEqual([])
+    } finally {
+      await db.query('delete from public.lead_messages where lead_id = $1', [leadId])
+      await db.query("delete from public.keyword_metrics where keyword_normalized = 'laque satinee d essai'")
+      await db.query('delete from public.lead_standings where lead_id = $1', [leadId])
+      await saved(plain)
     }
   })
 

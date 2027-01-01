@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formsOf, isComparable, isFrench, listedKind, preciserSearch, productsOnSite, readHolders, rivalOf, searchReserve, sortShop, variantsOf, type PageHolder } from './shop'
+import { formsOf, isComparable, isFrench, listedKind, preciserSearch, productsOnSite, readHolders, rivalOf, searchReserve, shopName, sortShop, variantsOf, type PageHolder } from './shop'
 
 const SITE = 'Peintures du Lac — la laque satinée et la laque brillante pour vos meubles. Des peintures personnalisées, livrées chez vous. Notre château.'
 
@@ -110,5 +110,21 @@ describe('les recherches gardees pour les pages des clients (B7)', () => {
 
   it('une date inconnue, passee ou illisible la garde entiere', () => {
     for (const date of [null, '2026-12-30', 'bientôt']) expect(searchReserve(date, '2026-12-31')).toBe(100)
+  })
+})
+
+describe('shopName — comment une boutique signe', () => {
+  it.each([
+    ['atelier-des-laques.example', 'Laques et vernis | Atelier des Laques - Livraison 48 h', 'Atelier des Laques'],
+    ['couleursdulac.example', 'Peinture en ligne - CouleursDuLac', 'CouleursDuLac'],
+    ['eclat.example', 'Peinture à l’ancienne · Éclat', 'Éclat'],
+    // Écrit avec son extension : une messagerie en ferait un lien.
+    ['rvb-couleurs.example', 'RVB-Couleurs.example - Laques', 'RVB-Couleurs'],
+    ['toutes-les-laques.example', 'La référence de la laque', 'Toutes Les Laques'],
+    ['boutique.laques.example', '', 'Laques'],
+  ])('%s', (host, title, name) => expect(shopName(host, title)).toBe(name))
+
+  it('le nom d une personne ne se montre pas (A8)', () => {
+    expect(shopName('marie-exemple.test', 'Laques de Marie Exemple')).toBeNull()
   })
 })

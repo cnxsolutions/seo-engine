@@ -17,22 +17,27 @@
 // built again the next night (`lead_audits_due`, migration 052). Since P9d, how
 // often the search is made too, under the same rule (migration 054).
 //
+// An online shop is set beside the first specialised shop of Google's first page
+// instead (P9f, lib/leads/shops.ts): what each has on its shelves is read with its
+// site, and a search made after the audit has it built again (migration 057).
+//
 // A site being prepared has its audit too, with nothing marked down (P10). One
 // that cannot be audited tonight (closed, down, a page nobody wrote) gets none,
 // and comes back tomorrow while its window lasts. Same switch as the collection
 // (§ 4.6); nothing here sends anything, and the outcome is figures (R14).
 
 import { testOnPhone, type PhoneTestResult } from '@/src/adapters/leads/pagespeed'
-import { auditSite } from '@/src/adapters/leads/site-reader'
-import { buildReport, pagesOf, type AuditReport, type ReadPlace, type SiteObservation } from '@/src/core/domain/leads/audit'
+import { auditShop, auditSite } from '@/src/adapters/leads/site-reader'
+import { buildReport, pagesOf, type AuditFindings, type AuditReport, type ReadPlace, type ReadShop, type SiteObservation } from '@/src/core/domain/leads/audit'
 import { parisDay } from '@/src/core/domain/leads/collection-days'
-import { reasonsToWrite } from '@/src/core/domain/leads/comparison'
 import type { Demand } from '@/src/core/domain/leads/demand'
+import { reasonsToWrite } from '@/src/core/domain/leads/reasons'
+import type { Shelf } from '@/src/core/domain/leads/shelf'
 import { createServiceClient } from '@/lib/supabase'
 import { pageSpeedKey, prospectionSettings, type ProspectionSettings } from '@/lib/settings/values'
 import { newLeadToken } from './links'
 import { inPool } from './pool'
-import { standingsOf, type LeadStanding } from './standing-store'
+import { standingsOf, type LeadStanding, type ShopPage } from './standing-store'
 import { demandOf } from './volumes'
 
 /** Audits per night: a day brings a few dozen prospects with an address; a first night after a stop, more. */
@@ -74,6 +79,8 @@ export interface AuditDeps {
   pageSpeedKey(): Promise<string | null>
   testOnPhone(siteUrl: string, apiKey: string): Promise<PhoneTestResult>
   auditSite(siteUrl: string): Promise<SiteObservation | null>
+  /** The same for a shop, with what it has on its shelves for a product (P9f). */
+  auditShop(siteUrl: string, product: string): Promise<{ site: SiteObservation; shelf: Shelf } | null>
   saveAudits(audits: readonly NewAudit[]): Promise<void>
   newToken(): string
   now(): Date
@@ -130,6 +137,7 @@ const defaultDeps: AuditDeps = {
   pageSpeedKey,
   testOnPhone: (siteUrl, apiKey) => testOnPhone(siteUrl, apiKey),
   auditSite: (siteUrl) => auditSite(siteUrl),
+  auditShop: (siteUrl, product) => auditShop(siteUrl, product),
   saveAudits,
   newToken: newLeadToken,
   now: () => new Date(),
@@ -182,6 +190,11 @@ export async function buildAudits(deps: AuditDeps = defaultDeps): Promise<AuditO
   }
 }
 
+interface Built {
+  report: AuditReport
+  testProblem: string | null
+}
+
 /** One prospect's report, or null when its site cannot be audited tonight. */
 async function reportOn(
   lead: LeadToAudit,
@@ -189,29 +202,55 @@ async function reportOn(
   apiKey: string | null,
   today: string,
   deps: AuditDeps,
-): Promise<{ report: AuditReport; testProblem: string | null } | null> {
-  // auditSite answers null for what it cannot read; a throw is a bug, kept to its site.
-  const read = (siteUrl: string) => deps.auditSite(siteUrl).catch(() => null)
-  const site = await read(lead.siteUrl)
+): Promise<Built | null> {
+  // auditSite and auditShop answer null for what they cannot read; a throw is a bug, kept to its site.
+  const orNull = <T>(reading: Promise<T | null>): Promise<T | null> => reading.catch(() => null)
+  const searched = searchedShop(standing)
+  const shop = searched && (await orNull(deps.auditShop(lead.siteUrl, searched.query)))
+  const site = searched ? shop?.site ?? null : await orNull(deps.auditSite(lead.siteUrl))
   if (!site) return null
 
   const place = placeOf(standing)
-  const rivalUrl = place?.competitor ? bareUrl(place.competitor.website) : null
+  const rivalShop = searched?.google.rival ?? null
+  const rivalUrl = rivalShop ? `${new URL(rivalShop.url).origin}/` : place?.competitor ? bareUrl(place.competitor.website) : null
+  const readRival = async (siteUrl: string): Promise<{ site: SiteObservation; products: number | null } | null> => {
+    const other = searched ? await deps.auditShop(siteUrl, searched.query) : null
+    const otherSite = searched ? other?.site ?? null : await deps.auditSite(siteUrl)
+    return otherSite && { site: otherSite, products: other?.shelf.products ?? null }
+  }
   const test = async (siteUrl: string): Promise<PhoneTestResult | null> => (apiKey ? deps.testOnPhone(siteUrl, apiKey) : null)
   // A waiting page has no speed worth a test, nor anything to set beside the first one's.
   const open = site.state === 'open'
-  const [own, rivalSite, rival] = await Promise.all([open ? test(site.siteUrl) : null, rivalUrl ? read(rivalUrl) : null, open && rivalUrl ? test(rivalUrl) : null])
-  const findings = {
+  const [own, rivalRead, rivalTest] = await Promise.all([open ? test(site.siteUrl) : null, rivalUrl ? orNull(readRival(rivalUrl)) : null, open && rivalUrl ? test(rivalUrl) : null])
+  const rival = rivalRead?.site.state === 'open' ? rivalRead : null
+  const findings: AuditFindings = {
     place,
+    shop: searched && shop && {
+      query: searched.query,
+      rank: searched.rank,
+      readOn: searched.readOn,
+      known: searched.google.known,
+      ai: searched.google.ai,
+      holders: searched.google.holders,
+      shelf: shop.shelf,
+      rival: rivalShop && { rank: rivalShop.rank, host: rivalShop.host, url: rivalShop.url, title: rival?.site.title ?? '', products: rival?.products ?? null },
+    } satisfies ReadShop,
     demand,
-    rivalPages: rivalSite?.state === 'open' ? pagesOf(rivalSite) : null,
-    rivalTest: rival?.ok ? rival.test : null,
+    rivalPages: rival && pagesOf(rival.site),
+    rivalTest: rivalTest?.ok ? rivalTest.test : null,
     test: own?.ok ? own.test : null,
   }
   return {
     report: buildReport(site, today, findings, lead.activity),
     testProblem: own && !own.ok ? own.reason : null,
   }
+}
+
+/** A shop that was looked for on Google, whether it is on the first page or not. */
+function searchedShop(standing: LeadStanding | null): (LeadStanding & { query: string; google: ShopPage }) | null {
+  if (!standing || (standing.outcome !== 'listed' && standing.outcome !== 'unlisted')) return null
+  const { query, google } = standing
+  return query !== null && google !== null ? { ...standing, query, google } : null
 }
 
 /** Only a search that was made says something of a place. */

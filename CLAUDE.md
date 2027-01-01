@@ -46,7 +46,7 @@ n'annonce aucune heure.
 npm run dev          # http://localhost:3000
 npm run lint         # ESLint          — 0 erreur attendue (33 warnings tolerees)
 npm run typecheck    # tsc --noEmit    — 0 erreur attendue
-npm test             # Vitest          — 3 368 tests (292 fichiers), tous verts
+npm test             # Vitest          — 3 446 tests (295 fichiers), tous verts
 npm run build        # build local (sans sortie standalone, voir next.config.ts)
 ```
 
@@ -60,7 +60,7 @@ La base de developpement est un **Supabase local** (Docker Desktop doit tourner)
 ```bash
 npm run db:local:start   # API :54321 · Postgres :54322 · Studio :54323 · Mailpit :54324
 npm run db:local:reset   # baseline + migrations + demonstration (sites fictifs, campagnes inactives)
-npm run test:db          # tests d'integration *.db.test.ts (356) — rejoues en CI dans le job « base »
+npm run test:db          # tests d'integration *.db.test.ts (357) — rejoues en CI dans le job « base »
 ```
 
 `.env.local` pointe sur cette base ; il ne contient **aucun** acces a la
@@ -121,7 +121,7 @@ Sans `--prod`, les scripts ne touchent **que** la base locale. `.env.prod-db`
 chaine de connexion de production.
 
 Les fichiers vivent dans `src/adapters/infrastructure/database/migrations/`
-(`001` a `056`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
+(`001` a `057`), **jamais** dans `db/` ni dans `supabase/migrations/`. Ils
 doivent etre idempotents (`IF NOT EXISTS`, `CREATE OR REPLACE`) : la base
 elle-meme fait office de journal, il n'y a pas de table de suivi. Toute nouvelle
 table active son RLS dans sa propre migration (`db/rls.db.test.ts`). Une
@@ -376,7 +376,11 @@ servi aussi sur **leads.cnx-solutions.fr** (`docs/deploiement.md` § 9).
   boutique specialisee ; une grande enseigne, une place de marche ou la marque ne
   l'est jamais, quoi que dise le modele (`listedKind`). « Google ne montre aucune
   page » ne se dit que si Google l'a repondu : `readFirstPage` separe le vide de
-  la panne, `fetchSerp` non. **Aucun e-mail n'en sort** tant que F2 n'est pas fait.
+  la panne, `fetchSerp` non. La nuit suivante, son audit se refait avec la boutique
+  d'en face (F2, 057) : `shop-comparison.ts` dit ce qui est un ecart, `shelf.ts` si une
+  page est donnee au produit, et l'e-mail a son propre gabarit (`email-shop.ts`, textes
+  dans `shop-text.ts`). **Le nombre de produits se montre, il ne suffit jamais a
+  ecrire**, et « pas de page » ne se dit que d'un plan du site lu en entier.
 - **La place sur Google Maps** (P9a, `lib/leads/standings.ts`) : en semaine a
   13 h 20 et 18 h 10, cinq prospects a la fois, les experts-comptables d'abord,
   parmi ceux que le tri a dits d'une ville. Le Chrome du serveur, sans

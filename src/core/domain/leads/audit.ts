@@ -28,11 +28,16 @@
 // P10: a site being prepared (`launch`) has a report too. Nothing on it is marked
 // down; it says what was read, who is already there, and what to have ready.
 //
+// P9f: an online shop has its place on Google's first page (`shop`) where the
+// others have theirs on Google Maps (`place`), never both.
+//
 // Pure: no network, no database.
 
 import type { Demand } from './demand'
 import { TOOL_IDS, toolFor, type AuditLaunch, type ToolId } from './launch'
 import { publicName } from './person-name'
+import { isPageOf, type Shelf } from './shelf'
+import { AI_ANSWERS, HOLDER_KINDS, shopName, type AiAnswer, type HolderKind, type PageHolder } from './shop'
 import type { SiteState } from './site'
 import type { Competitor, RankedPlace, SeenPlace, StandingOutcome } from './standing'
 
@@ -123,6 +128,42 @@ export interface AuditRival extends Leader {
   test: PhoneTest | null
 }
 
+/** A site on the first page of Google; without a host, nor a link, when it may be a person's name (A8). */
+export interface ShopHolder {
+  rank: number
+  host: string | null
+  url: string | null
+  kind: HolderKind | null
+}
+
+/** The first specialised shop of the page (B2). */
+export interface ShopRival {
+  rank: number
+  /** Null when it may be a person's: it is then « une autre boutique », without a link (A8). */
+  name: string | null
+  /** The page Google shows; null with the name. */
+  url: string | null
+  /** That page is given to the product (B9). */
+  page: boolean
+  products: number | null
+  pages: number | null
+  test: PhoneTest | null
+}
+
+/** An online shop on Google's first page, for what it sells (P9f). */
+export interface AuditShop {
+  query: string
+  /** Null: not on the first page. */
+  rank: number | null
+  readOn: string
+  /** Google shows pages of its site; null when that could not be asked. */
+  known: boolean | null
+  ai: AiAnswer
+  holders: ShopHolder[]
+  shelf: Shelf
+  rival: ShopRival | null
+}
+
 export interface AuditReport {
   version: 1 | 2
   siteUrl: string
@@ -137,7 +178,9 @@ export interface AuditReport {
   /** Null: not looked for yet, or a business nobody looks for in a town. */
   place: AuditPlace | null
   rival: AuditRival | null
-  /** How often the search of `place` is made; null when Google gave no figure (A7). */
+  /** Null: not a shop, or nothing to look for. */
+  shop: AuditShop | null
+  /** How often the search of `place`, or of `shop`, is made; null when Google gave no figure (A7). */
   demand: Demand | null
   test: PhoneTest | null
 }
@@ -189,22 +232,30 @@ export interface ReadPlace extends Omit<AuditPlace, 'own' | 'leaders'> {
   competitor: Competitor | null
 }
 
+/** What Google's first page says of a shop, once read, with what both shops have on their shelves. */
+export interface ReadShop extends Omit<AuditShop, 'holders' | 'rival'> {
+  holders: readonly PageHolder[]
+  /** `title`: of its home; empty when it could not be read. */
+  rival: { rank: number; host: string; url: string; title: string; products: number | null } | null
+}
+
 /** Besides the site itself: each part is null when it could not be read. */
 export interface AuditFindings {
   place: ReadPlace | null
+  shop: ReadShop | null
   demand: Demand | null
   rivalPages: number | null
   rivalTest: PhoneTest | null
   test: PhoneTest | null
 }
 
-const NO_FINDINGS: AuditFindings = { place: null, demand: null, rivalPages: null, rivalTest: null, test: null }
+const NO_FINDINGS: AuditFindings = { place: null, shop: null, demand: null, rivalPages: null, rivalTest: null, test: null }
 
 /** `activity`: the declared one (NAF), for what a site being prepared is offered. */
 export function buildReport(
   site: SiteObservation,
   readOn: string,
-  { place, demand, rivalPages, rivalTest, test }: AuditFindings = NO_FINDINGS,
+  { place, shop, demand, rivalPages, rivalTest, test }: AuditFindings = NO_FINDINGS,
   activity: string | null = null,
 ): AuditReport {
   const seen: SeenHome = {
@@ -228,7 +279,12 @@ export function buildReport(
       leaders: place.leaders.map(leaderOf),
     },
     rival: place?.competitor ? { ...leaderOf(place.competitor), pages: rivalPages, test: rivalTest } : null,
-    demand: place && demand,
+    shop: shop && {
+      ...shop,
+      holders: shop.holders.map(holderOf),
+      rival: shop.rival && shopRivalOf(shop.rival, shop.query, rivalPages, rivalTest),
+    },
+    demand: place || shop ? demand : null,
     test,
   }
 }
@@ -236,6 +292,19 @@ export function buildReport(
 function leaderOf({ rank, name, website, rating, reviews }: RankedPlace): Leader {
   const shown = publicName(name)
   return { rank, name: shown, website: shown === null ? null : website, rating, reviews }
+}
+
+function shopRivalOf({ rank, host, url, title, products }: NonNullable<ReadShop['rival']>, query: string, pages: number | null, test: PhoneTest | null): ShopRival {
+  const name = shopName(host, title)
+  return { rank, name, url: name === null ? null : url, page: isPageOf(url, query), products, pages, test }
+}
+
+/** Chains, brands and media are signs, whatever first name they hold: « Yves Rocher ». */
+const SIGNS: ReadonlyArray<HolderKind | null> = ['big', 'maker', 'media']
+
+function holderOf({ rank, host, url, kind }: PageHolder): ShopHolder {
+  const shown = SIGNS.includes(kind) || shopName(host, '') !== null
+  return { rank, host: shown ? host : null, url: shown ? url : null, kind }
 }
 
 // ─── A stored report ─────────────────────────────────────────────────────────
@@ -263,17 +332,19 @@ export function readReport(value: unknown): AuditReport | null {
     read.push({ id: id as CheckId, verdict: verdict as Verdict, value: figure })
   }
   const base = { siteUrl, readOn, seen, checks: sortChecks(read) }
-  if (value.version === 1) return { version: 1, ...base, launch: null, place: null, rival: null, demand: null, test: null }
+  if (value.version === 1) return { version: 1, ...base, launch: null, place: null, rival: null, shop: null, demand: null, test: null }
 
   const place = readOptional(value.place, readPlace)
   const rival = readOptional(value.rival, readRival)
   // Not in a report built before P9d.
   const demand = readOptional(value.demand ?? null, readDemand)
   const test = readOptional(value.test, readTest)
+  // Not in a report built before P9f.
+  const shop = readOptional(value.shop ?? null, readShop)
   // Not in a report built before P10.
   const launch = readOptional(value.launch ?? null, readLaunch)
-  if (place === undefined || rival === undefined || demand === undefined || test === undefined || launch === undefined) return null
-  return { version: 2, ...base, launch, place, rival, demand, test }
+  if (place === undefined || rival === undefined || shop === undefined || demand === undefined || test === undefined || launch === undefined) return null
+  return { version: 2, ...base, launch, place, rival, shop, demand, test }
 }
 
 /** Null stays null; undefined: there is something, but not what it should be. */
@@ -283,6 +354,8 @@ function readOptional<T>(value: unknown, read: (value: Record<string, unknown>) 
 }
 
 const isFigure = (value: unknown): value is number | null => value === null || (typeof value === 'number' && Number.isFinite(value) && value >= 0)
+const isMaybe = (value: unknown): value is boolean | null => value === null || typeof value === 'boolean'
+const isAddress = (value: unknown): value is string => typeof value === 'string' && WEB_ADDRESS.test(value)
 const isRank = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0
 
 function readTest({ speed, accessibility, quality, seo, mainContentMs }: Record<string, unknown>): PhoneTest | undefined {
@@ -327,6 +400,34 @@ function readPlace({ query, outcome, rank, resultsRead, readOn, own, leaders }: 
   const readLeaders = leaders.map(readLeader)
   if (ownFigures === undefined || readLeaders.includes(undefined)) return undefined
   return { query, outcome: outcome as StandingOutcome, rank: isRank(rank) ? rank : null, resultsRead, readOn, own: ownFigures, leaders: readLeaders as Leader[] }
+}
+
+function readShelf(value: unknown): Shelf | undefined {
+  if (!isRecord(value) || !isFigure(value.products) || !isMaybe(value.page)) return undefined
+  return { products: value.products, page: value.page }
+}
+
+function readHolder(value: unknown): ShopHolder | undefined {
+  if (!isRecord(value)) return undefined
+  const { rank, host, url, kind } = value
+  if (!isRank(rank) || (host !== null && typeof host !== 'string') || (url !== null && !isAddress(url))) return undefined
+  return kind === null || HOLDER_KINDS.includes(kind as HolderKind) ? { rank, host, url, kind: kind as HolderKind | null } : undefined
+}
+
+function readShopRival({ rank, name, url, page, products, pages, test: tested }: Record<string, unknown>): ShopRival | undefined {
+  const test = readOptional(tested, readTest)
+  if (!isRank(rank) || (name !== null && typeof name !== 'string') || (url !== null && !isAddress(url)) || typeof page !== 'boolean') return undefined
+  return !isFigure(products) || !isFigure(pages) || test === undefined ? undefined : { rank, name, url, page, products, pages, test }
+}
+
+function readShop({ query, rank, readOn, known, ai, holders, shelf: stored, rival: other }: Record<string, unknown>): AuditShop | undefined {
+  const shelf = readShelf(stored)
+  const rival = readOptional(other, readShopRival)
+  if (typeof query !== 'string' || (rank !== null && !isRank(rank)) || typeof readOn !== 'string' || !DAY.test(readOn)) return undefined
+  if (!isMaybe(known) || !AI_ANSWERS.includes(ai as AiAnswer) || !Array.isArray(holders) || !shelf || rival === undefined) return undefined
+  const readHolders = holders.map(readHolder)
+  if (readHolders.includes(undefined)) return undefined
+  return { query, rank, readOn, known, ai: ai as AiAnswer, holders: readHolders as ShopHolder[], shelf, rival }
 }
 
 /** Null when the report has none (built before P8); undefined when it is not one. */

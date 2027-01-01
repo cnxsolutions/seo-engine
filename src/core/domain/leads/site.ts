@@ -185,7 +185,7 @@ export function productPageLinks(html: string, pageUrl: string, limit: number): 
 }
 
 /** The links of a page to other pages of its own site, in page order. */
-function* ownLinks(html: string, pageUrl: string): Generator<{ target: URL; label: string }> {
+export function* ownLinks(html: string, pageUrl: string): Generator<{ target: URL; label: string }> {
   const base = new URL(pageUrl)
   const host = siteHost(base.hostname)
   for (const match of html.matchAll(ANCHOR)) {

@@ -10,8 +10,9 @@
 // goes once, at J+6, shorter.
 //
 // It REFUSES to render without a proven gap (A5). A site about to open has none
-// and gets its own e-mail (email-launch.ts, P10). What both carry, R8 first, is
-// in email-outgoing.ts.
+// and gets its own e-mail (email-launch.ts, P10); so does an online shop, compared
+// on Google (email-shop.ts, P9f). What they all carry, R8 first, is in
+// email-outgoing.ts.
 //
 // Every value is escaped (R13): the company's name comes from Sirene, the domain
 // from the Internet, the first one's sign from Google Maps, the corrections from
@@ -24,6 +25,7 @@ import { comparedRows, emailGaps, firstSteps, headlineOf, type ComparedRow, type
 import { headlineText, mapsSearchUrl, ordinal, placeSentence, placeVerdict, reviewsText, RIVAL_TEXT, rowText, STEP_TEXT } from './audit-rival-text'
 import { figureTable, smallPrint, versusCards, type CellTone, type FigureRow, type VersusCard } from './email-blocks'
 import { renderLaunchEmail, renderLaunchReminder } from './email-launch'
+import { renderShopEmail, renderShopReminder } from './email-shop'
 import { capitalized, gain, identified, outgoing, requiredLink, type Block, type Identified, type ProspectEmailInput } from './email-outgoing'
 import { EMAIL_TEXT, emailSign, gapPhrase } from './email-text'
 
@@ -57,11 +59,11 @@ function versus({ place, rival }: Checked): Block {
     const sentence = EMAIL_TEXT.rivalPlace(sign, rival.rank)
     return { html: paragraph(escapeHtml(sentence)), lines: [sentence] }
   }
-  const own: VersusCard = { title: RIVAL_TEXT.you, place: verdict.text, reviews: RIVAL_TEXT.ownReviews(place) }
-  const theirs: VersusCard = { title: sign, place: ordinal(rival.rank), reviews: reviewsText(rival.reviews, rival.rating) }
+  const own: VersusCard = { title: RIVAL_TEXT.you, figure: verdict.text, detail: RIVAL_TEXT.ownReviews(place) }
+  const theirs: VersusCard = { title: sign, figure: ordinal(rival.rank), detail: reviewsText(rival.reviews, rival.rating) }
   return {
     html: versusCards(own, theirs),
-    lines: [own, theirs].map(({ title, place: rank, reviews }) => `${title} : ${rank}, ${reviews}`),
+    lines: [own, theirs].map(({ title, figure, detail }) => `${title} : ${figure}, ${detail}`),
   }
 }
 
@@ -91,6 +93,7 @@ function soundSite({ report, place }: Checked): string | null {
 
 export function renderProspectEmail(input: ProspectEmailInput): OutgoingEmail {
   if (input.report.launch) return renderLaunchEmail(input, input.report.launch)
+  if (input.report.shop) return renderShopEmail(input, input.report.shop)
   const checked = checkedInput(input)
   const { report, place, domain, gap } = checked
   const intro = placeSentence(place)
@@ -144,6 +147,7 @@ export function renderProspectEmail(input: ProspectEmailInput): OutgoingEmail {
 /** The reminder (MAIL-7): the essential and the audit again, and the promise that it is the last message. */
 export function renderReminderEmail(input: ProspectEmailInput): OutgoingEmail {
   if (input.report.launch) return renderLaunchReminder(input)
+  if (input.report.shop) return renderShopReminder(input, input.report.shop)
   const checked = checkedInput(input)
   const intro = EMAIL_TEXT.reminderIntro(checked.place.query)
   const compared = versus(checked)
