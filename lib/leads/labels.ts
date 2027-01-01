@@ -64,7 +64,7 @@ export const LEADS_TEXT = {
 export const AUDITS_TEXT = {
   title: 'Audits des prospects',
   subtitle:
-    'Un audit par prospect joignable : son site, le test de vitesse de Google, sa place sur Google Maps (sur Google pour une boutique en ligne) et le concurrent qui passe devant. Un e-mail n’en sort que si le concurrent a vraiment plus, ou si le site est en préparation.',
+    'Un audit par prospect joignable : son site, le test de vitesse de Google, sa place sur Google Maps (sur Google pour une boutique en ligne) et le concurrent qui passe devant. Un e-mail n’en sort que si le concurrent a vraiment plus, si Google ne montre pas la boutique, ou si le site est en préparation.',
   viewsLabel: 'Filtrer les audits',
   views: { new: 'Nouveau modèle', behind: 'Un concurrent devant', shops: 'Boutiques en ligne', launch: 'Sites en préparation', old: 'Ancien modèle' } satisfies Record<AuditView, string>,
   empty: {
@@ -90,12 +90,15 @@ export const AUDITS_TEXT = {
   } satisfies Record<AuditState, { label: string; cls: string }>,
   notes: {
     even: 'Comparé à son premier concurrent : rien d’assez net pour lui écrire.',
-    shop: 'L’outil n’écrit pas encore aux boutiques en ligne : aucun e-mail n’en sort.',
+    shop_even: 'Comparée à la première boutique comparable : rien d’assez net pour lui écrire.',
+    shop_off: 'Aucune recherche à faire sur Google : pas de concurrent à montrer, donc pas d’e-mail.',
     no_search: 'Ses clients ne le cherchent pas par ville sur Google Maps : pas de concurrent à montrer, donc pas d’e-mail.',
     closed: 'Sa fenêtre de contact est passée avant la comparaison : aucun e-mail ne partira.',
     old: 'Fait avant la comparaison avec un concurrent. Il ne sert plus à écrire.',
   },
   tonight: (when: string) => `Sa place sur Google Maps est lue. L’audit se refait avec son concurrent ${when}, puis l’e-mail se prépare.`,
+  shopTonight: (when: string) => `Sa place sur Google est lue. L’audit se refait avec la boutique qui passe devant ${when}, puis l’e-mail se prépare.`,
+  reasonsTitle: (reasons: number) => `Ce que l’e-mail peut dire (${reasons})`,
   gapsTitle: (gaps: number) => `Ce que son concurrent a de plus (${gaps})`,
   offersTitle: 'Ce que l’e-mail lui propose',
   launch: (announced: string | null) =>
@@ -150,7 +153,7 @@ export const SENDING_TEXT = {
   eyebrow: 'Prospection',
   title: 'E-mails aux prospects',
   subtitle:
-    'Rien ne part sans votre validation. Chaque nuit prépare l’e-mail des prospects joignables qu’un concurrent dépasse sur Google, ou dont le site est en préparation ; une fois validé, il part en semaine, hors jours fériés, entre 9 h et 18 h, quelques-uns à la fois, sous le plafond du jour.',
+    'Rien ne part sans votre validation. Chaque nuit prépare l’e-mail des prospects joignables qu’un concurrent dépasse sur Google, que Google ne montre pas, ou dont le site est en préparation ; une fois validé, il part en semaine, hors jours fériés, entre 9 h et 18 h, quelques-uns à la fois, sous le plafond du jour.',
   queueSummary: ({ ready, blocked, validated, sent }: { ready: number; blocked: number; validated: number; sent: number }) =>
     `${ready.toLocaleString('fr-FR')} à valider, ${blocked > 0 ? `${blocked.toLocaleString('fr-FR')} en attente d’un nouvel audit, ` : ''}${validated.toLocaleString('fr-FR')} en attente d’envoi, ${sent.toLocaleString('fr-FR')} envoyés. Rien ne part sans votre validation.`,
   openQueue: (ready: number) => (ready > 0 ? `Valider les e-mails (${ready.toLocaleString('fr-FR')})` : 'Ouvrir la file des e-mails'),
@@ -170,7 +173,7 @@ export const SENDING_TEXT = {
   contactUntil: (day: string) => `à écrire avant le ${day}`,
   addressFoundOn: 'Adresse trouvée sur',
   site: 'Site',
-  gapsTitle: 'Ce que son concurrent a de plus, dans les mots de l’audit',
+  gapsTitle: 'Pourquoi lui écrire, dans les mots de l’audit',
   offersTitle: 'Son site est en préparation : ce que l’e-mail lui propose',
   auditOpen: 'Voir l’audit, comme le prospect le verra',
   noGap: 'Aucun écart prouvé : sans lui, aucun e-mail ne part.',
@@ -213,8 +216,8 @@ export const SENDING_TEXT = {
   // When the next ones come, and why one waits
   nextTitle: (when: string) => `Prochaine préparation d’e-mails : ${when}`,
   nextStopped: 'Aucun e-mail ne se prépare en ce moment',
-  nextBody: (place: string) =>
-    `Un e-mail se prépare quand l’audit montre un concurrent devant le prospect, ou un site en préparation. Trois étapes, dans l’ordre : sa place sur Google Maps (${place}), son audit la nuit qui suit, puis l’e-mail, prêt vers 2 h.`,
+  nextBody: (maps: string, shops: string) =>
+    `Un e-mail se prépare quand l’audit montre un concurrent devant le prospect, une boutique que Google ne montre pas, ou un site en préparation. Trois étapes, dans l’ordre : sa place sur Google Maps (${maps}) ou, pour une boutique en ligne, sur Google (${shops}) ; son audit la nuit qui suit ; puis l’e-mail, prêt vers 2 h.`,
   nextPlace: (when: string) => `prochaine lecture ${when}`,
   nextPlaceStopped: (reason: string) => `à l’arrêt : ${reason}`,
   blockedTitle: (count: number) => (count > 1 ? `${count} e-mails attendent un nouvel audit` : 'Un e-mail attend un nouvel audit'),

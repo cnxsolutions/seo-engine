@@ -112,9 +112,12 @@ export default async function LeadMessagesPage({ searchParams }: { searchParams:
 /** When the night prepares the next e-mails, and what must come first. */
 function NextMessages({ schedule, now }: { schedule: ScheduleState; now: Date }) {
   const lines = new Map(scheduleLines(PROSPECTING_TASKS, schedule, now).map((line) => [line.id, line]))
-  const [messages, places] = [lines.get('messages'), lines.get('places')]
+  const messages = lines.get('messages')
   const action = { label: LEADS_TEXT.allSchedules, href: '/horaires' }
   if (!messages?.next) return <Notice tone="warning" icon={Clock} title={SENDING_TEXT.nextStopped} body={messages?.stop?.reason} action={action} />
-  const place = places?.next ? SENDING_TEXT.nextPlace(places.next) : SENDING_TEXT.nextPlaceStopped(places?.stop?.reason ?? '')
-  return <Notice tone="info" icon={Clock} title={SENDING_TEXT.nextTitle(messages.next)} body={SENDING_TEXT.nextBody(place)} action={action} />
+  const search = (id: 'places' | 'shops') => {
+    const line = lines.get(id)
+    return line?.next ? SENDING_TEXT.nextPlace(line.next) : SENDING_TEXT.nextPlaceStopped(line?.stop?.reason ?? '')
+  }
+  return <Notice tone="info" icon={Clock} title={SENDING_TEXT.nextTitle(messages.next)} body={SENDING_TEXT.nextBody(search('places'), search('shops'))} action={action} />
 }

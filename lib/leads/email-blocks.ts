@@ -25,22 +25,22 @@ const BIG_CHARS = 7
 
 export interface VersusCard {
   title: string
-  place: string
-  reviews: string
+  figure: string
+  detail: string | null
 }
 
-/** « Vous » in red beside the first one in green: the place, then the reviews. */
+/** « Vous » in red beside the first one in green: the place, then what stands behind it. */
 export function versusCards(own: VersusCard, rival: VersusCard): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;table-layout:fixed;"><tr>${card(own, 'bad')}<td width="12" style="width:12px;font-size:0;line-height:0;">&nbsp;</td>${card(rival, 'good')}</tr></table>`
 }
 
-function card({ title, place, reviews }: VersusCard, tone: CellTone): string {
+function card({ title, figure, detail }: VersusCard, tone: CellTone): string {
   const { ink, wash } = TONES[tone]
-  const size = place.length > BIG_CHARS ? 18 : 26
+  const size = figure.length > BIG_CHARS ? 18 : 26
   return `<td valign="top" style="background:${wash};border-radius:14px;padding:16px 12px;">
 <p style="margin:0;font-size:13px;line-height:1.35;font-weight:600;color:${INK};">${escapeHtml(title)}</p>
-<p style="margin:6px 0 4px;font-size:${size}px;line-height:1.1;font-weight:800;color:${ink};">${escapeHtml(place)}</p>
-<p style="margin:0;font-size:14px;line-height:1.35;font-weight:600;color:${ink};">${escapeHtml(reviews)}</p></td>`
+<p style="margin:6px 0 4px;font-size:${size}px;line-height:1.1;font-weight:800;color:${ink};">${escapeHtml(figure)}</p>${detail === null ? '' : `
+<p style="margin:0;font-size:14px;line-height:1.35;font-weight:600;color:${ink};">${escapeHtml(detail)}</p>`}</td>`
 }
 
 export interface FigureRow {

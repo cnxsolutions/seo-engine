@@ -198,14 +198,15 @@ describe('la file des boutiques (056)', () => {
     expect(await dueNames(TODAY, leadsToPlace)).toEqual([])
   })
 
-  it('cherchee, elle quitte la file et se relit telle quelle ; ni volume, ni audit a refaire pour elle', async () => {
+  it('cherchee, elle quitte la file, se relit telle quelle, et son volume se demande (057)', async () => {
     await place('plumber', SHOP)
     await place('plumber', UNLISTED, TODAY, shopsToSearch)
     expect(await dueNames(TOMORROW, shopsToSearch)).toEqual([])
     const leadId = leadIds.get('plumber') as string
     const read = (await standingsOf([{ leadId, domain: domainOf(CASES.plumber.siren) }])).get(leadId)
     expect(read).toMatchObject({ outcome: 'unlisted', audience: 'shop', products: ['laque satinée', 'laque mate'], query: 'laque satinée', google: PAGE, readOn: TODAY })
-    expect((await volumesDue(TODAY, 100)).map(({ query }) => query)).not.toContain('laque satinée')
+    expect((await volumesDue(TODAY, 100)).map(({ query }) => query)).toContain('laque satinée')
+    expect((await volumesDue(TODAY, 100)).map(({ query }) => query)).not.toContain('laque mate')
   })
 
   it('un site en preparation ne se cherche pas (B8)', async () => {
@@ -301,8 +302,14 @@ describe('le volume de sa recherche (054)', () => {
     const keyOf = async () => (await db.query<{ search_key: string }>('select search_key from public.lead_standings where lead_id = $1', [leadIds.get('plumber')])).rows[0].search_key
     const written = await keyOf()
     expect(written).toBe('electricien saint etienne l essai')
-    await db.query('update public.lead_standings set search_key = null where lead_id = $1', [leadIds.get('plumber')])
-    await db.query(readFileSync('src/adapters/infrastructure/database/migrations/054_lead_volumes.sql', 'utf8'))
-    expect(await keyOf()).toBe(written)
+    // Annulee ensuite : rejouee seule, elle remettrait les deux fonctions d'avant la 057.
+    await db.query('begin')
+    try {
+      await db.query('update public.lead_standings set search_key = null where lead_id = $1', [leadIds.get('plumber')])
+      await db.query(readFileSync('src/adapters/infrastructure/database/migrations/054_lead_volumes.sql', 'utf8'))
+      expect(await keyOf()).toBe(written)
+    } finally {
+      await db.query('rollback')
+    }
   })
 })

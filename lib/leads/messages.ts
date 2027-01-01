@@ -27,6 +27,7 @@ import type { SiteClass } from '@/src/core/domain/leads/site'
 import { reasonText } from './audit-rival-text'
 import { renderProspectEmail, renderReminderEmail } from './email'
 import { launchOffers } from './launch-text'
+import { shopGrounds } from './shop-text'
 import { auditPreviewUrl, leadsOrigin, previewHtml, prospectLinks } from './links'
 import { blockedNote, standingNote } from './forecast'
 import { leadsToPlace, readStanding, STANDING_COLUMNS, STANDING_QUEUE_LIMIT, type LeadStanding } from './standing-store'
@@ -158,6 +159,7 @@ export function renderMessage(row: MessageRow, corrections: Corrections, origin:
 function groundsOf(row: MessageRow): Pick<QueueMessage, 'launch' | 'gaps'> {
   const report = readReport(row.report)
   if (report?.launch) return { launch: true, gaps: launchOffers(report.launch) }
+  if (report?.shop) return { launch: false, gaps: shopGrounds(report) }
   return { launch: false, gaps: report && emailGaps(report).map((gap) => reasonText(gap, report)) }
 }
 

@@ -16,7 +16,7 @@
 // Pure: no network, no database.
 
 import { sortChecks, type AuditCheck, type AuditPlace, type AuditReport, type CheckId, type Verdict } from './audit'
-import { customersFrom, type Customers } from './demand'
+import { customersFrom, type Estimate } from './demand'
 
 export type Side = 'behind' | 'even' | 'ahead' | 'unknown'
 export type RowId = 'place' | 'reviews' | 'rating' | 'pages' | 'display'
@@ -38,7 +38,7 @@ export const GOOD_DISPLAY_MS = 2_500
 const POOR_DISPLAY_MS = 4_000
 const DISPLAY_GAP_MS = 1_000
 /** Google shows three establishments above its results. */
-const SHOWN_FIRST = 3
+export const SHOWN_FIRST = 3
 /** Google's own line under which a score is poor. */
 export const POOR_SCORE = 50
 
@@ -81,7 +81,7 @@ function placeSide({ outcome, rank }: AuditPlace, rivalRank: number): Side {
   return rank !== null && rank < rivalRank ? 'ahead' : 'behind'
 }
 
-function displaySide(own: number, rival: number): Side {
+export function displaySide(own: number, rival: number): Side {
   if (own <= GOOD_DISPLAY_MS || own <= rival) return 'ahead'
   return own - rival >= DISPLAY_GAP_MS ? 'behind' : 'even'
 }
@@ -101,16 +101,10 @@ export function emailGaps(report: AuditReport): ComparedRow[] {
 }
 
 /**
- * How many things an e-mail can be written on, kept with the audit: the night
- * prepares nothing on zero (A5). A site about to open is one by itself (P10).
- */
-export const reasonsToWrite = (report: AuditReport): number => (report.launch ? 1 : 0) + emailGaps(report).length
-
-/**
  * The customers one of the first three places can bring (A7). Null without a
  * figure from Google, and for whoever already has one of them.
  */
-export function customersAtStake({ place, demand }: AuditReport): Customers | null {
+export function customersAtStake({ place, demand }: AuditReport): Estimate | null {
   const shown = place?.rank != null && place.rank <= SHOWN_FIRST
   return place && demand && !shown ? customersFrom(demand) : null
 }
@@ -153,12 +147,13 @@ function displayVerdict(ms: number): Verdict {
   return shown <= POOR_DISPLAY_MS ? 'warn' : 'bad'
 }
 
-const isSlow = ({ test }: AuditReport): boolean =>
+/** Google's test finds the home slow. */
+export const needsSpeed = ({ test }: AuditReport): boolean =>
   test !== null && ((test.speed !== null && test.speed < POOR_SCORE) || (test.mainContentMs !== null && displayVerdict(test.mainContentMs) === 'bad'))
 
 /** Nothing to fix on the home, and Google's test does not say otherwise. */
 export function isSound(report: AuditReport): boolean {
-  return homeChecks(report).every((check) => check.verdict === 'ok') && !isSlow(report)
+  return homeChecks(report).every((check) => check.verdict === 'ok') && !needsSpeed(report)
 }
 
 // ─── What to do first ────────────────────────────────────────────────────────
@@ -179,7 +174,7 @@ export function firstSteps(report: AuditReport): StepId[] {
     ['mobile', toFix('mobile')],
     ['pages', behind.has('pages') || toFix('pages')],
     ['title', toFix('title')],
-    ['speed', isSlow(report)],
+    ['speed', needsSpeed(report)],
   ]
   return steps.filter(([, needed]) => needed).map(([id]) => id).slice(0, STEPS)
 }

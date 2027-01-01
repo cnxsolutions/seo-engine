@@ -414,6 +414,11 @@ remplacent les liens « Retour » d'un écran à l'autre. Deux publics. Aucun é
   50) ; ce que dit son site ; trois gestes au plus. P9d y ajoute, après « Pourquoi on l'appelle avant vous », le nombre de clients : le
   résultat en grand sur vert, puis chaque terme du calcul sur sa ligne, et « Une estimation, pas une promesse ». Barres et anneaux sont des SVG dont la taille est un attribut : la CSP
   de la page refuse un `style`. `components/leads/AuditRival.tsx`, `lib/leads/audit-rival-text.ts`.
+- **Boutique en ligne** (P9f, `components/leads/AuditShop.tsx`, `lib/leads/email-shop.ts`) : les mêmes cartes que pour un
+  métier d'une ville, sur Google au lieu de Google Maps. « Qui vos clients voient d'abord » liste les trois premiers
+  sites, la boutique comparée et « Vous » à sa place, sans barre : une page dédiée au produit se dit en vert, à droite.
+  Le nombre de clients devient un nombre de visites. Sans boutique comparable, ni tableau ni « pourquoi » : la page dit
+  ce qui l'arrête (cachée à Google, ou inconnue de lui) et par quoi commencer.
 - **Site en préparation** (P10, `components/leads/AuditLaunch.tsx`, `lib/leads/email-launch.ts`) : rien en rouge pour une
   page qui attend. La page s'ouvre sur ce que le site disait, cité avec sa date ; puis les premiers sur Google Maps et le
   nombre de clients, ou, sans recherche locale, un chiffre d'étude sur vert avec sa source ; ce qui doit être prêt le

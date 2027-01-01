@@ -11,7 +11,7 @@
 import { z } from 'zod'
 import { createServiceClient } from '@/lib/supabase'
 import { normalizeKeyword } from '@/src/core/domain/keywords/planner'
-import { HOLDER_KINDS, type HolderKind, type PageHolder } from '@/src/core/domain/leads/shop'
+import { AI_ANSWERS, HOLDER_KINDS, type AiAnswer, type HolderKind, type PageHolder } from '@/src/core/domain/leads/shop'
 import { AUDIENCES, type Audience, type Business, type Standing, type StandingOutcome } from '@/src/core/domain/leads/standing'
 
 /**
@@ -52,8 +52,7 @@ export interface ShopPage {
   /** The others on the page, in order. */
   holders: PageHolder[]
   rival: PageHolder | null
-  /** Google's AI answer: none; not readable without another search; links to the rival, or does not. */
-  ai: 'none' | 'unread' | 'cites' | 'silent'
+  ai: AiAnswer
 }
 
 export interface NewStanding extends Partial<Pick<Business, 'trade' | 'town'>>, Partial<Omit<Standing, 'outcome'>> {
@@ -155,7 +154,7 @@ export const STANDING_COLUMNS = 'outcome, audience, trade, town, products, query
 const WEB_ADDRESS = z.url({ protocol: /^https?$/ })
 const PLACE = z.object({ name: z.string(), rating: z.number().nullable(), reviews: z.number().nullable(), website: WEB_ADDRESS.nullable() })
 const HOLDER = z.object({ rank: z.number(), host: z.string(), url: WEB_ADDRESS, kind: z.enum(HOLDER_KINDS as [HolderKind, ...HolderKind[]]).nullable() })
-const SHOP_PAGE = z.object({ known: z.boolean().nullable(), holders: z.array(HOLDER), rival: HOLDER.nullable(), ai: z.enum(['none', 'unread', 'cites', 'silent']) })
+const SHOP_PAGE = z.object({ known: z.boolean().nullable(), holders: z.array(HOLDER), rival: HOLDER.nullable(), ai: z.enum(AI_ANSWERS as [AiAnswer, ...AiAnswer[]]) })
 const ROW = z.object({
   outcome: z.enum(OUTCOMES),
   audience: z.enum(AUDIENCES as [Audience, ...Audience[]]).nullable(),

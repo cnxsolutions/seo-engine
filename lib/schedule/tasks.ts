@@ -69,7 +69,7 @@ export const PROSPECTING_TASKS: readonly Task[] = [
   },
   {
     id: 'volumes', title: 'Compter les recherches dans Google Ads', when: AGENDA.volumes, needs: ['prospecting', 'browser'],
-    body: 'Combien de personnes cherchent ce métier dans cette ville. Demandé après le dernier passage sur Google Maps ; à cette heure au plus tôt.',
+    body: 'Combien de personnes cherchent ce métier dans cette ville, ou ce que vend une boutique. Demandé après le dernier passage sur Google Maps ; à cette heure au plus tôt.',
   },
   {
     id: 'audits', title: 'Faire les audits', when: AGENDA.night, needs: ['prospecting'],
@@ -77,7 +77,7 @@ export const PROSPECTING_TASKS: readonly Task[] = [
   },
   {
     id: 'messages', title: 'Préparer les e-mails à valider', when: AGENDA.night, needs: ['prospecting'],
-    body: 'Juste après les audits, prêts vers 2 h : un e-mail par prospect qu’un concurrent dépasse sur Google.',
+    body: 'Juste après les audits, prêts vers 2 h : un e-mail par prospect qu’un concurrent dépasse sur Google, ou que Google ne montre pas encore.',
   },
   {
     id: 'sending', title: 'Envoyer les e-mails validés', when: AGENDA.sending, needs: ['sending'],

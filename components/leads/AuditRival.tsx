@@ -214,8 +214,7 @@ export function CustomersCard({ report, place }: { report: AuditReport; place: A
 const RING_RADIUS = 27
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS
 
-export function PhoneTestCard({ report, test }: { report: AuditReport; test: PhoneTest }) {
-  const sentence = testSentence(test, report.rival)
+export function PhoneTestCard({ report, test, sentence = testSentence(test, report.rival) }: { report: AuditReport; test: PhoneTest; sentence?: string | null }) {
   return (
     <Card id="audit-test" title={TEXT.testTitle}>
       <ul className="prospect-scores">

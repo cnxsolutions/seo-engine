@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { auditChecks, buildReport, readReport, type AuditFindings, type SiteObservation } from './audit'
+import { SHOP_BEHIND, UNLISTED_SHOP } from './audit.fixture'
 
 const GOOD: SiteObservation = {
   state: 'open', announcement: null,
@@ -99,7 +100,7 @@ describe('le rapport', () => {
       ],
       subjects: ['a', 'b', 'c'],
     }
-    expect(readReport(old)).toEqual({ version: 1, siteUrl: old.siteUrl, readOn: old.readOn, seen: null, checks: [{ id: 'https', verdict: 'ok', value: null }], launch: null, place: null, rival: null, demand: null, test: null })
+    expect(readReport(old)).toEqual({ version: 1, siteUrl: old.siteUrl, readOn: old.readOn, seen: null, checks: [{ id: 'https', verdict: 'ok', value: null }], launch: null, place: null, rival: null, shop: null, demand: null, test: null })
   })
 
   it('refuse ce qui n est pas un rapport', () => {
@@ -145,6 +146,7 @@ describe('la place et le premier concurrent (P9b)', () => {
       leaders: [alpha, { name: 'Marie Exemple, plombier', rating: 5, reviews: 12, website: 'https://marie-exemple.test/', rank: 2 }],
       competitor: alpha,
     },
+    shop: null,
     demand: { low: 100, high: 1_000, readOn: '2026-12-30' },
     rivalPages: 55,
     rivalTest: { ...TEST, speed: 72 },
@@ -184,5 +186,45 @@ describe('la place et le premier concurrent (P9b)', () => {
       { demand: { low: 100, high: 1_000, readOn: 'hier' } },
     ]
     for (const part of broken) expect(readReport({ ...stored(), ...part })).toBeNull()
+  })
+})
+
+describe('une boutique en ligne (P9f)', () => {
+  const report = buildReport(GOOD, '2026-12-20', SHOP_BEHIND)
+  const stored = () => JSON.parse(JSON.stringify(report))
+
+  it('garde sa place, qui tient la page et la boutique comparee, et se relit tel quel', () => {
+    expect(report).toMatchObject({ version: 2, place: null, rival: null, demand: SHOP_BEHIND.demand })
+    expect(report.shop).toMatchObject({
+      query: 'laque satinée', rank: null, known: true, ai: 'cites', shelf: { products: 21, page: false },
+      rival: { rank: 2, name: 'Atelier des Laques', page: true, products: 4_465, pages: 4_907, test: { mainContentMs: 5_300 } },
+    })
+    expect(readReport(stored())).toEqual(report)
+  })
+
+  it('un rapport d avant F2 s ouvre encore', () => {
+    const before = stored()
+    delete before.shop
+    expect(readReport(before)).toEqual({ ...report, shop: null })
+  })
+
+  it('n ecrit ni le nom ni l adresse d une personne (A8), et garde celui d une enseigne', () => {
+    expect(report.shop?.holders[2]).toEqual({ rank: 3, host: null, url: null, kind: 'specialist' })
+    const person = { rank: 1, host: 'marie-exemple.test', url: 'https://marie-exemple.test/laque-satinee', title: '', products: 12 }
+    const personal = buildReport(GOOD, '2026-12-20', { ...SHOP_BEHIND, shop: { ...UNLISTED_SHOP, rival: person, holders: [{ rank: 4, host: 'yves-rocher.fr', url: 'https://www.yves-rocher.fr/', kind: 'big' }] } })
+    expect(JSON.stringify(personal)).not.toMatch(/marie/i)
+    expect(personal.shop?.rival).toMatchObject({ name: null, url: null, page: true, products: 12 })
+    expect(personal.shop?.holders[0].host).toBe('yves-rocher.fr')
+  })
+
+  it('refuse une partie abimee', () => {
+    const { shop } = stored()
+    const broken = [
+      { ...shop, rank: 0 }, { ...shop, query: null }, { ...shop, known: 'oui' }, { ...shop, ai: 'peut-etre' }, { ...shop, readOn: 'hier' },
+      { ...shop, shelf: { products: -1, page: null } }, { ...shop, shelf: null }, { ...shop, holders: [{ ...shop.holders[0], url: 'javascript:alert(1)' }] },
+      { ...shop, holders: [{ ...shop.holders[0], kind: 'ami' }] }, { ...shop, rival: { ...shop.rival, url: 'javascript:alert(1)' } },
+      { ...shop, rival: { ...shop.rival, page: null } }, { ...shop, rival: { ...shop.rival, products: 'beaucoup' } }, 'une boutique',
+    ]
+    for (const part of broken) expect(readReport({ ...stored(), shop: part })).toBeNull()
   })
 })

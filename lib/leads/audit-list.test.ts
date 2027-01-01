@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildReport, type SiteObservation } from '@/src/core/domain/leads/audit'
-import { ABSENT_PLACE, BEHIND } from '@/src/core/domain/leads/audit.fixture'
+import { ABSENT_PLACE, BEHIND, SHOP_BEHIND, UNLISTED_SHOP } from '@/src/core/domain/leads/audit.fixture'
 import { toAuditItem, type AuditRow } from './audit-list'
 
 const NOW = new Date('2026-12-30T21:00:00Z')
@@ -89,12 +89,23 @@ describe('une boutique en ligne (P9f)', () => {
   const PAGE = { known: false, holders: [{ rank: 1, host: 'couleurs.test', url: 'https://couleurs.test/', kind: 'specialist' }], rival: null, ai: 'none' }
   const shop = (outcome: string, more: object = {}) => ({ lead_standings: { ...read(outcome), audience: 'shop', trade: null, town: null, products: ['laque satinée'], ...more } })
 
-  it('sa place sur Google, et aucun e-mail promis', () => {
+  it('sa place sur Google ; l audit se refait la nuit suivante avec l autre boutique', () => {
     const unlisted = item({}, shop('unlisted', { google: PAGE }))
     expect(unlisted).toMatchObject({ state: 'shop_unlisted', gaps: [], standing: { google: PAGE } })
-    expect(unlisted?.note).toContain('aucun e-mail n’en sort')
+    expect(unlisted?.note).toContain('L’audit se refait avec la boutique qui passe devant')
+    expect(item({}, { ...shop('unlisted', { google: PAGE }), contact_until: '2026-12-29' })?.note).toContain('fenêtre de contact est passée')
     expect(item({}, shop('listed', { rank: 4, google: PAGE }))?.state).toBe('shop_listed')
-    expect(item({}, shop('preorder'))?.state).toBe('shop_off')
+    expect(item({}, shop('preorder'))).toMatchObject({ state: 'shop_off', note: expect.stringContaining('pas d’e-mail') })
+  })
+
+  it('audit refait : ce que l e-mail peut dire, ou pourquoi il n y en a pas', () => {
+    const behind = item({ report: buildReport(SITE, '2026-12-30', SHOP_BEHIND), gaps: 3 }, shop('unlisted', { google: PAGE }))
+    expect(behind).toMatchObject({ state: 'shop_unlisted', note: null })
+    expect(behind?.gaps.map(({ title }) => title)).toEqual(['On le voit avant vous.', 'Il a une page pour ce produit.', expect.stringContaining('fiches de produits en ligne, vous 21.'), 'Son site s’affiche plus vite : 5,3 s contre 6,5 s.', 'Google le cite dans sa réponse.'])
+    const alone = buildReport(SITE, '2026-12-30', { ...SHOP_BEHIND, shop: { ...UNLISTED_SHOP, rival: null } })
+    expect(item({ report: alone, gaps: 0 }, shop('unlisted', { google: PAGE }))).toMatchObject({ gaps: [], note: expect.stringContaining('rien d’assez net') })
+    const unknown = buildReport(SITE, '2026-12-30', { ...SHOP_BEHIND, shop: { ...UNLISTED_SHOP, known: false, rival: null } })
+    expect(item({ report: unknown, gaps: 1 }, shop('unlisted', { google: PAGE }))?.gaps).toEqual([expect.objectContaining({ title: 'Google ne montre aucune page de sa boutique.' })])
   })
 
   it('pas encore cherchee : le matin suivant, tant que sa fenetre est ouverte', () => {

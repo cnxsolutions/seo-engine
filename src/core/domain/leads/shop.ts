@@ -19,6 +19,7 @@
 
 import { knownHostKind, type KnownHostKind } from '@/src/core/domain/serp/form'
 import { FRENCH_STOPWORDS, normalizeForMatch } from '@/src/core/domain/text/text-utils'
+import { publicName } from './person-name'
 import { siteHost } from './site'
 
 // ─── What it sells (B1, B8) ──────────────────────────────────────────────────
@@ -35,11 +36,12 @@ const PLAIN_PRODUCT = /^[\p{L}\d][\p{L}\d '’-]*$/u
 const LINK_WORDS = new Set(['de', 'du', 'des', 'd', 'la', 'le', 'les', 'l', 'et', 'en', 'a', 'au', 'aux', 'pour'])
 
 /** « personnalisées » and « personnalisé » are one word; « chat » and « château » are not. */
-const stem = (word: string): string => (word.length > 3 ? word.replace(/(?:es|s|x|e)+$/, '') : word)
+export const wordStem = (word: string): string => (word.length > 3 ? word.replace(/(?:es|s|x|e)+$/, '') : word)
 
-const wordsOf = (text: string): string[] => normalizeForMatch(text).split(' ').filter((word) => word && !LINK_WORDS.has(word))
-const stemsOf = (text: string): Set<string> => new Set(wordsOf(text).map(stem))
-const holdsAll = (stems: ReadonlySet<string>, words: readonly string[]): boolean => words.every((word) => stems.has(stem(word)))
+/** What counts in a product's name: « bottes de pressothérapie » is two words. */
+export const productWords = (text: string): string[] => normalizeForMatch(text).split(' ').filter((word) => word && !LINK_WORDS.has(word))
+const stemsOf = (text: string): Set<string> => new Set(productWords(text).map(wordStem))
+const holdsAll = (stems: ReadonlySet<string>, words: readonly string[]): boolean => words.every((word) => stems.has(wordStem(word)))
 
 /** Of the products a model read, those whose every word is on the site, each once, in its order. */
 export function productsOnSite(read: readonly string[], siteText: string): string[] {
@@ -47,10 +49,10 @@ export function productsOnSite(read: readonly string[], siteText: string): strin
   const kept = new Map<string, string>()
   for (const raw of read) {
     const product = raw.trim().replace(/\s+/g, ' ').toLowerCase()
-    const words = wordsOf(product)
+    const words = productWords(product)
     if (product.length > PRODUCT_MAX_CHARS || !PLAIN_PRODUCT.test(product)) continue
     if (words.length < PRODUCT_WORDS.min || words.length > PRODUCT_WORDS.max || !holdsAll(site, words)) continue
-    const key = words.map(stem).join(' ')
+    const key = words.map(wordStem).join(' ')
     if (!kept.has(key)) kept.set(key, product)
   }
   return [...kept.values()].slice(0, MAX_PRODUCTS)
@@ -89,7 +91,7 @@ export function formsOf(product: string): string[] {
   const forms: string[] = []
   for (let length = words.length; length > 0; length--) {
     const form = words.slice(0, length).join(' ')
-    if (wordsOf(form).length < PRODUCT_WORDS.min) break
+    if (productWords(form).length < PRODUCT_WORDS.min) break
     // « jeu entre » says nothing « jeu » does not.
     const last = normalizeForMatch(words[length - 1])
     if (!LINK_WORDS.has(last) && !FRENCH_STOPWORDS.has(last)) forms.push(form)
@@ -99,7 +101,7 @@ export function formsOf(product: string): string[] {
 
 /** The longer searches Google suggests that hold every word of the product, in its order. */
 export function variantsOf(product: string, suggestions: readonly string[]): string[] {
-  const words = wordsOf(product)
+  const words = productWords(product)
   return suggestions.filter((suggestion) => {
     const stems = stemsOf(suggestion)
     return stems.size > words.length && holdsAll(stems, words)
@@ -200,7 +202,31 @@ function sellsInFrance(host: string, homeText: string): boolean {
 /** What the judged specialist must also show: a word of the product on its home, and customers in France. */
 export function isComparable(host: string, homeText: string, product: string): boolean {
   const home = stemsOf(homeText)
-  return sellsInFrance(host, homeText) && wordsOf(product).some((word) => home.has(stem(word)))
+  return sellsInFrance(host, homeText) && productWords(product).some((word) => home.has(wordStem(word)))
+}
+
+/** Google's AI answer: none; not readable without another search; links to the rival, or does not (B10). */
+export type AiAnswer = 'none' | 'unread' | 'cites' | 'silent'
+export const AI_ANSWERS: readonly AiAnswer[] = ['none', 'unread', 'cites', 'silent']
+
+/**
+ * How a shop signs: « atelierdeslaques.example » writes « Atelier des Laques » in
+ * the title of its home. Otherwise the name of its address. Null when it may be a
+ * person's (A8).
+ */
+export function shopName(host: string, title: string): string | null {
+  const labels = host.split('.').slice(0, -1)
+  const label = labels[labels.length - 1] ?? host
+  const bare = label.replace(/[^a-z0-9]/g, '')
+  const words = [...title.matchAll(/[\p{L}\d]+/gu)]
+  for (let first = 0; first < words.length; first++) {
+    let run = ''
+    for (let last = first; last < words.length && run.length < bare.length; last++) {
+      run += normalizeForMatch(words[last][0]).replace(/ /g, '')
+      if (run === bare) return publicName(title.slice(words[first].index, words[last].index + words[last][0].length))
+    }
+  }
+  return publicName(label.split('-').filter(Boolean).map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(' '))
 }
 
 // ─── The searches it may use (B7) ────────────────────────────────────────────

@@ -7,14 +7,17 @@
 // Google Maps and on who is first (AuditRival.tsx, P9b), then on what the site
 // itself says to Google, quoted. A prospect nobody looks for in a town, or whose
 // place is not read yet, and a report from before P9b, open on that quote. A site
-// about to open has its own cards (AuditLaunch.tsx, P10). Every value comes
+// about to open has its own cards (AuditLaunch.tsx, P10), and so has an online shop,
+// looked for on Google (AuditShop.tsx, P9f). Every value comes
 // through React's escaping, the domain and the quotes included (R13).
 
 import { BrandMark } from '@/components/BrandMark'
 import { AUDIT_PAGE_TEXT as TEXT, checkText, CNX_CONTACT } from '@/lib/leads/audit-text'
 import { LAUNCH_PAGE_TEXT as LAUNCH_TEXT } from '@/lib/leads/launch-text'
+import { shopCheckText, SHOP_PAGE_TEXT } from '@/lib/leads/shop-text'
 import { AuditLaunch } from './AuditLaunch'
 import { CustomersCard, LeadersCard, OutsideLink, PhoneTestCard, PlaceHeadline, StepsCard, VersusCard } from './AuditRival'
+import { AuditShop, ShopStepsCard } from './AuditShop'
 import { GooglePreview } from './GooglePreview'
 import type { AuditReport } from '@/src/core/domain/leads/audit'
 import { homeChecks } from '@/src/core/domain/leads/comparison'
@@ -60,12 +63,15 @@ export function AuditView({ domain, report, privacyHref, unsubscribeHref }: Audi
 function OpenSite({ domain, report }: { domain: string; report: AuditReport }) {
   const checks = homeChecks(report)
   const findings = checks.filter((check) => check.verdict !== 'ok')
-  const { place, rival, test } = report
+  const { place, rival, shop, test } = report
+  const textOf = shop ? shopCheckText : checkText
   const good = checks.filter((check) => check.verdict === 'ok')
 
   return (
     <>
-      {place ? (
+      {shop ? (
+        <AuditShop domain={domain} report={report} shop={shop} />
+      ) : place ? (
         <>
           <PlaceHeadline domain={domain} report={report} place={place} />
           <LeadersCard place={place} rival={rival} />
@@ -81,9 +87,9 @@ function OpenSite({ domain, report }: { domain: string; report: AuditReport }) {
         </section>
       )}
 
-      {test && <PhoneTestCard report={report} test={test} />}
+      {test && <PhoneTestCard report={report} test={test} {...(shop && { sentence: test.mainContentMs === null ? null : SHOP_PAGE_TEXT.testSentence(test.mainContentMs, shop.rival) })} />}
 
-      {place && report.seen && (
+      {(place || shop) && report.seen && (
         <section className="prospect__card" aria-label={TEXT.eyebrow}>
           <GooglePreview domain={domain} seen={report.seen} />
           <p className="prospect__note">{TEXT.readOn(report.readOn)}</p>
@@ -96,7 +102,7 @@ function OpenSite({ domain, report }: { domain: string; report: AuditReport }) {
         {findings.length > 0 && (
           <ol className="prospect-findings">
             {findings.map((check) => {
-              const text = checkText(check)
+              const text = textOf(check)
               return (
                 <li key={check.id} className={`prospect-finding prospect-finding--${check.verdict}`}>
                   <h3 className="prospect-finding__title">{text.title}</h3>
@@ -111,14 +117,14 @@ function OpenSite({ domain, report }: { domain: string; report: AuditReport }) {
             <h3 className="prospect-good__heading">{TEXT.goodTitle}</h3>
             <ul className="prospect-good">
               {good.map((check) => (
-                <li key={check.id}>{checkText(check).title}</li>
+                <li key={check.id}>{textOf(check).title}</li>
               ))}
             </ul>
           </>
         )}
       </section>
 
-      <StepsCard report={report} />
+      {shop ? <ShopStepsCard report={report} shop={shop} /> : <StepsCard report={report} />}
     </>
   )
 }

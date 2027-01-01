@@ -44,6 +44,11 @@ function AuditSubject({ item }: { item: AuditItem }) {
   )
 }
 
+function summaryOf({ state, gaps }: AuditItem): string {
+  if (state === 'launch') return TEXT.offersTitle
+  return state === 'behind' ? TEXT.gapsTitle(gaps.length) : TEXT.reasonsTitle(gaps.length)
+}
+
 function AuditVerdict({ item }: { item: AuditItem }) {
   const state = TEXT.states[item.state]
   const waits = item.message === 'ready' || item.message === 'validated'
@@ -54,7 +59,7 @@ function AuditVerdict({ item }: { item: AuditItem }) {
       {item.note && <p className="request-queue__why">{item.note}</p>}
       {item.gaps.length > 0 && (
         <details className="lead-message__fold">
-          <summary>{item.state === 'launch' ? TEXT.offersTitle : TEXT.gapsTitle(item.gaps.length)}</summary>
+          <summary>{summaryOf(item)}</summary>
           <ul className="lead-message__findings">
             {item.gaps.map(({ title, detail }) => (
               <li key={title}><strong>{title}</strong> <span className="meta">{detail}</span></li>

@@ -15,12 +15,14 @@ import { nthPass } from '@/src/core/domain/schedule/passes'
 import { readReport, type AuditReport } from '@/src/core/domain/leads/audit'
 import { emailGaps } from '@/src/core/domain/leads/comparison'
 import { parisDay } from '@/src/core/domain/leads/collection-days'
+import { shopReasons } from '@/src/core/domain/leads/shop-comparison'
 import { reasonText } from './audit-rival-text'
 import { standingNote } from './forecast'
 import { AUDITS_TEXT } from './labels'
 import { launchOffers } from './launch-text'
 import { auditPreviewUrl, isLeadToken, leadsOrigin } from './links'
 import { embedded, type MessageStatus } from './messages'
+import { shopGrounds } from './shop-text'
 import { leadsToPlace, readStanding, STANDING_COLUMNS, STANDING_QUEUE_LIMIT, type LeadStanding } from './standing-store'
 
 /** `new`: made since the comparison (P9b), the only ones an e-mail comes from; `behind`: a competitor is proven ahead; `shops`: it sells online (P9f); `launch`: the site is about to open (P10); `old`: the others. */
@@ -115,8 +117,8 @@ export function toAuditItem(row: AuditRow, origin: string | null, placeQueue: re
     auditedAt: row.audited_at,
     viewedAt: row.viewed_at,
     state,
-    note: report.launch ? AUDITS_TEXT.launch(report.launch.announced) : noteOf(state, row.lead_id, standing, placeQueue, now),
-    gaps: report.launch ? launchOffers(report.launch) : state === 'behind' ? emailGaps(report).map((gap) => reasonText(gap, report)) : [],
+    note: report.launch ? AUDITS_TEXT.launch(report.launch.announced) : noteOf(state, row, report, standing, placeQueue, now),
+    gaps: groundsOf(report, state),
     speed: report.test?.speed ?? null,
     standing,
     message: lead.lead_messages.find(({ step }) => step === 1)?.status ?? null,
@@ -124,18 +126,31 @@ export function toAuditItem(row: AuditRow, origin: string | null, placeQueue: re
   }
 }
 
-function noteOf(state: AuditState, leadId: string, standing: LeadStanding | null, placeQueue: readonly string[], now: Date): string | null {
+/** What an e-mail can say of this prospect. */
+function groundsOf(report: AuditReport, state: AuditState): AuditItem['gaps'] {
+  if (report.launch) return launchOffers(report.launch)
+  if (report.shop) return shopGrounds(report)
+  return state === 'behind' ? emailGaps(report).map((gap) => reasonText(gap, report)) : []
+}
+
+/** Searched on Google: its audit says what an e-mail can say, or is to be made again with what was found. */
+function shopNote(row: AuditRow, report: AuditReport, now: Date): string | null {
+  if (report.shop) return shopReasons(report) > 0 ? null : AUDITS_TEXT.notes.shop_even
+  if (row.leads.contact_until < parisDay(now)) return AUDITS_TEXT.notes.closed
+  return AUDITS_TEXT.shopTonight(passLabel(nthPass(AGENDA.night, 1, now), now))
+}
+
+function noteOf(state: AuditState, row: AuditRow, report: AuditReport, standing: LeadStanding | null, placeQueue: readonly string[], now: Date): string | null {
   switch (state) {
     case 'launch':
     case 'behind':
       return null
     case 'awaiting':
     case 'shop_waiting':
-      return standingNote(leadId, standing, placeQueue, STANDING_QUEUE_LIMIT, now)
+      return standingNote(row.lead_id, standing, placeQueue, STANDING_QUEUE_LIMIT, now)
     case 'shop_listed':
     case 'shop_unlisted':
-    case 'shop_off':
-      return AUDITS_TEXT.notes.shop
+      return shopNote(row, report, now)
     case 'tonight':
       return AUDITS_TEXT.tonight(passLabel(nthPass(AGENDA.night, 1, now), now))
     default:

@@ -1,8 +1,8 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { buildReport, type AuditFindings, type SiteObservation } from '@/src/core/domain/leads/audit'
-import { BEHIND } from '@/src/core/domain/leads/audit.fixture'
+import { buildReport, type AuditFindings, type ReadShop, type SiteObservation } from '@/src/core/domain/leads/audit'
+import { BEHIND, SHOP_BEHIND, UNLISTED_SHOP } from '@/src/core/domain/leads/audit.fixture'
 import { AuditView, type AuditViewProps } from './AuditView'
 
 const SITE: SiteObservation = {
@@ -109,7 +109,7 @@ describe('AuditView — la page d audit (AUD-3)', () => {
       metaDescription: 'Dépannage, installation et entretien de plomberie à Troyes, devis gratuit sous 24 heures.',
     }
     const slow = render({
-      report: buildReport(fine, '2026-12-20', { place: null, demand: null, rivalPages: null, rivalTest: null, test: { speed: 76, accessibility: 100, quality: 96, seo: 100, mainContentMs: 7_100 } }),
+      report: buildReport(fine, '2026-12-20', { place: null, shop: null, demand: null, rivalPages: null, rivalTest: null, test: { speed: 76, accessibility: 100, quality: 96, seo: 100, mainContentMs: 7_100 } }),
     }).replace(/[\u00a0\u202f]/g, ' ')
     expect(slow).not.toContain('Rien à corriger')
     expect(slow).toContain('Ce que nous corrigerions')
@@ -158,6 +158,7 @@ describe('AuditView — face au premier concurrent (P9b)', () => {
       query: 'plombier Troyes', outcome: 'absent', rank: null, resultsRead: 57, readOn: '2026-12-30', own: null, competitor: alpha,
       leaders: [alpha, { name: 'Marie Exemple', rating: 4.9, reviews: 38, website: 'https://marie-exemple.test/', rank: 2 }],
     },
+    shop: null,
     demand: { low: 100, high: 1_000, readOn: '2026-12-29' },
     rivalPages: 55, rivalTest: { ...TEST, mainContentMs: 2_100 }, test: TEST,
   }
@@ -241,5 +242,68 @@ describe('AuditView — face au premier concurrent (P9b)', () => {
     const hostile = page({ place: { ...FOUND.place!, competitor: { ...alpha, name: '<img src=x onerror=alert(1)>' }, leaders: [{ ...alpha, name: '"><script>alert(1)</script>' }] } })
     expect(hostile).not.toMatch(/<img|<script/i)
     expect(hostile).toContain('&lt;img src=x')
+  })
+})
+
+describe('AuditView — une boutique en ligne (P9f, F2)', () => {
+  const SHOP_SITE: SiteObservation = {
+    ...SITE, siteUrl: 'https://couleurs-du-lac.example/', https: true, hasViewport: true, title: 'Couleurs du Lac', wordCount: 500, sitemapPages: 27,
+    metaDescription: 'Peintures, vernis et laques en ligne, livrés chez vous en 48 heures, conseils par téléphone.',
+  }
+  const page = (shop: Partial<ReadShop> = {}, findings: Partial<AuditFindings> = {}, site: Partial<SiteObservation> = {}) =>
+    render({ domain: 'couleurs-du-lac.example', report: buildReport({ ...SHOP_SITE, ...site }, '2026-12-31', { ...SHOP_BEHIND, shop: { ...UNLISTED_SHOP, ...shop }, ...findings }) }).replace(/[\u00a0\u202f]/g, ' ')
+  const html = page()
+
+  it('dit sa place sur Google, qui est vu d abord, ce qu il a de plus et par quoi commencer', () => {
+    expect(html).toContain('Vos clients trouvent d’autres boutiques avant la vôtre.')
+    expect(html).toContain('<strong>Pas en première page</strong>')
+    expect(html).toContain('Qui vos clients voient d’abord')
+    expect(html).toContain('Vous face à Atelier des Laques')
+    for (const reason of ['On le voit avant vous.', 'Il a une page pour ce produit.', 'Il a 4 465 fiches de produits en ligne, vous 21.', 'Son site s’affiche plus vite : 5,3 s contre 6,5 s.', 'Google le cite dans sa réponse.']) expect(html).toContain(`<strong>${reason}</strong>`)
+    expect(html).toContain('<strong>Créer une page « laque satinée ».</strong>')
+    expect(html).not.toMatch(/Google Maps|avis|<strong>Absent/)
+  })
+
+  it('tout se verifie d un clic : la recherche, la page de l autre, l etude des clics', () => {
+    expect(html).toContain('href="https://www.google.fr/search?q=laque+satin%C3%A9e&amp;hl=fr&amp;gl=fr"')
+    expect(html).toContain('href="https://atelier-des-laques.example/collections/laque-satinee"')
+    expect(html).toContain('href="https://www.leroymerlin.fr/laque-satinee/"')
+  })
+
+  it('le calcul des visites est a cote du chiffre (A7), et absent sans volume', () => {
+    expect(html).toContain('<strong>8 à 360 visites</strong>')
+    expect(html).toContain('<dd>1 000 à 10 000</dd>')
+    expect(html).toContain('<dd>0,8 à 3,6 %</dd>')
+    expect(html).toContain('le calcul en tient compte')
+    expect(page({}, { demand: null })).not.toContain('id="audit-customers"')
+    expect(page({ rank: 2 })).not.toContain('id="audit-customers"')
+  })
+
+  it('seule, cachee ou inconnue de Google : le dit, sans tableau', () => {
+    const closed = page({ rival: null }, {}, { robotsNoindex: true })
+    expect(closed).toContain('Votre boutique demande à Google de ne pas l’afficher.')
+    expect(closed).toContain('<strong>Laisser Google afficher votre boutique.</strong>')
+    expect(closed).not.toContain('id="audit-versus"')
+    expect(page({ known: false, rival: null, holders: [] })).toContain('Google ne montre encore aucune page de votre boutique.')
+  })
+
+  it('premiere : sa place d abord, et les autres derriere', () => {
+    const first = page({ rank: 1, holders: UNLISTED_SHOP.holders.map((holder) => ({ ...holder, rank: holder.rank + 1 })) })
+    expect(first).toContain('Vous êtes premier sur Google.')
+    expect(first).toContain('Qui vient derrière vous')
+    expect(first.indexOf('prospect-leader--you')).toBeLessThan(first.indexOf('leroymerlin.fr'))
+  })
+
+  it('ne nomme pas une personne, ni ne mene a son site (A8)', () => {
+    expect(html).not.toMatch(/marie/i)
+    expect(html).toContain('<span class="prospect-leader__name">Une autre boutique</span>')
+  })
+
+  it('sans style en ligne, sans image, sans script, et echappe ce qu on a lu ailleurs (R13)', () => {
+    expect(html).not.toMatch(/<img|<script|style="/i)
+    expect(html).not.toMatch(/sirene|insee|afnic|registre|robot/i)
+    const hostile = page({ query: '"><script>alert(1)</script>' })
+    expect(hostile).not.toMatch(/<script/i)
+    expect(hostile).toContain('&lt;script&gt;')
   })
 })
