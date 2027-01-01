@@ -50,6 +50,8 @@ describe('scheduleLines', () => {
     expect(nexts(IDLE)).toEqual({
       companies: 'aujourd’hui à 11 h',
       sites: 'cette nuit à 1 h 30',
+      reading: 'demain à 6 h',
+      shops: 'demain à 6 h',
       places: 'aujourd’hui à 13 h 20',
       volumes: 'aujourd’hui entre 19 h 20 et 19 h 40',
       audits: 'cette nuit à 1 h 30',
@@ -63,6 +65,12 @@ describe('scheduleLines', () => {
     const lines = scheduleLines(PROSPECTING_TASKS, { stops: { browser: stop }, last: { audits: 'aujourd’hui à 1 h 41', places: null } }, NOW)
     expect(lines.find(({ id }) => id === 'places')).toMatchObject({ next: null, stop, last: null, rhythm: 'du lundi au vendredi à 13 h 20 et 18 h 10' })
     expect(lines.find(({ id }) => id === 'audits')).toMatchObject({ next: 'cette nuit à 1 h 30', stop: null, last: 'aujourd’hui à 1 h 41' })
+  })
+
+  it('sans cle SerpApi, seules les boutiques attendent : le tri tourne', () => {
+    const stop = { reason: 'La clé SerpApi manque', href: '/parametres' }
+    const lines = scheduleLines(PROSPECTING_TASKS, { stops: { search: stop }, last: {} }, NOW)
+    expect(lines.filter((line) => line.stop !== null).map(({ id }) => id)).toEqual(['shops'])
   })
 
   it('une prospection coupee arrete toutes ses etapes', () => {

@@ -79,16 +79,18 @@ export interface FetchSerpOptions {
 
 const ENGINE_LABEL: Record<SearchEngine, string> = { google: 'Google', bing: 'Bing' }
 
-interface SerpApiOrganic {
+export interface SerpApiOrganic {
   position?: number
   title?: string
   link?: string
 }
 
-export async function fetchSerp(query: string, opts: FetchSerpOptions = {}): Promise<SerpParseResult> {
-  const trimmed = query.trim()
-  if (!trimmed) throw new SerpUnavailableError('Empty query', 'network')
-
+/**
+ * One search, answered or thrown. What the body itself says went wrong (`error`)
+ * is left to the caller: « no result » is one of them, and it is an answer to
+ * whoever asked whether Google knows a site (first-page.ts).
+ */
+export async function askSerpApi(url: URL, signal?: AbortSignal): Promise<Record<string, unknown>> {
   const apiKey = await serpApiKey()
   if (!apiKey) {
     throw new SerpUnavailableError(
@@ -97,10 +99,7 @@ export async function fetchSerp(query: string, opts: FetchSerpOptions = {}): Pro
     )
   }
 
-  const engine = opts.engine ?? 'google'
-
   return enqueue(async () => {
-    const url = buildSearchUrl(engine, trimmed, opts)
     url.searchParams.set('api_key', apiKey)
 
     let response: Response | undefined
@@ -109,14 +108,14 @@ export async function fetchSerp(query: string, opts: FetchSerpOptions = {}): Pro
     for (let attempt = 0; attempt <= NETWORK_RETRIES; attempt++) {
       try {
         response = await fetch(url.toString(), {
-          signal: opts.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          signal: signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         })
         lastError = undefined
         break
       } catch (error) {
         lastError = error
         // A caller-supplied abort is a decision, not a hiccup: honour it.
-        if (opts.signal?.aborted) break
+        if (signal?.aborted) break
         if (attempt < NETWORK_RETRIES) {
           console.warn(`[serp]     tentative ${attempt + 1} echouee, nouvelle tentative...`)
           await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS))
@@ -143,40 +142,48 @@ export async function fetchSerp(query: string, opts: FetchSerpOptions = {}): Pro
       const detail = (data as { error?: string } | null)?.error ?? `HTTP ${response.status}`
       throw new SerpUnavailableError(`SerpApi: ${detail}`, 'status')
     }
-    // SerpApi reports request-level problems in the body, with a 200 status.
-    if (typeof (data as { error?: string }).error === 'string') {
-      throw new SerpUnavailableError(`SerpApi: ${(data as { error: string }).error}`, 'status')
-    }
-
-    const payload = data as {
-      organic_results?: SerpApiOrganic[]
-      related_questions?: Array<{ question?: string }>
-      related_searches?: Array<{ query?: string }>
-    }
-
-    const organic = mapOrganic(payload.organic_results ?? [])
-
-    // A query the whole web ignores is not a normal outcome for a commercial
-    // keyword: far more often it means the response shape moved. Raising keeps
-    // it from being read as "no competition".
-    if (organic.length === 0) {
-      throw new SerpUnavailableError(
-        `Aucun resultat organique ${ENGINE_LABEL[engine]} pour "${trimmed}" — reponse SerpApi vide ou de forme inattendue.`,
-        'empty'
-      )
-    }
-
-    return {
-      organic,
-      peopleAlsoAsk: (payload.related_questions ?? [])
-        .map((item) => item.question?.trim())
-        .filter((q): q is string => Boolean(q)),
-      relatedSearches: (payload.related_searches ?? [])
-        .map((item) => item.query?.trim())
-        .filter((q): q is string => Boolean(q)),
-      blocked: null,
-    }
+    return data as Record<string, unknown>
   })
+}
+
+export async function fetchSerp(query: string, opts: FetchSerpOptions = {}): Promise<SerpParseResult> {
+  const trimmed = query.trim()
+  if (!trimmed) throw new SerpUnavailableError('Empty query', 'network')
+
+  const engine = opts.engine ?? 'google'
+  const data = await askSerpApi(buildSearchUrl(engine, trimmed, opts), opts.signal)
+
+  // SerpApi reports request-level problems in the body, with a 200 status.
+  if (typeof data.error === 'string') throw new SerpUnavailableError(`SerpApi: ${data.error}`, 'status')
+
+  const payload = data as {
+    organic_results?: SerpApiOrganic[]
+    related_questions?: Array<{ question?: string }>
+    related_searches?: Array<{ query?: string }>
+  }
+
+  const organic = mapOrganic(payload.organic_results ?? [])
+
+  // A query the whole web ignores is not a normal outcome for a commercial
+  // keyword: far more often it means the response shape moved. Raising keeps
+  // it from being read as "no competition".
+  if (organic.length === 0) {
+    throw new SerpUnavailableError(
+      `Aucun resultat organique ${ENGINE_LABEL[engine]} pour "${trimmed}" — reponse SerpApi vide ou de forme inattendue.`,
+      'empty'
+    )
+  }
+
+  return {
+    organic,
+    peopleAlsoAsk: (payload.related_questions ?? [])
+      .map((item) => item.question?.trim())
+      .filter((q): q is string => Boolean(q)),
+    relatedSearches: (payload.related_searches ?? [])
+      .map((item) => item.query?.trim())
+      .filter((q): q is string => Boolean(q)),
+    blocked: null,
+  }
 }
 
 /**
@@ -207,7 +214,7 @@ export function buildSearchUrl(engine: SearchEngine, query: string, opts: FetchS
  * numbering would leave gaps that later read as "ranked 4th" for a page that is
  * in fact third among those we could measure.
  */
-function mapOrganic(results: SerpApiOrganic[]): SerpOrganicResult[] {
+export function mapOrganic(results: SerpApiOrganic[]): SerpOrganicResult[] {
   const seen = new Set<string>()
   const mapped: SerpOrganicResult[] = []
 

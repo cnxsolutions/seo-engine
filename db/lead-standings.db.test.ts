@@ -3,7 +3,8 @@
 // LOCAL Supabase: only the service key reaches it, the pass takes the prospects
 // it can still write to, accountants first, retries what it could not read three
 // times at most, and nobody for a week after Google asked who was there. Then,
-// P9d (migration 054): the searches whose volume is to ask for.
+// P9d (migration 054): the searches whose volume is to ask for. And P9f (migration
+// 056): the three queues, a site read, a town searched on Maps, a shop on Google.
 //
 // Fictitious companies 919000001… and `.example-p9.fr` names, deleted in afterAll.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -13,13 +14,16 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Client } from 'pg'
 import { connect } from '../scripts/db-connect.mjs'
 import { supabaseKeywordResearchStore } from '@/lib/keywords/store'
+import { saveAudits } from '@/lib/leads/audits'
 import { saveCompanies } from '@/lib/leads/companies'
 import { saveCandidateDomains } from '@/lib/leads/domains'
 import { readMessageQueue } from '@/lib/leads/messages'
 import { saveReadings } from '@/lib/leads/sites'
-import { leadsToPlace, saveStanding, standingsOf, type LeadToPlace, type NewStanding } from '@/lib/leads/standing-store'
+import { leadsToPlace, leadsToRead, saveStanding, shopsToSearch, standingsOf, type NewStanding, type QueuedLead } from '@/lib/leads/standing-store'
 import { demandOf, markAsked, volumesDue } from '@/lib/leads/volumes'
 import { normalizeKeyword } from '@/src/core/domain/keywords/planner'
+import { buildReport, type SiteObservation } from '@/src/core/domain/leads/audit'
+import { newLeadToken } from '@/lib/leads/links'
 
 const TODAY = '2026-12-29'
 const TOMORROW = '2026-12-30'
@@ -36,18 +40,21 @@ type Case = keyof typeof CASES
 const SIRENS = Object.values(CASES).map(({ siren }) => siren)
 const domainOf = (siren: string) => `site-${siren}.example-p9.fr`
 const COMPETITOR = { name: 'Alpha', rating: 4.9, reviews: null, website: 'https://alpha.test/', rank: 1 }
-const ABSENT: NewStanding = { outcome: 'absent', trade: 'plombier', town: 'Brest', query: 'plombier Brest', rank: null, resultsRead: 40, own: null, competitor: COMPETITOR, leaders: [COMPETITOR, { ...COMPETITOR, website: null, rank: 2 }] }
+const SORTED: NewStanding = { outcome: 'waiting', audience: 'local', trade: 'plombier', town: 'Brest' }
+const SHOP: NewStanding = { outcome: 'waiting', audience: 'shop', products: ['laque satinée', 'laque mate'] }
+const ABSENT: NewStanding = { outcome: 'absent', audience: 'local', trade: 'plombier', town: 'Brest', query: 'plombier Brest', rank: null, resultsRead: 40, own: null, competitor: COMPETITOR, leaders: [COMPETITOR, { ...COMPETITOR, website: null, rank: 2 }] }
 
 let db: Client
 const leadIds = new Map<Case, string>()
 
-async function due(today = TODAY): Promise<Array<{ name: Case; lead: LeadToPlace }>> {
-  const found = await leadsToPlace(today, 100)
+type Queue = (today: string, limit: number) => Promise<QueuedLead[]>
+async function due(today = TODAY, queue: Queue = leadsToRead): Promise<Array<{ name: Case; lead: QueuedLead }>> {
+  const found = await queue(today, 500)
   return found.flatMap((lead) => [...leadIds].filter(([, id]) => id === lead.leadId).map(([name]) => ({ name, lead })))
 }
-const dueNames = async (today = TODAY) => (await due(today)).map(({ name }) => name)
-async function place(name: Case, standing: NewStanding, today = TODAY) {
-  const lead = (await due(today)).find((entry) => entry.name === name)?.lead
+const dueNames = async (today = TODAY, queue: Queue = leadsToRead) => (await due(today, queue)).map(({ name }) => name)
+async function place(name: Case, standing: NewStanding, today = TODAY, queue: Queue = leadsToRead) {
+  const lead = (await due(today, queue)).find((entry) => entry.name === name)?.lead
   if (!lead) throw new Error(`${name} n'est pas a situer`)
   await saveStanding(lead, standing, today)
 }
@@ -102,12 +109,12 @@ describe('droits', () => {
     expect(rows).toEqual([])
     const rls = await db.query<{ relrowsecurity: boolean }>("select relrowsecurity from pg_class where oid = 'public.lead_standings'::regclass")
     expect(rls.rows[0].relrowsecurity).toBe(true)
-    const execute = await db.query("select role from unnest(array['public', 'anon', 'authenticated']) as role cross join unnest(array['public.lead_standings_due(date, integer)', 'public.lead_volumes_due(date, integer)']) as fn where has_function_privilege(role, fn, 'EXECUTE')")
+    const execute = await db.query("select role from unnest(array['public', 'anon', 'authenticated']) as role cross join unnest(array['public.lead_standings_due(date, integer)', 'public.lead_volumes_due(date, integer)', 'public.lead_standings_queue(text, date, integer)']) as fn where has_function_privilege(role, fn, 'EXECUTE')")
     expect(execute.rows).toEqual([])
   })
 })
 
-describe('les prospects a situer', () => {
+describe('les sites a lire', () => {
   it('ceux a qui l on peut encore ecrire, les comptables d abord', async () => {
     expect(await dueNames()).toEqual(['accountant', 'plumber'])
   })
@@ -127,10 +134,101 @@ describe('les prospects a situer', () => {
     expect(await dueNames(TOMORROW)).toEqual(['accountant'])
   })
 
-  it('personne pendant sept jours apres une verification de Google', async () => {
-    await place('plumber', { outcome: 'challenge' })
-    expect(await dueNames('2027-01-04')).toEqual([])
-    expect(await dueNames('2027-01-05')).toEqual(['accountant', 'plumber'])
+  it('un « online » d avant se relit : c est peut-etre une boutique ; rien d autre d avant (056)', async () => {
+    await place('plumber', { outcome: 'online' })
+    await place('accountant', { outcome: 'no_trade' })
+    expect(await dueNames(TOMORROW)).toEqual(['plumber'])
+    await place('plumber', { outcome: 'online', audience: 'online' }, TOMORROW)
+    expect(await dueNames('2026-12-31')).toEqual([])
+  })
+})
+
+describe('la file de Google Maps (056)', () => {
+  it('seulement les metiers d une ville deja lus, avec ce que leur site a dit', async () => {
+    expect(await dueNames(TODAY, leadsToPlace)).toEqual([])
+    await place('plumber', SORTED)
+    await place('accountant', { ...SORTED, trade: 'expert-comptable' })
+    expect(await due(TODAY, leadsToPlace)).toMatchObject([
+      { name: 'accountant', lead: { trade: 'expert-comptable', town: 'Brest', attempts: 0 } },
+      { name: 'plumber', lead: { trade: 'plombier', attempts: 0 } },
+    ])
+    expect(await dueNames(TODAY, shopsToSearch)).toEqual([])
+    expect(await dueNames()).toEqual([])
+  })
+
+  it('une recherche ratee se retente le lendemain, trois fois en tout, sans relire ce que le site vend', async () => {
+    await place('plumber', SORTED, '2026-12-26')
+    for (const day of ['2026-12-26', '2026-12-27', '2026-12-28']) {
+      await place('plumber', { ...SORTED, outcome: 'unreadable' }, day, leadsToPlace)
+      expect(await dueNames(day, leadsToPlace)).toEqual([])
+    }
+    expect(await dueNames(TODAY, leadsToPlace)).toEqual([])
+    expect(await dueNames()).toEqual(['accountant'])
+  })
+
+  it('personne pendant sept jours apres une verification de Google ; les sites et les boutiques continuent', async () => {
+    await place('plumber', SORTED)
+    await place('plumber', { ...SORTED, outcome: 'challenge' }, TODAY, leadsToPlace)
+    await place('accountant', SORTED)
+    expect(await dueNames('2027-01-04', leadsToPlace)).toEqual([])
+    expect(await dueNames('2027-01-05', leadsToPlace)).toEqual(['accountant', 'plumber'])
+    await db.query('delete from public.lead_standings where lead_id = $1', [leadIds.get('accountant')])
+    expect(await dueNames('2027-01-04')).toEqual(['accountant'])
+    await place('accountant', SHOP, '2027-01-04')
+    expect(await dueNames('2027-01-04', shopsToSearch)).toEqual(['accountant'])
+  })
+})
+
+describe('la file des boutiques (056)', () => {
+  const OBSERVED: SiteObservation = {
+    state: 'open', announcement: null, siteUrl: `https://${domainOf(CASES.plumber.siren)}/`, https: true, responseMs: 300, title: 'Laques', titleSaysMore: true, metaDescription: '',
+    wordCount: 400, internalPages: 9, sitemapPages: 9, hasViewport: true, robotsNoindex: false, phoneTappable: null,
+  }
+  const audited = (site: SiteObservation) =>
+    saveAudits([{ leadId: leadIds.get('plumber') as string, domain: domainOf(CASES.plumber.siren), token: newLeadToken(), unsubscribeToken: newLeadToken(), report: buildReport(site, TODAY) }])
+  const PAGE = { known: false, ai: 'cites' as const, holders: [], rival: { rank: 2, host: 'couleurs.test', url: 'https://couleurs.test/laque', kind: 'specialist' as const } }
+  const UNLISTED: NewStanding = { ...SHOP, outcome: 'unlisted', query: 'laque satinée', resultsRead: 9, google: PAGE }
+
+  it('la fenetre qui se ferme d abord passe devant, meme devant un comptable', async () => {
+    await place('plumber', SHOP)
+    await place('accountant', SHOP)
+    await db.query("update public.leads set contact_until = '2027-01-08' where id = $1", [leadIds.get('plumber')])
+    expect(await due(TODAY, shopsToSearch)).toMatchObject([{ name: 'plumber', lead: { products: ['laque satinée', 'laque mate'] } }, { name: 'accountant' }])
+    await db.query("update public.leads set contact_until = '2027-01-20' where id = $1", [leadIds.get('plumber')])
+    expect(await dueNames(TODAY, leadsToPlace)).toEqual([])
+  })
+
+  it('cherchee, elle quitte la file et se relit telle quelle ; ni volume, ni audit a refaire pour elle', async () => {
+    await place('plumber', SHOP)
+    await place('plumber', UNLISTED, TODAY, shopsToSearch)
+    expect(await dueNames(TOMORROW, shopsToSearch)).toEqual([])
+    const leadId = leadIds.get('plumber') as string
+    const read = (await standingsOf([{ leadId, domain: domainOf(CASES.plumber.siren) }])).get(leadId)
+    expect(read).toMatchObject({ outcome: 'unlisted', audience: 'shop', products: ['laque satinée', 'laque mate'], query: 'laque satinée', google: PAGE, readOn: TODAY })
+    expect((await volumesDue(TODAY, 100)).map(({ query }) => query)).not.toContain('laque satinée')
+  })
+
+  it('un site en preparation ne se cherche pas (B8)', async () => {
+    await place('plumber', SHOP)
+    await audited({ ...OBSERVED, state: 'announced', announcement: 'bientôt en ligne' })
+    expect(await dueNames(TODAY, shopsToSearch)).toEqual([])
+    await audited(OBSERVED)
+    expect(await dueNames(TODAY, shopsToSearch)).toEqual(['plumber'])
+  })
+
+  it('un produit que Google ne propose pas se redemande deux fois, une precommande jamais', async () => {
+    await place('plumber', SHOP, '2026-12-27')
+    await place('plumber', { ...SHOP, outcome: 'no_demand' }, '2026-12-27', shopsToSearch)
+    expect(await dueNames('2026-12-28', shopsToSearch)).toEqual(['plumber'])
+    await place('accountant', { ...SHOP, outcome: 'preorder' }, '2026-12-27')
+    expect(await dueNames(TODAY, shopsToSearch)).toEqual(['plumber'])
+  })
+
+  it('la base refuse une boutique cherchee sans page, et une attente sans rien a chercher', async () => {
+    await expect(place('plumber', { ...UNLISTED, google: undefined })).rejects.toThrow(/lead_standings_shop_searched/)
+    await expect(place('plumber', { ...UNLISTED, outcome: 'listed' })).rejects.toThrow(/lead_standings_rank/)
+    await expect(place('plumber', { outcome: 'waiting', audience: 'shop', products: [] })).rejects.toThrow(/lead_standings_waiting/)
+    await expect(place('plumber', { outcome: 'waiting', audience: 'local', trade: 'plombier' })).rejects.toThrow(/lead_standings_waiting/)
   })
 })
 
@@ -139,14 +237,14 @@ describe('ce qui est garde', () => {
     await place('plumber', ABSENT)
     const { items } = await readMessageQueue('ready', 1)
     const item = items.find(({ leadId }) => leadId === leadIds.get('plumber'))
-    expect(item?.standing).toEqual({ ...ABSENT, searchKey: 'plombier brest', readOn: TODAY })
+    expect(item?.standing).toEqual({ ...ABSENT, products: [], google: null, searchKey: 'plombier brest', readOn: TODAY })
   })
 
   it('se relit pour l audit, sauf si le prospect a change de site ; une place d avant P9b n a pas les trois premiers (052)', async () => {
     await place('plumber', ABSENT)
     const leadId = leadIds.get('plumber') as string
     const domain = domainOf(CASES.plumber.siren)
-    expect(await standingsOf([{ leadId, domain }])).toEqual(new Map([[leadId, { ...ABSENT, searchKey: 'plombier brest', readOn: TODAY }]]))
+    expect(await standingsOf([{ leadId, domain }])).toEqual(new Map([[leadId, { ...ABSENT, products: [], google: null, searchKey: 'plombier brest', readOn: TODAY }]]))
     expect(await standingsOf([{ leadId, domain: 'autre.example-p9.fr' }])).toEqual(new Map())
     await db.query('update public.lead_standings set leaders = null where lead_id = $1', [leadId])
     expect((await standingsOf([{ leadId, domain }])).get(leadId)?.leaders).toEqual([])

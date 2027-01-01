@@ -13,8 +13,13 @@ describe('ce que le modele recoit', () => {
 
 describe('ce qu il repond', () => {
   it('se lit champ par champ, un vide vaut rien', () => {
-    expect(parseBusinessAnswer('{"audience":"local","trade":"plombier","quote":"plomberie","town":""}')).toEqual({ audience: 'local', trade: 'plombier', quote: 'plomberie', town: null })
-    expect(parseBusinessAnswer('{"audience":"online"}')).toEqual({ audience: 'online', trade: null, quote: null, town: null })
+    expect(parseBusinessAnswer('{"audience":"local","trade":"plombier","quote":"plomberie","town":""}')).toEqual({ audience: 'local', trade: 'plombier', quote: 'plomberie', town: null, products: [], selling: null })
+    expect(parseBusinessAnswer('{"audience":"online"}')).toEqual({ audience: 'online', trade: null, quote: null, town: null, products: [], selling: null })
+  })
+
+  it('une boutique dit ses produits ; un mot inconnu sur la vente ne perd pas la reponse (P9f)', () => {
+    expect(parseBusinessAnswer('{"audience":"shop","products":["laque satinée"],"selling":"preorder"}')).toMatchObject({ audience: 'shop', products: ['laque satinée'], selling: 'preorder' })
+    expect(parseBusinessAnswer('{"audience":"shop","products":["laque satinée"],"selling":"bientôt"}')).toMatchObject({ audience: 'shop', selling: null })
   })
 
   it.each(['', 'Bonjour', '{"audience":"autre"}', '[]', 'null'])('n est rien quand c est « %s »', (raw) => {

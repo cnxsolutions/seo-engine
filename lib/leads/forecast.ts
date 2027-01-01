@@ -12,9 +12,16 @@ import { nthPass } from '@/src/core/domain/schedule/passes'
 import type { SiteClass } from '@/src/core/domain/leads/site'
 import { PLACED_PER_PASS } from '@/src/core/domain/leads/standing'
 import { SENDING_TEXT, STANDING_TEXT } from './labels'
+import type { LeadStanding } from './standing-store'
 
-/** `queue`: the prospects to look for on Maps, in order, cut at `limit`. */
-export function standingNote(leadId: string, queue: readonly string[], limit: number, now: Date): string {
+/**
+ * What comes next for a prospect whose place is not known: its site read first,
+ * then its search. `queue`: the prospects to look for on Maps, in order, cut at `limit`.
+ */
+export function standingNote(leadId: string, standing: LeadStanding | null, queue: readonly string[], limit: number, now: Date): string {
+  const nextReading = passLabel(nthPass(AGENDA.reading, 1, now), now)
+  if (!standing) return STANDING_TEXT.toRead(nextReading)
+  if (standing.audience === 'shop') return STANDING_TEXT.shopDue(nextReading)
   const index = queue.indexOf(leadId)
   if (index < 0 && queue.length < limit) return STANDING_TEXT.notDue(rhythmLabel(AGENDA.places))
   const ahead = index < 0 ? queue.length : index

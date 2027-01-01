@@ -14,7 +14,7 @@ const REPORT = buildReport(SITE, '2026-12-30')
 const COMPARED = buildReport(SITE, '2026-12-30', BEHIND)
 
 const read = (outcome: string, domain = 'plomberie-fictive.test') => ({
-  domain, outcome, trade: 'plombier', town: 'Troyes', query: 'plombier Troyes', search_key: 'plombier troyes', rank: null, results_read: 57,
+  domain, outcome, audience: null as string | null, products: null as string[] | null, google: null as object | null, trade: 'plombier', town: 'Troyes', query: 'plombier Troyes', search_key: 'plombier troyes', rank: null, results_read: 57,
   own: null, competitor: null, leaders: [], read_on: '2026-12-30',
 })
 
@@ -57,7 +57,11 @@ describe('toAuditItem — où en est un audit, et ce qui manque pour un e-mail (
   it('sa place pas encore lue : la date prévue, celle de la file', () => {
     const awaiting = item()
     expect(awaiting?.state).toBe('awaiting')
-    expect(awaiting?.note).toContain('13 h 20')
+    expect(awaiting?.note).toContain('L’outil lira ce qu’il vend')
+    // Son site est lu : la date est celle de la file de Google Maps.
+    const sorted = item({}, { lead_standings: { ...read('waiting'), audience: 'local' } })
+    expect(sorted?.state).toBe('awaiting')
+    expect(sorted?.note).toContain('13 h 20')
   })
 
   it('une place lue pour un autre site de la même entreprise ne compte pas', () => {
@@ -78,5 +82,34 @@ describe('toAuditItem — où en est un audit, et ce qui manque pour un e-mail (
   it('un jeton qui n’en est pas un ne donne aucun lien', () => {
     expect(item({ token: '../parametres' })?.auditUrl).toBeNull()
     expect(toAuditItem(row(), null, [], NOW)?.auditUrl).toBeNull()
+  })
+})
+
+describe('une boutique en ligne (P9f)', () => {
+  const PAGE = { known: false, holders: [{ rank: 1, host: 'couleurs.test', url: 'https://couleurs.test/', kind: 'specialist' }], rival: null, ai: 'none' }
+  const shop = (outcome: string, more: object = {}) => ({ lead_standings: { ...read(outcome), audience: 'shop', trade: null, town: null, products: ['laque satinée'], ...more } })
+
+  it('sa place sur Google, et aucun e-mail promis', () => {
+    const unlisted = item({}, shop('unlisted', { google: PAGE }))
+    expect(unlisted).toMatchObject({ state: 'shop_unlisted', gaps: [], standing: { google: PAGE } })
+    expect(unlisted?.note).toContain('aucun e-mail n’en sort')
+    expect(item({}, shop('listed', { rank: 4, google: PAGE }))?.state).toBe('shop_listed')
+    expect(item({}, shop('preorder'))?.state).toBe('shop_off')
+  })
+
+  it('pas encore cherchee : le matin suivant, tant que sa fenetre est ouverte', () => {
+    expect(item({}, shop('waiting'))).toMatchObject({ state: 'shop_waiting', note: expect.stringContaining('sera cherchée') })
+    expect(item({}, { ...shop('waiting'), contact_until: '2026-12-29' })?.state).toBe('closed')
+  })
+
+  it('un site en preparation garde son propre audit (B8), un ancien audit montre sa place', () => {
+    const report = buildReport({ ...SITE, state: 'announced', announcement: 'bientôt en ligne' }, '2026-12-30', BEHIND, '47.91B')
+    expect(item({ report }, shop('waiting'))?.state).toBe('launch')
+    expect(item({ report: { ...REPORT, version: 1 }, gaps: null }, shop('unlisted', { google: PAGE }))?.state).toBe('shop_unlisted')
+  })
+
+  it('une adresse qui n est pas http(s) ne s affiche pas (R13)', () => {
+    const forged = { ...PAGE, holders: [{ ...PAGE.holders[0], url: 'javascript:alert(1)' }] }
+    expect(item({}, shop('unlisted', { google: forged }))?.standing).toBeNull()
   })
 })

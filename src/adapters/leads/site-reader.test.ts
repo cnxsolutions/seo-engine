@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GuardedFetchOptions, GuardedResponse } from '@/src/adapters/infrastructure/http/guarded-fetch'
 import { BlockedRequestError } from '@/src/adapters/infrastructure/http/guarded-fetch'
-import { auditSite, READER_USER_AGENT, readSite, readSiteWords, type SiteReaderDeps } from './site-reader'
+import { auditSite, READER_USER_AGENT, readHomeWords, readSite, readSiteWords, type SiteReaderDeps } from './site-reader'
 
 // The network of these tests: a URL answers what the table says; anything else
 // is a connection that never answers. Each request is recorded.
@@ -238,6 +238,18 @@ describe('readSiteWords (P9a)', () => {
     expect(site).toMatchObject({ hosts: ['plomberie-dulac.fr'], phones: ['0325000000'] })
   })
 
+  it('lit aussi quelques produits d une boutique (P9f)', async () => {
+    const { deps, asked } = network({
+      'https://laques.test/robots.txt': { ...ROBOTS_OPEN, body: 'User-agent: *\nDisallow: /products/cachee' },
+      'https://laques.test/': { body: '<title>Laques</title><a href="/products/cachee">A</a><a href="/products/blanche">B</a><p>Bienvenue</p>' },
+      'https://laques.test/products/blanche': { body: `<title>Laque satinée blanche</title><p>${words(600)}</p>` },
+    })
+    const site = await readSiteWords('https://laques.test/', deps)
+    expect(site?.text).toContain('Laque satinée blanche')
+    expect(site?.text).not.toContain('mot599')
+    expect(asked).not.toContain('https://laques.test/products/cachee')
+  })
+
   it('ne lit pas un site ferme aux robots, absent, ou renvoye vers un site ferme', async () => {
     const closed = { status: 200, contentType: 'text/plain', body: 'User-agent: *\nDisallow: /' }
     expect(await readSiteWords('https://ferme.fr/', network({ 'https://ferme.fr/robots.txt': closed, 'https://ferme.fr/': { body: HOME } }).deps)).toBeNull()
@@ -245,5 +257,21 @@ describe('readSiteWords (P9a)', () => {
     expect(await readSiteWords('pas une adresse', network({}).deps)).toBeNull()
     const moved = network({ 'https://a.fr/robots.txt': ROBOTS_OPEN, 'https://a.fr/': { url: 'https://ferme.fr/', body: HOME }, 'https://ferme.fr/robots.txt': closed })
     expect(await readSiteWords('https://a.fr/', moved.deps)).toBeNull()
+  })
+})
+
+describe('readHomeWords (P9f)', () => {
+  it('l accueil seul, coupe a la longueur demandee, sous le meme robots.txt', async () => {
+    const { deps, asked } = network({
+      'https://laques.test/robots.txt': ROBOTS_OPEN,
+      'https://laques.test/': { body: `<meta name="description" content="Toutes les laques"><title>Laques</title><a href="/contact">Contact</a><p>${words(600)}</p>` },
+      'https://ferme.test/robots.txt': { ...ROBOTS_OPEN, body: 'User-agent: *\nDisallow: /' },
+      'https://ferme.test/': { body: HOME },
+    })
+    const text = await readHomeWords('https://laques.test/', 100, deps)
+    expect(text).toMatch(/^Toutes les laques\nLaques Contact/)
+    expect(text?.length).toBeLessThan(130)
+    expect(asked).toEqual(['https://laques.test/robots.txt', 'https://laques.test/'])
+    expect(await readHomeWords('https://ferme.test/', 100, deps)).toBeNull()
   })
 })

@@ -56,6 +56,8 @@ import { reviewCompanies } from '@/lib/leads/review'
 import { qualifyProspects } from '@/lib/leads/qualify'
 import { buildAudits } from '@/lib/leads/audits'
 import { prepareMessages, sendProspectEmails } from '@/lib/leads/send'
+import { sortProspects } from '@/lib/leads/reading'
+import { searchShops } from '@/lib/leads/shops'
 import { placeProspects } from '@/lib/leads/standings'
 import { askVolumes } from '@/lib/leads/volumes'
 import { purgeProspects } from '@/lib/leads/tracking'
@@ -456,6 +458,20 @@ export function initScheduler(): void {
     })
   })
 
+  // Prospection : ce que vendent les prospects trouves dans la nuit, puis les
+  // boutiques en ligne sur Google (docs/cadrage-leads.md P9f)
+  //
+  // L'un apres l'autre : une boutique lue ce matin se cherche ce matin. Sans
+  // Chrome. Les recherches SerpApi des pages des clients passent d'abord : les
+  // boutiques s'arretent a leur reserve. Sans effet sans l'interrupteur de la
+  // prospection.
+  scheduleAt(AGENDA.reading, async () => {
+    await runWithConcurrencyControl('leadsRead', async () => {
+      await runProspectReading()
+      await runShopSearch()
+    })
+  })
+
   // Prospection : la place de quelques prospects sur Google Maps, et leur premier
   // concurrent, en semaine aux heures de STANDING_PASSES (P9a)
   //
@@ -579,6 +595,25 @@ async function runAudits(): Promise<void> {
   const { audited, unreadable, tested, testProblem } = outcome
   log('INFO', 'leadsQualify', 'Audits built', { audited, unreadable, tested })
   if (testProblem) log('WARN', 'leadsQualify', 'Some audits have no speed test', { missing: audited - tested, reason: testProblem })
+}
+
+async function runProspectReading(): Promise<void> {
+  const outcome = await sortProspects()
+  if (outcome.status === 'off') return
+  const { read, local, shops } = outcome
+  if (outcome.status === 'done') log('INFO', 'leadsRead', 'Prospects sorted', { read, local, shops })
+  else log('WARN', 'leadsRead', 'Prospect sorting stopped', { read, local, shops, reason: outcome.message })
+}
+
+async function runShopSearch(): Promise<void> {
+  const outcome = await searchShops()
+  if (outcome.status === 'off') {
+    if (outcome.reason === 'no_key') log('WARN', 'leadsRead', 'Shops not searched', { reason: 'no SerpApi key' })
+    return
+  }
+  const { searched, rivals } = outcome
+  if (outcome.status === 'failed') log('WARN', 'leadsRead', 'Shop search stopped', { searched, rivals, reason: outcome.message })
+  else log('INFO', 'leadsRead', 'Shops searched on Google', { searched, rivals, reserveReached: outcome.status === 'reserve' })
 }
 
 async function runProspectPlacing(): Promise<void> {

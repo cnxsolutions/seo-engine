@@ -12,6 +12,7 @@ import {
   isSocialPage,
   phoneTappable,
   pickEmail,
+  productPageLinks,
   SITE_CLASSES,
   siteHost,
   siteState,
@@ -116,6 +117,20 @@ describe('infoPageLinks', () => {
 
   it('reconnait une page par son texte quand l adresse ne dit rien', () => {
     expect(infoPageLinks('<a href="/page-12">Informations légales</a>', 'https://exemple.fr/')).toEqual(['https://exemple.fr/page-12'])
+  })
+})
+
+describe('productPageLinks (P9f)', () => {
+  it('les produits d une boutique, quel que soit son outil, un produit lu une fois', () => {
+    const html = [
+      '/collections/laques/products/laque-blanche', '/products/laque-blanche?variant=2', '/produit/laque-mate/', '/product-page/laque-bois',
+      '/laques/12-laque-brillante.html', '/collections/laques', '/categorie-produit/laques/', '/blog/choisir-sa-laque', 'https://autre.test/products/x',
+    ].map((href) => `<a href="${href}">Voir</a>`).join('')
+    expect(productPageLinks(html, 'https://exemple.test/', 9)).toEqual([
+      'https://exemple.test/collections/laques/products/laque-blanche', 'https://exemple.test/produit/laque-mate/',
+      'https://exemple.test/product-page/laque-bois', 'https://exemple.test/laques/12-laque-brillante.html',
+    ])
+    expect(productPageLinks(html, 'https://exemple.test/', 1)).toHaveLength(1)
   })
 })
 

@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic'
 const BASE = '/leads/audits'
 
 /** `?vue=` in French, the default view without it. */
-const VIEW_PARAMS: Readonly<Record<AuditView, string | null>> = { new: null, behind: 'concurrent', launch: 'preparation', old: 'anciens' }
+const VIEW_PARAMS: Readonly<Record<AuditView, string | null>> = { new: null, behind: 'concurrent', shops: 'boutiques', launch: 'preparation', old: 'anciens' }
 
 function readView(raw: string | string[] | undefined): AuditView {
   const value = Array.isArray(raw) ? raw[0] : raw

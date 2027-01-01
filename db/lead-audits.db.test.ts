@@ -331,6 +331,21 @@ describe('la liste des audits (P9h)', () => {
     expect((await shown('launch')).item).toBeUndefined()
   })
 
+  it('une boutique en ligne a sa vue, avec sa place sur Google (P9f)', async () => {
+    const lead = { leadId: leadIds.get(CASES.due.siren) as string, domain: D('nouveau'), siteUrl: '', name: '', attempts: 0 }
+    const before = await shown('shops')
+    expect(before.item).toBeUndefined()
+    const google = { known: true, ai: 'none' as const, holders: [], rival: null }
+    await saveStanding(lead, { outcome: 'unlisted', audience: 'shop', products: ['laque satinée'], query: 'laque satinée', resultsRead: 9, google }, TODAY)
+    const after = await shown('shops')
+    expect(after.count).toBe(before.count + 1)
+    expect(after.item).toMatchObject({ state: 'shop_unlisted', message: null, standing: { query: 'laque satinée', google } })
+    // Un metier d une ville n y est pas.
+    await saveStanding(lead, { outcome: 'waiting', audience: 'local', trade: 'plombier', town: 'Brest' }, TODAY)
+    expect(await shown('shops')).toEqual(before)
+    await db.query('delete from public.lead_standings where lead_id = $1', [lead.leadId])
+  })
+
   it('une page au-dela de la derniere est vide, pas une erreur', async () => {
     expect((await readAuditPage('new', 9_999, NOW)).items).toEqual([])
   })

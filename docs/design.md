@@ -393,12 +393,13 @@ remplacent les liens « Retour » d'un écran à l'autre. Deux publics. Aucun é
   qui passe par une `ConfirmDialog` disant ce qui change ; un segment qui ne remplit pas les conditions dit pourquoi
   (« Une plainte », « Encore 15 e-mails avant de pouvoir juger »). Les tableaux défilent à 375 px, la colonne
   « Segment » garde une largeur lisible.
-- **Audits** (`/leads/audits`, P9h, `components/leads/AuditList.tsx`) : tous les audits, avec ou sans e-mail. Quatre vues,
-  « Nouveau modèle » (par défaut), « Un concurrent devant », « Sites en préparation » (P10), « Ancien modèle », paginées par 20, les plus d'écarts
+- **Audits** (`/leads/audits`, P9h, `components/leads/AuditList.tsx`) : tous les audits, avec ou sans e-mail. Cinq vues,
+  « Nouveau modèle » (par défaut), « Un concurrent devant », « Boutiques en ligne » (P9f), « Sites en préparation » (P10), « Ancien modèle », paginées par 20, les plus d'écarts
   d'abord. Chaque ligne : l'entreprise, son site, le jour de l'audit et la vitesse donnée par Google ; au centre, où en
   est l'audit (« Un concurrent devant », « Aucun écart net », « Audit incomplet : comparaison cette nuit », « Audit incomplet : comparaison à venir »,
   « Pas de recherche locale », « Fenêtre passée »), sa place, puis ce qui manque pour qu'un e-mail en sorte et quand ;
-  à droite « Voir l'audit », la page du prospect, sans compter une ouverture.
+  à droite « Voir l'audit », la page du prospect, sans compter une ouverture. Une boutique en ligne montre sa place sur
+  Google, pas sur Maps (`ShopStanding`) : le produit cherché, le concurrent comparable, et, replié, qui tient la page.
 - **Page d'audit** (`/a/<lien>`, P4, refaite en P8) : vue par le prospect, depuis son téléphone. Mobile d'abord
   (375 px), affichée en moins de 2 s, aucun script. Même registre que l'espace client (§ 9.1) : logo CNX, l'adresse de
   SON site en titre, puis comment il se présente à Google — son titre et sa description, cités et coupés comme dans

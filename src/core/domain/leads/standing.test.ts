@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { checkBusiness, isListed, nameQuery, standingOf, tradeQuery, type Place, type ReadBusiness } from './standing'
 
 const SITE = 'Plomberie du Lac — dépannage de plomberie et chauffage à Brest et dans le Finistère. Travaux de couverture sur devis.'
-const read = (overrides: Partial<ReadBusiness> = {}): ReadBusiness => ({ audience: 'local', trade: 'plombier', quote: 'dépannage de plomberie et chauffage', town: 'Brest', ...overrides })
+const read = (overrides: Partial<ReadBusiness> = {}): ReadBusiness => ({ audience: 'local', trade: 'plombier', quote: 'dépannage de plomberie et chauffage', town: 'Brest', products: [], selling: null, ...overrides })
 
 describe('ce que le site dit de son metier (A1)', () => {
   it('garde un metier dont le passage est bien sur le site, et une ville qu il nomme', () => {

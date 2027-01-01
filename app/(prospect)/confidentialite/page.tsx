@@ -42,7 +42,7 @@ export default function ProspectPrivacyPage() {
           <ul>
             <li>Le nom de l’entreprise, son numéro, son activité, sa forme juridique, l’adresse de son siège et sa date de création ;</li>
             <li>son site : son nom de domaine et ce que ses pages publiques affichent (titres, textes, numéro d’entreprise) ;</li>
-            <li>sa place, sa note et ses avis dans les résultats publics de Google Maps ;</li>
+            <li>sa place, sa note et ses avis dans les résultats publics de Google Maps ou, pour une boutique en ligne, sa place dans ceux de Google ;</li>
             <li>les notes que Google donne à son site quand il le teste sur téléphone (PageSpeed Insights) ;</li>
             <li>l’adresse e-mail que l’entreprise publie sur son site, avec la page où elle figure ;</li>
             <li>nos messages, vos réponses, et votre opposition si vous l’exprimez.</li>
@@ -52,7 +52,7 @@ export default function ProspectPrivacyPage() {
           <h2>D’où elles viennent</h2>
           <p>
             De sources publiques : les registres officiels des entreprises (Insee, INPI), la liste des noms de domaine en
-            .fr (source : Afnic), le site de l’entreprise et les résultats publics de Google Maps.
+            .fr (source : Afnic), le site de l’entreprise et les résultats publics de Google et de Google Maps.
           </p>
 
           <h2>Combien de temps</h2>
@@ -66,7 +66,8 @@ export default function ProspectPrivacyPage() {
             À CNX Solutions seulement. Nos prestataires techniques les traitent pour notre compte : l’hébergement de la
             base de données (Supabase), notre serveur, l’envoi des e-mails (Brevo), et la lecture du texte public du site
             par un modèle d’intelligence artificielle (OpenAI ou Anthropic), sans adresse e-mail ni numéro de téléphone.
-            Pour tester la vitesse du site, Google n’en reçoit que l’adresse web.
+            Pour tester la vitesse du site, Google n’en reçoit que l’adresse web. Pour lire les résultats de Google sur une
+            boutique en ligne, SerpApi ne reçoit que le produit cherché et l’adresse web du site.
             Nous ne les vendons ni ne les louons à personne.
           </p>
 

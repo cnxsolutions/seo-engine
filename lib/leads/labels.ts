@@ -6,6 +6,7 @@
 
 import type { MatchLevel } from '@/src/core/domain/leads/qualification'
 import type { PauseReason } from '@/src/core/domain/leads/sending'
+import type { HolderKind } from '@/src/core/domain/leads/shop'
 import type { SiteClass } from '@/src/core/domain/leads/site'
 import type { CollectionExclusion, CollectionSource, CollectionStatus } from './collections'
 import type { ActivityGroup, Dimension, ProspectStatus, Region, SegmentTrouble, Source, TrackingPeriod } from '@/src/core/domain/leads/tracking'
@@ -63,12 +64,13 @@ export const LEADS_TEXT = {
 export const AUDITS_TEXT = {
   title: 'Audits des prospects',
   subtitle:
-    'Un audit par prospect joignable : son site, le test de vitesse de Google, sa place sur Google Maps et le concurrent qui passe devant. Un e-mail n’en sort que si le concurrent a vraiment plus, ou si le site est en préparation.',
+    'Un audit par prospect joignable : son site, le test de vitesse de Google, sa place sur Google Maps (sur Google pour une boutique en ligne) et le concurrent qui passe devant. Un e-mail n’en sort que si le concurrent a vraiment plus, ou si le site est en préparation.',
   viewsLabel: 'Filtrer les audits',
-  views: { new: 'Nouveau modèle', behind: 'Un concurrent devant', launch: 'Sites en préparation', old: 'Ancien modèle' } satisfies Record<AuditView, string>,
+  views: { new: 'Nouveau modèle', behind: 'Un concurrent devant', shops: 'Boutiques en ligne', launch: 'Sites en préparation', old: 'Ancien modèle' } satisfies Record<AuditView, string>,
   empty: {
     new: 'Aucun audit du nouveau modèle pour l’instant. Ils se font chaque nuit à 1 h 30.',
     behind: 'Aucun concurrent prouvé devant un prospect pour l’instant. La nuit compare les prospects dont la place sur Google Maps a été lue dans la journée.',
+    shops: 'Aucune boutique en ligne parmi les prospects audités. Le tri se fait chaque matin.',
     launch: 'Aucun site en préparation parmi les prospects audités.',
     old: 'Aucun audit de l’ancien modèle.',
   } satisfies Record<AuditView, string>,
@@ -78,12 +80,17 @@ export const AUDITS_TEXT = {
     even: { label: 'Aucun écart net', cls: 'badge badge-muted' },
     tonight: { label: 'Audit incomplet : comparaison cette nuit', cls: 'badge badge-info' },
     awaiting: { label: 'Audit incomplet : comparaison à venir', cls: 'badge badge-info' },
+    shop_listed: { label: 'Sur la première page de Google', cls: 'badge badge-success' },
+    shop_unlisted: { label: 'Pas sur la première page de Google', cls: 'badge badge-warning' },
+    shop_waiting: { label: 'Boutique : recherche à venir', cls: 'badge badge-info' },
+    shop_off: { label: 'Boutique non comparée', cls: 'badge badge-muted' },
     no_search: { label: 'Pas de recherche locale', cls: 'badge badge-muted' },
     closed: { label: 'Fenêtre passée', cls: 'badge badge-muted' },
     old: { label: 'Ancien modèle', cls: 'badge badge-muted' },
   } satisfies Record<AuditState, { label: string; cls: string }>,
   notes: {
     even: 'Comparé à son premier concurrent : rien d’assez net pour lui écrire.',
+    shop: 'L’outil n’écrit pas encore aux boutiques en ligne : aucun e-mail n’en sort.',
     no_search: 'Ses clients ne le cherchent pas par ville sur Google Maps : pas de concurrent à montrer, donc pas d’e-mail.',
     closed: 'Sa fenêtre de contact est passée avant la comparaison : aucun e-mail ne partira.',
     old: 'Fait avant la comparaison avec un concurrent. Il ne sert plus à écrire.',
@@ -276,6 +283,8 @@ export const SENDING_OFF_TEXT: Readonly<Record<SendOff, { title: string; body: s
 /** Where a prospect stands on Google Maps, and who is first (P9a): for the operator only, no prospect reads it. */
 export const STANDING_TEXT = {
   title: 'Sur Google Maps',
+  toRead: (when: string) => `L’outil lira ce qu’il vend ${when}, puis cherchera sa place.`,
+  shopDue: (when: string) => `Sa place sur Google sera cherchée ${when} au plus tôt : dix boutiques par jour, celles dont la fenêtre de contact se ferme d’abord.`,
   due: (when: string, rank: number) => `Sa place sur Google Maps sera lue ${when} : ${ordinal(rank)} dans la file, cinq prospects par passage, les comptables d’abord.`,
   farOff: (when: string) => `Sa place sur Google Maps ne sera pas lue avant ${when} : plus de cent prospects passent devant lui.`,
   notDue: (rhythm: string) => `Sa place sur Google Maps n’est pas encore lue. Les passages ont lieu ${rhythm}.`,
@@ -301,6 +310,40 @@ export const STANDING_TEXT = {
   redo: 'Refaire la recherche',
   readOn: (day: string) => `Lu le ${day}`,
   newTab: ' (s’ouvre dans un nouvel onglet)',
+} as const
+
+/** Where an online shop stands on Google for what it sells, and who holds the page (P9f): for the operator only. */
+export const SHOP_TEXT = {
+  title: 'Sur Google',
+  listed: (rank: number) => `${ordinal(rank)} sur la première page de Google`,
+  outcome: {
+    unlisted: 'Pas sur la première page de Google',
+    preorder: 'Rien ne s’achète encore sur son site (précommande) : aucune recherche faite',
+    foreign: 'Son site n’est pas en français : aucune recherche faite',
+    wholesale: 'Vend à des magasins ou à des professionnels, pas à des particuliers : aucune recherche faite',
+    no_product: 'Son site ne dit pas clairement ce qu’il vend : aucune recherche faite',
+    no_demand: 'Google ne propose aucune recherche sur ses produits : trop peu de gens les cherchent',
+    unreadable: 'Recherche impossible cette fois : l’outil réessaie un autre jour, trois fois au plus',
+  },
+  products: 'Ce qu’elle vend',
+  unknown: 'Google ne montre aucune page de son site',
+  holders: (count: number) => `Qui tient la première page (${count})`,
+  holder: (rank: number) => `${ordinal(rank)} :`,
+  rival: (rank: number) => `Concurrent comparable (${ordinal(rank)})`,
+  noRival: 'Aucune boutique spécialisée comparable sur cette page',
+  ai: {
+    cites: 'La réponse de l’IA de Google renvoie vers ce concurrent',
+    unread: 'L’IA de Google répond aussi à cette recherche ; sa réponse n’a pas été lue',
+  },
+  kinds: {
+    specialist: 'boutique spécialisée',
+    generalist: 'boutique généraliste',
+    big: 'grande enseigne ou place de marché',
+    maker: 'marque',
+    media: 'guide, vidéo ou réseau social',
+    other: 'autre site',
+  } satisfies Record<HolderKind, string>,
+  unreadKind: 'site illisible',
 } as const
 
 function ordinal(rank: number): string {

@@ -170,7 +170,11 @@ function auditUrlOf(row: MessageRow, origin: string | null): string | null {
 const isBlocked = (row: MessageRow): boolean => row.status === 'ready' && readReport(row.report)?.version === 1
 
 /** A first e-mail whose place on Maps is still to be read. */
-const awaitsPlace = (row: MessageRow): boolean => row.status === 'ready' && row.step === 1 && row.standing === null && !isBlocked(row)
+const awaitsPlace = (row: MessageRow): boolean =>
+  row.status === 'ready' && row.step === 1 && (row.standing === null || row.standing.outcome === 'waiting') && !isBlocked(row)
+
+/** A shop about to open is not looked for on Google: its audit is another (P10). */
+const isShopAboutToOpen = (row: MessageRow): boolean => row.standing?.audience === 'shop' && groundsOf(row).launch
 
 function toQueueMessage(row: MessageRow, origin: string | null, signature: Signature | null, placeQueue: readonly string[], now: Date): QueueMessage {
   const blocked = isBlocked(row)
@@ -214,7 +218,7 @@ function toQueueMessage(row: MessageRow, origin: string | null, signature: Signa
     outcomeAt: row.outcome_at,
     auditViewedAt: row.viewed_at,
     standing: row.standing,
-    standingNote: awaitsPlace(row) ? standingNote(row.lead_id, placeQueue, STANDING_QUEUE_LIMIT, now) : null,
+    standingNote: awaitsPlace(row) && !isShopAboutToOpen(row) ? standingNote(row.lead_id, row.standing, placeQueue, STANDING_QUEUE_LIMIT, now) : null,
     blockedNote: blocked ? blockedNote(row.site_class, row.contact_until, now) : null,
   }
 }

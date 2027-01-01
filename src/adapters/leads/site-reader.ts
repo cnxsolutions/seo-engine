@@ -36,6 +36,7 @@ import {
   keptAddress,
   phoneTappable,
   pickEmail,
+  productPageLinks,
   siteHost,
   siteState,
   titleSaysMore,
@@ -247,7 +248,7 @@ async function sitemapPages(origin: string, get: Get, allowed: (url: URL) => Pro
   return null
 }
 
-// ─── The words of a site (P9a) ───────────────────────────────────────────────
+// ─── The words of a site (P9a, P9f) ──────────────────────────────────────────
 
 /** What a site says of its business, and how Google Maps would recognise it. */
 export interface SiteWords {
@@ -257,36 +258,65 @@ export interface SiteWords {
   phones: string[]
 }
 
-/** The home says the trade, the other pages the town: each has its share. */
+/** The home says the trade, the other pages the town, the products what a shop sells: each has its share. */
 const HOME_CHARS = 5_000
 const INFO_PAGE_CHARS = 1_500
+const PRODUCT_PAGES = 3
+const PRODUCT_PAGE_CHARS = 700
 
-/** The home and the pages that say who and where; null when the site cannot be read. */
+/** The home, the pages that say who and where, and a few products; null when the site cannot be read. */
 export async function readSiteWords(siteUrl: string, deps: SiteReaderDeps = defaultDeps): Promise<SiteWords | null> {
   if (!URL.canParse(siteUrl)) return null
+  const read = pageReader(deps)
+  const home = await read(siteUrl)
+  if (!home) return null
+  const infoPages = await readAll(infoPageLinks(home.body, home.url, INFO_PAGES), read)
+  const products = await readAll(productPageLinks(home.body, home.url, PRODUCT_PAGES), read)
+  return {
+    text: [
+      homeText(home, HOME_CHARS),
+      ...infoPages.map((page) => visibleText(page.body).slice(0, INFO_PAGE_CHARS)),
+      ...products.map((page) => visibleText(page.body).slice(0, PRODUCT_PAGE_CHARS)),
+    ].join('\n').trim(),
+    hosts: [...new Set([siteUrl, home.url].map((url) => siteHost(new URL(url).hostname)))],
+    phones: [...new Set([home, ...infoPages].flatMap((page) => findPhones(page.body)))],
+  }
+}
+
+/** A home alone, for whoever stands on the same page of results; null when it cannot be read. */
+export async function readHomeWords(siteUrl: string, chars: number, deps: SiteReaderDeps = defaultDeps): Promise<string | null> {
+  if (!URL.canParse(siteUrl)) return null
+  const home = await pageReader(deps)(siteUrl)
+  return home && homeText(home, chars)
+}
+
+/** Its description, then its title and its text. */
+function homeText(home: GuardedResponse, chars: number): string {
+  const description = visibleText(parsePage(home.body, home.url, new URL(home.url).origin).metaDescription)
+  return `${description}\n${visibleText(home.body).slice(0, chars)}`
+}
+
+type PageReader = (url: string) => Promise<GuardedResponse | null>
+
+async function readAll(urls: readonly string[], read: PageReader): Promise<GuardedResponse[]> {
+  const pages: GuardedResponse[] = []
+  for (const url of urls) {
+    const page = await read(url)
+    if (page) pages.push(page)
+  }
+  return pages
+}
+
+/** A page of HTML robots.txt lets us read, or null. */
+function pageReader(deps: SiteReaderDeps): PageReader {
   const get: Get = (url, limits) => deps.fetch(url, { userAgent: READER_USER_AGENT, ...limits })
   const allowed = robotsGate(get)
-  const read = async (url: string): Promise<GuardedResponse | null> => {
+  return async (url) => {
     if (!(await allowed(new URL(url)))) return null
     const page = await get(url, PAGE_LIMITS).catch(() => null)
     const readable = page !== null && page.status < 400 && /\b(?:text\/html|application\/xhtml)/i.test(page.contentType ?? '')
     // A redirect to another site is checked against that site's robots.txt too.
     return readable && (await allowed(new URL(page.url))) ? page : null
-  }
-
-  const home = await read(siteUrl)
-  if (!home) return null
-  const pages: GuardedResponse[] = []
-  for (const link of infoPageLinks(home.body, home.url, INFO_PAGES)) {
-    const page = await read(link)
-    if (page) pages.push(page)
-  }
-
-  const description = visibleText(parsePage(home.body, home.url, new URL(home.url).origin).metaDescription)
-  return {
-    text: [description, visibleText(home.body).slice(0, HOME_CHARS), ...pages.map((page) => visibleText(page.body).slice(0, INFO_PAGE_CHARS))].join('\n').trim(),
-    hosts: [...new Set([siteUrl, home.url].map((url) => siteHost(new URL(url).hostname)))],
-    phones: [...new Set([home, ...pages].flatMap((page) => findPhones(page.body)))],
   }
 }
 

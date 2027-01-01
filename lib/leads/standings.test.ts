@@ -6,7 +6,7 @@ import { PLACED_PER_PASS } from '@/src/core/domain/leads/standing'
 import { placeProspects, type StandingsDeps } from './standings'
 
 const NOW = new Date('2026-12-29T12:20:00Z')
-const lead = (n: number): LeadToPlace => ({ leadId: `lead-${n}`, domain: `site-${n}.fr`, siteUrl: `https://site-${n}.fr/`, name: `PLOMBERIE ${n}`, attempts: 0 })
+const lead = (n: number): LeadToPlace => ({ leadId: `lead-${n}`, domain: `site-${n}.fr`, siteUrl: `https://site-${n}.fr/`, name: `PLOMBERIE ${n}`, attempts: 0, trade: 'plombier', town: 'Brest' })
 const place = (n: number, website = `https://concurrent-${n}.test/`): Place => ({ feature: String(10_000 + n), name: `Concurrent ${n}`, rating: 5, reviews: 12, website, phone: null })
 const LIST = Array.from({ length: 30 }, (_, index) => place(index + 1))
 
@@ -19,7 +19,6 @@ function setUp(overrides: Partial<StandingsDeps> = {}, leads = [lead(1)]) {
     session: { session: async () => ({ status: 'ok', detail: null, changed_at: '' }) },
     leadsToPlace: async () => leads,
     readSiteWords: async () => ({ text: 'Votre plombier à Brest', hosts: ['site.fr'], phones: [] }),
-    readBusiness: async () => ({ audience: 'local', trade: 'plombier', quote: 'Votre plombier', town: 'Brest' }),
     saveStanding,
     now: () => NOW,
     pause: async () => {},
@@ -48,7 +47,7 @@ describe('un prospect', () => {
     const { deps, search, saveStanding } = setUp()
     expect(await placeProspects(deps)).toEqual({ status: 'done', read: 1, placed: 1 })
     expect(search.mock.calls).toEqual([['plombier Brest'], ['plomberie 1 Brest']])
-    expect(saveStanding).toHaveBeenCalledWith(lead(1), expect.objectContaining({ outcome: 'absent', trade: 'plombier', town: 'Brest', query: 'plombier Brest', resultsRead: 30, competitor: expect.objectContaining({ name: 'Concurrent 1' }) }), '2026-12-29')
+    expect(saveStanding).toHaveBeenCalledWith(lead(1), expect.objectContaining({ outcome: 'absent', audience: 'local', trade: 'plombier', town: 'Brest', query: 'plombier Brest', resultsRead: 30, competitor: expect.objectContaining({ name: 'Concurrent 1' }) }), '2026-12-29')
   })
 
   it('deja dans la liste, son nom ne se cherche pas', async () => {
@@ -59,22 +58,12 @@ describe('un prospect', () => {
     expect(saved()).toEqual([['lead-1', 'ranked']])
   })
 
-  it.each([
-    ['online', { audience: 'online' as const, trade: null, quote: null, town: null }],
-    ['agency', { audience: 'agency' as const, trade: null, quote: null, town: null }],
-    ['no_trade', { audience: 'local' as const, trade: 'boulanger', quote: 'pain frais', town: 'Brest' }],
-    ['no_town', { audience: 'local' as const, trade: 'plombier', quote: 'Votre plombier', town: 'Quimper' }],
-  ])('%s : aucune recherche', async (outcome, answer) => {
-    const { deps, search, saved } = setUp({ readBusiness: async () => answer })
-    expect(await placeProspects(deps)).toEqual({ status: 'done', read: 1, placed: 0 })
-    expect(search).not.toHaveBeenCalled()
-    expect(saved()).toEqual([['lead-1', outcome]])
-  })
-
   it('un site ferme, ou une liste illisible, se retente un autre jour', async () => {
     const closed = setUp({ readSiteWords: async () => null })
-    await placeProspects(closed.deps)
-    expect(closed.saved()).toEqual([['lead-1', 'unreadable']])
+    expect(await placeProspects(closed.deps)).toEqual({ status: 'done', read: 1, placed: 0 })
+    // Ce que son site avait dit reste : la prochaine recherche en a besoin.
+    expect(closed.saveStanding.mock.calls[0][1]).toEqual({ outcome: 'unreadable', audience: 'local', trade: 'plombier', town: 'Brest' })
+    expect(closed.search).not.toHaveBeenCalled()
     const { deps, search, saved } = setUp()
     search.mockResolvedValue({ outcome: 'unreadable', detail: 'x', places: [] })
     await placeProspects(deps)
@@ -103,9 +92,15 @@ describe('Chrome est partage', () => {
     expect(saveStanding).not.toHaveBeenCalled()
   })
 
-  it('un modele injoignable arrete le passage sans rien ecrire', async () => {
-    const { deps, saveStanding } = setUp({ readBusiness: async () => { throw new Error('OpenAI ne répond pas') } })
-    expect(await placeProspects(deps)).toEqual({ status: 'failed', read: 0, placed: 0, message: 'OpenAI ne répond pas' })
-    expect(saveStanding).not.toHaveBeenCalled()
+  it('un site ferme n entame pas les cinq recherches du passage', async () => {
+    const { deps, saved } = setUp({}, Array.from({ length: 7 }, (_, index) => lead(index + 1)))
+    const readSiteWords = vi.fn(deps.readSiteWords).mockResolvedValueOnce(null)
+    expect(await placeProspects({ ...deps, readSiteWords })).toEqual({ status: 'done', read: PLACED_PER_PASS + 1, placed: PLACED_PER_PASS })
+    expect(saved()[0]).toEqual(['lead-1', 'unreadable'])
+  })
+
+  it('une base qui refuse arrete le passage', async () => {
+    const { deps } = setUp({ saveStanding: async () => { throw new Error('place non enregistrée') } })
+    expect(await placeProspects(deps)).toEqual({ status: 'failed', read: 1, placed: 1, message: 'place non enregistrée' })
   })
 })
